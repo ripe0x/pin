@@ -43,7 +43,7 @@
               "title": "Overview",
               "slug": "overview",
               "path": "/docs/surface/overview",
-              "description": "Surface V1 and V2 collections, their contracts, deployment status, and version-specific guarantees."
+              "description": "Current Surface V2 primitives, V1 collections, deployment addresses, and integration boundaries."
             }
           ]
         },
@@ -55,13 +55,13 @@
               "title": "Slots and modules",
               "slug": "four-slots",
               "path": "/docs/surface/concepts/four-slots",
-              "description": "The renderer slot and the minter set on the token, plus the price-strategy slot inside the canonical minter."
+              "description": "V1 module slots and how the current V2 token, sale, and gate primitives differ."
             },
             {
               "title": "Id modes",
               "slug": "id-modes",
               "path": "/docs/surface/concepts/id-modes",
-              "description": "Sequential and pooled, the two token id assignment models, fixed at init."
+              "description": "V1 sequential and pooled ids, and the sequential-only V2 token primitive."
             },
             {
               "title": "Seed and provenance",
@@ -73,7 +73,7 @@
               "title": "Types",
               "slug": "types",
               "path": "/docs/surface/concepts/types",
-              "description": "The shared enums and structs in SurfaceTypes.sol, the data-only surface with no ABI functions of its own."
+              "description": "V1 SurfaceTypes enums and structs, distinguished from the current V2 flat configuration ABI."
             }
           ]
         },
@@ -100,24 +100,6 @@
               "description": "Fixed-price minter for a sequential [Surface](/docs/surface/contracts/surface) collection, deployed as one EIP-1167 clone per collection."
             },
             {
-              "title": "DefaultRenderer",
-              "slug": "default-renderer",
-              "path": "/docs/surface/contracts/default-renderer",
-              "description": "The built-in renderer for [Surface](/docs/surface/contracts/surface)."
-            },
-            {
-              "title": "RenderAssets",
-              "slug": "render-assets",
-              "path": "/docs/surface/contracts/render-assets",
-              "description": "Registry of static display assets for renderers: each collection's cover image, per-token captures (thumbnails of rendered output), and a capture template resolved per token id."
-            },
-            {
-              "title": "ScriptyRenderer",
-              "slug": "scripty-renderer",
-              "path": "/docs/surface/contracts/scripty-renderer",
-              "description": "A forkable [IRenderer](/docs/surface/contracts/i-renderer) template for script-based generative work."
-            },
-            {
               "title": "IPriceStrategy",
               "slug": "i-price-strategy",
               "path": "/docs/surface/contracts/i-price-strategy",
@@ -133,7 +115,7 @@
               "title": "ISurfaceView",
               "slug": "i-surface-view",
               "path": "/docs/surface/contracts/i-surface-view",
-              "description": "ISurfaceView is the read surface a collection exposes for its [renderer](/docs/surface/contracts/i-renderer), a [price strategy](/docs/surface/contracts/i-price-strategy), and any minter to read without depending on the full [Surface](/docs/surface/contracts/surface) ABI."
+              "description": "ISurfaceView is the **V1** read surface a collection exposes for its [renderer](/docs/surface/contracts/i-renderer), a [price strategy](/docs/surface/contracts/i-price-strategy), and any minter to read without depending on the full [Surface](/docs/surface/contracts/surface) ABI."
             },
             {
               "title": "IPreviewRenderer",
@@ -142,22 +124,34 @@
               "description": "An optional extension a renderer implements to render the output for a caller-supplied seed with no token existing."
             },
             {
-              "title": "SurfaceV2",
+              "title": "Surface (v2)",
               "slug": "surface-v2",
               "path": "/docs/surface/contracts/surface-v2",
-              "description": "Second generation of the sequential-id ERC721 collection: the token core of the Surface v2 art protocol."
+              "description": "The v2 token primitive: an ERC721 collection deployed per artist as an EIP-1167 clone through the token [CloneFactory](/docs/surface/contracts/clone-factory), usually by the [Launcher](/docs/surface/contracts/launcher)."
             },
             {
-              "title": "SurfaceFactoryV2",
-              "slug": "factory-v2",
-              "path": "/docs/surface/contracts/factory-v2",
-              "description": "Deploys one [SurfaceV2](/docs/surface/contracts/surface-v2) collection per call as an EIP-1167 clone of a fixed implementation: no proxy admin, no upgrade path, and one collection form (sequential ids)."
+              "title": "FixedPriceSale",
+              "slug": "fixed-price-sale",
+              "path": "/docs/surface/contracts/fixed-price-sale",
+              "description": "The v2 sale primitive: one EIP-1167 clone per sale through the sale [CloneFactory](/docs/surface/contracts/clone-factory), bound to one [Surface (v2)](/docs/surface/contracts/surface-v2) collection at initialize."
             },
             {
-              "title": "FixedPriceMinterV2",
-              "slug": "fixed-price-minter-v2",
-              "path": "/docs/surface/contracts/fixed-price-minter-v2",
-              "description": "Exact-payment fixed-price minter for a [SurfaceV2](/docs/surface/contracts/surface-v2) collection, deployed as one EIP-1167 clone per collection."
+              "title": "AllowlistGate",
+              "slug": "allowlist-gate",
+              "path": "/docs/surface/contracts/allowlist-gate",
+              "description": "One ownerless singleton gate serving every collection: a Merkle root per collection, set by that collection's owner."
+            },
+            {
+              "title": "CloneFactory",
+              "slug": "clone-factory",
+              "path": "/docs/surface/contracts/clone-factory",
+              "description": "Plumbing, deployed once per implementation: the token factory (`{{addr:surfaceFactoryV2}}`) clones [Surface (v2)](/docs/surface/contracts/surface-v2) and the sale factory (`{{addr:saleFactoryV2}}`) clones [FixedPriceSale](/docs/surface/contracts/fixed-price-sale)."
+            },
+            {
+              "title": "Launcher",
+              "slug": "launcher",
+              "path": "/docs/surface/contracts/launcher",
+              "description": "The common wiring: one `launch` call deploys a [Surface (v2)](/docs/surface/contracts/surface-v2) collection and its [FixedPriceSale](/docs/surface/contracts/fixed-price-sale), already pointed at each other, through the two [CloneFactory](/docs/surface/contracts/clone-factory) instances."
             }
           ]
         },
@@ -169,37 +163,37 @@
               "title": "Surface V2",
               "slug": "surface-v2",
               "path": "/docs/surface/guides/surface-v2",
-              "description": "Use the latest sequential art core: V2 deployment and minting, seed resolution, royalty locking, and sealing."
+              "description": "Launch and mint current Surface V2 collections using the token, sale, gate, and launcher primitives on Ethereum mainnet."
             },
             {
               "title": "Deploy a collection",
               "slug": "deploy-a-collection",
               "path": "/docs/surface/guides/deploy-a-collection",
-              "description": "Call the factory to deploy an owned, immutable Surface clone wired to a canonical minter in one transaction."
+              "description": "Deploy a V1 collection and canonical minter; current V2 launches use the separate Launcher guide."
             },
             {
               "title": "Mint",
               "slug": "mint",
               "path": "/docs/surface/guides/mint",
-              "description": "Minting through the canonical FixedPriceMinter, price resolution, sale windows, gates, and the reverts to handle."
+              "description": "Mint through the V1 FixedPriceMinter, including price resolution, sale windows, gates, and reverts."
             },
             {
               "title": "Write a minter",
               "slug": "write-a-minter",
               "path": "/docs/surface/guides/write-a-minter",
-              "description": "Implement a minter, get authorized via setMinter, and mint through the token's minter-gated mintTo or mintToId."
+              "description": "V1 minter authorization and sale examples, with the current V2 single-slot and sale ABI differences."
             },
             {
               "title": "Write a price strategy",
               "slug": "write-a-price-strategy",
               "path": "/docs/surface/guides/write-a-price-strategy",
-              "description": "Implement IPriceStrategy's view-only priceOf, install it on the minter with setPriceStrategy, and two worked examples."
+              "description": "Implement and install a V1 price strategy; current V2 dynamic pricing belongs in a custom minter."
             },
             {
               "title": "Write a renderer",
               "slug": "write-a-renderer",
               "path": "/docs/surface/guides/write-a-renderer",
-              "description": "Implement IRenderer against ISurfaceView, the bundled renderers, and how renderer locking works."
+              "description": "Implement IRenderer using the collection version's actual read ABI and make presentation dependencies explicit."
             }
           ]
         },

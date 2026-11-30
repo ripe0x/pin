@@ -1,15 +1,15 @@
 ---
 title: Id modes
-description: Sequential and pooled, the two token id assignment models, fixed at init.
+description: V1 sequential and pooled ids, and the sequential-only V2 token primitive.
 ---
 
 # Id modes
 
 **V1** supports the sequential and pooled forms below. **V2 is sequential
-only**: `idMode()` always returns `Sequential`, there is no `mintToId`, and
-`mintToSeeded(to, seeds)` supplies seeds without choosing ids. See
-[Surface v2](/docs/surface/guides/surface-v2) and
-[SurfaceV2](/docs/surface/contracts/surface-v2).
+only**: ids equal mint order and `mintTo(to, quantity)` assigns them. It exposes
+neither `idMode()` nor `mintToId`; minters cannot choose ids or supply seeds.
+See [Surface v2](/docs/surface/guides/surface-v2) and the
+[Surface v2 token reference](/docs/surface/contracts/surface-v2).
 
 Every v1 collection is one of two id modes, a structural fact fixed by which form
 the factory deploys (`createSurface`/`createSurfaceCustom` for sequential,

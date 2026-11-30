@@ -1,6 +1,6 @@
 # Token context injection convention (v1)
 
-> **Historical design notes.** The injection format version is independent of the Surface contract version. For the current rendering convention and V1/V2 seed differences, use the [published injection reference](reference/surface/reference/injection-convention.md) and [V2 seed guide](reference/surface/guides/surface-v2.md#seed-resolution). The current generative template is `ScriptyRenderer`; the `GenerativeRenderer` references below predate it.
+> **Historical design notes.** The injection format version is independent of the Surface contract version. For the current rendering convention and V1/V2 seed differences, use the [published injection reference](reference/surface/reference/injection-convention.md) and [V2 seed guide](reference/surface/guides/surface-v2.md#seed-and-reads). The stock generative templates referenced below have been removed from the current V2 source tree; provide a renderer for the current token ABI.
 
 How a generative work's code receives its token context, onchain and off.
 This is the load-bearing parity contract of the collection system: the

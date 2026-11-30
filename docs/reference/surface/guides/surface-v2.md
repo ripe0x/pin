@@ -2,158 +2,178 @@
 
 # Surface V2
 
-V2 is a separate sequential ERC721 art core, with its own
-[factory](/docs/surface/contracts/factory-v2) and
-[canonical minter](/docs/surface/contracts/fixed-price-minter-v2).
-It has no pooled mode or canonical price-strategy slot. It adds supplied
-seeds, an optional external seed source, a royalty lock, and `seal()`.
-V1 collections keep their existing implementation.
+Surface V2 separates the [token](/docs/surface/contracts/surface-v2),
+[FixedPriceSale](/docs/surface/contracts/fixed-price-sale), and
+[AllowlistGate](/docs/surface/contracts/allowlist-gate). The
+[Launcher](/docs/surface/contracts/launcher) creates a collection and its sale
+in one transaction through two [CloneFactory](/docs/surface/contracts/clone-factory)
+instances. Each clone has a fixed implementation and no upgrade path.
+Existing V1 collections keep their own contracts and interfaces.
 
 ## Network and ABI
 
-The repository records a Sepolia factory at
-[`0x48Fa2D562650F962acad67C5dE9C7a1ED6ed61DE`](https://sepolia.etherscan.io/address/0x48Fa2D562650F962acad67C5dE9C7a1ED6ed61DE),
-chain 11155111, deployment block 11704552. It records no V2 mainnet deployment.
-Do not use the V1 mainnet factory as a substitute. These are deployment-record
-facts; confirm current code and pause/deprecation state on the intended network.
+The repository records the V2 primitives on **Ethereum mainnet, chain 1**, in
+the deployment record committed November 12, 2026. The recorded deployment
+date is October 30, 2026, at factory block **26308156**.
+The launcher is [`0x924d16cDCB9037cE159D82923406Be161a6BCD1B`](https://evm.now/address/0x924d16cDCB9037cE159D82923406Be161a6BCD1B?chainId=1).
+The [addresses page](/docs/introduction/addresses) and
+[protocol manifest](/protocol-manifest.json) list the launcher, gate, and both factories. Implementation addresses
+appear on the token and sale references. These are deployment-record facts;
+confirm live code and both factories' pause/deprecation state before launch.
 
-Use the matching typed ABIs:
+Use the primitive ABIs:
 
 ```ts
-import {surfaceV2Abi, surfaceFactoryV2Abi, fixedPriceMinterV2Abi} from '@pin/abi';
+import {
+  surfaceTokenV2Abi,
+  fixedPriceSaleAbi,
+  launcherAbi,
+  cloneFactoryAbi,
+  allowlistGateAbi,
+} from '@pin/abi';
 ```
 
 Outside the monorepo, use [`SurfaceV2.json`](/abis/SurfaceV2.json),
-[`SurfaceFactoryV2.json`](/abis/SurfaceFactoryV2.json), and
-[`FixedPriceMinterV2.json`](/abis/FixedPriceMinterV2.json).
-The [protocol manifest](/protocol-manifest.json) is mainnet-only, so its V2
-factory address remains null until a mainnet deployment is recorded.
+[`FixedPriceSale.json`](/abis/FixedPriceSale.json),
+[`Launcher.json`](/abis/Launcher.json),
+[`CloneFactory.json`](/abis/CloneFactory.json), and
+[`AllowlistGate.json`](/abis/AllowlistGate.json).
+The older `surfaceV2Abi`, `SurfaceFactoryV2`, and `FixedPriceMinterV2`
+interfaces describe a superseded design and do not match these deployments.
 
-## Deploy a collection
+## Launch a collection
 
-The canonical factory path deploys and initializes the collection and its
-minter together. The caller selects the owner, renderer, token config,
-sale config, creator list, and seed source.
+The launcher accepts these structs:
 
 ```solidity
-struct SaleConfig {
+struct TokenParams {
+    string name;
+    string symbol;
+    address owner;
+    address renderer;
+    uint256 supplyCap;
+    uint16 royaltyBps;
+    address royaltyReceiver;
+}
+
+struct SaleParams {
     uint256 price;
     uint64 mintStart;
     uint64 mintEnd;
-    address payoutRecipient;
     uint256 maxMints;
-    bytes32 allowlistRoot;
     uint256 walletCap;
+    address payoutRecipient;
+    address gate;
 }
 
-function createSurface(
-    string calldata name,
-    string calldata symbol,
-    address owner,
-    SurfaceConfig calldata cfg,
-    SaleConfig calldata sale,
-    address[] calldata creators,
-    address seedSource
-) external returns (address collection, address minter);
+function launch(TokenParams calldata t, SaleParams calldata s)
+    external returns (address collection, address sale);
 ```
 
-`SurfaceConfig` keeps the shared [token-config fields](/docs/surface/concepts/types#surfaceconfig).
-Supply cap 0 is uncapped; nonzero caps bound mints ever. Provide a deployed
-renderer, or confirm the factory has a usable default. `creators` seeds the
-collection's side of the Catalog attribution handshake. `seedSource =
-address(0)` selects locally derived seeds; a nonzero source must have code
-and is fixed for the life of the collection.
+Provide a nonzero owner and a deployed renderer. There is no factory-default
+renderer. The launcher defaults a zero royalty receiver or payout recipient
+to the supplied owner at launch; later ownership changes do not redirect
+either stored payee. Royalty is advisory and capped at 5000 bps (50%).
 
-V2 `SaleConfig` has **no `priceStrategy` field**. `price` is wei per token;
-`maxMints` is this minter's lifetime sale ceiling, separate from the token's
-supply cap. `walletCap` and the allowlist apply to the recipient, including
-when another wallet pays. Zero disables each cap or allowlist. A zero
-`payoutRecipient` defaults to the owner argument at deploy time; subsequent
-ownership transfer does not redirect that payout.
+`supplyCap` bounds collection lifetime mints; `maxMints` bounds this sale's
+lifetime mints; `walletCap` bounds tokens minted to each recipient through
+this sale. Zero means unlimited for each cap. Burns and transfers do not
+restore mint capacity. `price` is wei per token, including zero for free mints.
 
-`mintStart = 0` opens immediately. `mintEnd = 0` is open-ended. Otherwise,
-the window admits `mintStart <= block.timestamp < mintEnd`. A configured
-end must be later than the start.
+`mintStart = 0` opens immediately. `mintEnd = 0` is open-ended; otherwise
+`mintStart <= block.timestamp < mintEnd`. A configured end must be later
+than the start. `gate = address(0)` disables gating.
 
-Read `SurfaceCreated` from the receipt for the collection and primary
-minter. For bespoke sales, use `createSurfaceCustom` with your own authorized
-minters; its exact signature is on the [factory page](/docs/surface/contracts/factory-v2#createsurfacecustom).
-There is no `createPooledSurface` in V2.
+Read `Launched(owner, collection, sale)` from the launch receipt. The launcher
+predicts the sale address, installs it as the token's minter, and initializes
+that sale against the token atomically. Its owner can change the default
+referrer for future launches only; existing sales retain their copied value.
+
+For custom economics, deploy through the factories directly and supply your
+own minter. Factory predictions are namespaced to the caller: grant the
+address predicted for the account that will actually call the sale factory.
+See [CloneFactory](/docs/surface/contracts/clone-factory).
 
 ## Mint and withdraw
 
-Read the collection's current `primaryMinter()`, confirm `isMinter(minter)`,
-and use that minter's ABI. The canonical V2 minter accepts:
+Read the collection's **`minter()`**. It is one authorized address, not a
+primary pointer into a set. A canonical sale exposes the V2 `IMinter`
+interface through ERC-165:
 
 ```solidity
-function mint(address to, uint256 quantity, address referrer, bytes calldata data) external payable;
 function mint(uint256 quantity) external payable;
+function mintWithReferral(address to, uint256 quantity, address referrer, bytes calldata data) external payable;
 function priceOf(address to, uint256 quantity) external view returns (uint256);
 function withdraw(address account) external;
+function withdrawTo(address to) external;
 ```
 
-Send exactly `price * quantity` wei. Both underpayment and overpayment
-revert. The short overload mints to the payer with no referrer or allowlist
-proof. For allowlisted sales, the full overload's `data` is
-`abi.encode(bytes32[] proof)`, proving the recipient's leaf. See the
-[minter reference](/docs/surface/contracts/fixed-price-minter-v2#mintaddress-uint256-address-bytes)
-for proof construction and all gates.
+Send exactly `price * quantity` wei. Underpayment and overpayment revert.
+`mint(quantity)` mints to the payer with the sale's fixed `defaultReferrer`
+and empty gate data. `mintWithReferral` selects the recipient, referrer,
+and gate data. Recipient gates and wallet caps evaluate `to`, not the payer.
+`priceOf` quotes payment only; it does not validate the window or gate.
 
-Referral share starts at **0 bps**, configurable up to **1000 bps (10%)**
-by the collection owner/admin. A 0.1 ETH mint at 1000 bps with a nonzero
-referrer credits 0.01 ETH to that referrer and 0.09 ETH to payout.
-Without a referrer, payout receives the full 0.1 ETH. Proceeds stay in the
-minter until withdrawal. Anyone may trigger `withdraw(account)`, but only
-the credited account receives its balance. Changing payout affects future
-credits; it does not move an earlier recipient's accrued balance.
+A contract recipient must answer `onERC721Received` for **every actual id**
+the sale is about to mint. These callbacks happen before minting, from the
+sale, with the payer as operator and the zero address as sender. The token's
+own `mintTo` makes no receiver callback; a custom minter owns that check.
 
-## Seed resolution
+The referral share is fixed at **500 bps (5%)**, with no setter. A 0.1 ETH
+mint credits 0.005 ETH to an eligible referrer and 0.095 ETH to payout.
+A zero referrer credits the full 0.1 ETH to payout. Naming the sale itself
+or its collection as referrer also counts as zero; `Sold` records that
+normalized value. Naming the payout recipient gives that account both shares.
 
-An authorized minter calls `mintTo(to, quantity)` or
-`mintToSeeded(to, seeds)`. The token assigns sequential ids for both paths.
-The canonical fixed-price minter uses `mintTo`; supplying literal seeds
-requires a custom authorized minter.
+Proceeds stay in the sale as pull-payment balances. Anyone may call
+`withdraw(account)`, which pays only that account. An owed account can call
+`withdrawTo(to)` to receive its own balance elsewhere. Failed transfers
+leave balances intact. Changing the payout recipient affects future credits;
+revoking the sale as minter does not move or erase existing credits.
 
-| Input for a token | Stored seed | `tokenSeed(id)` returns |
-| --- | --- | --- |
-| Nonzero supplied seed | Supplied value | Stored value, ahead of any external source |
-| Default seed, no external source | `keccak256(abi.encode(block.prevrandao, address(this), tokenId))` | Stored value |
-| Default seed, external source set | No seed written | `ISeedSourceV2(seedSource).seedOf(address(this), tokenId)` |
+## Allowlist gate
 
-A zero entry in `mintToSeeded` chooses the default path; it is not a literal
-zero seed. The source interface is:
+The shared AllowlistGate stores a root per collection. The collection owner
+calls `setRoot(collection, root)` and selects the gate on the sale. Pass the
+recipient's proof as `abi.encode(bytes32[] proof)` to `mintWithReferral`.
+The leaf is `keccak256(bytes.concat(keccak256(abi.encode(to))))`.
 
-```solidity
-function seedOf(address collection, uint256 tokenId) external view returns (bytes32);
-```
+An unset root or empty data fails the check, so `mint(quantity)` cannot mint
+through this gate. Clearing its root blocks everyone; remove the sale's gate
+with `setGate(address(0))` to open the sale. Set the intended root before
+renouncing collection ownership.
 
-Source calls may revert or change their result if the source permits that.
-The token cannot replace the source later. `tokenSeed` remains readable for
-burned ids, and rejects ids outside `1..mintsEver`. Read the seed from the
-contract rather than recomputing V1's different formula. Default entropy
-is public-chain-derived and unsuitable as secure randomness for valuable prizes.
+## Seed and reads
 
-## Locks and sealing
+Every token stores exactly one derived seed:
+`keccak256(abi.encode(block.prevrandao, address(this), tokenId))`.
+There are no supplied-seed entrypoints or external seed source.
+`tokenSeed(id)` remains readable after a burn and rejects never-minted ids.
+This public-chain-derived entropy is unsuitable as secure randomness for
+valuable prizes.
 
-`lockRenderer`, `lockSupply`, and `lockMinter` retain their separate meanings.
-V2 adds `lockRoyalty()`, which freezes bps and payee. If the stored receiver
-is zero, locking snapshots the current owner as the payee first, so later
-ownership changes cannot redirect locked royalties.
+`config()` returns the flat tuple `(renderer, minter, supplyCap, royaltyBps,
+royaltyReceiver, minted)`, where `minted` is the lifetime count. It is not the
+V1 config ABI. There is no `idMode`, admin set, creator roster, or
+`primaryMinter` on this token. Catalog declarations remain separate.
 
-Owner-only `seal()` engages all four locks that are still open, then
-renounces ownership. The former owner and its admins lose collection
-management authority. Already authorized minters can continue minting under
-the frozen cap and their own rules. Sealing with no authorized minter ends
-minting permanently; sealing an uncapped collection leaves it uncapped.
+## Ownership and permanence
 
-`permanence()` returns renderer, supply, minter, and royalty lock flags,
-`sealed_`, and `version_`. `sealed_` means `owner() == address(0)`; a direct
-renunciation can set it without engaging every lock. Read every flag.
-Neither sealing nor locking the renderer pointer freezes mutable state in
-external renderers or seed sources. Sale configuration is not frozen by
-`lockMinter`; it freezes the grant set. Sealing removes the collection
-owner/admin authority used by the canonical minter's setters.
+The owner can change the renderer, minter, cap, royalty, name, and symbol.
+The sale and AllowlistGate borrow that owner's authority for their settings.
+Ownership transfer is single-step; there is no pending-owner acceptance.
 
-V2 also rejects minting or transferring a token into the collection itself
-with `SelfCustodyRejected`. Burns use holder/approved authorization and do
-not restore mint capacity or reuse ids.
+There are **no individual locks or `seal()`**. `renounceOwnership()` fixes
+the owner-controlled token settings and removes authority to change this
+sale's rules or this collection's allowlist root. Stored royalty and payout
+recipients remain payable. Already configured minting continues under the
+fixed rules; renouncing with `minter = address(0)` ends minting permanently.
+An uncapped collection remains uncapped.
+
+Renunciation does not freeze independently mutable renderer code or state,
+or a custom minter's separate authority. The renderer can still signal
+metadata refreshes. The canonical sale's `close()` permanently stops that
+sale; installing a replacement requires collection ownership.
+
+The token rejects minting or transferring into its own address with
+`SelfCustodyRejected`. Only a token holder or approved account can burn it.

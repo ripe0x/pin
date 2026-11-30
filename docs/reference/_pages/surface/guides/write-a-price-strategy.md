@@ -1,14 +1,13 @@
 ---
 title: Write a price strategy
-description: Implement IPriceStrategy's view-only priceOf, install it on the minter with setPriceStrategy, and two worked examples.
+description: Implement and install a V1 price strategy; current V2 dynamic pricing belongs in a custom minter.
 ---
 
 # Write a price strategy
 
-**V1 only.** [FixedPriceMinterV2](/docs/surface/contracts/fixed-price-minter-v2)
-has no `priceStrategy` field or `setPriceStrategy`. On v2, implement dynamic
-pricing inside a custom authorized minter; see
-[Write a minter](/docs/surface/guides/write-a-minter) and
+**V1 only.** Current [FixedPriceSale](/docs/surface/contracts/fixed-price-sale)
+has no `priceStrategy` field or setter. On v2, implement dynamic pricing inside
+a custom minter and install it with `setMinter(address)` on the token. See
 [Surface v2](/docs/surface/guides/surface-v2).
 
 A price strategy is a swappable module that quotes the price for a mint. It is

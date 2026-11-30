@@ -22,15 +22,18 @@ Surface and Auctions deploy per owner. Every artist collection is its own `Surfa
 
 ## Surface versions
 
-The examples below use the V1 mainnet factory and ABI. V2 is a separate
-sequential art core with its own factory, minter, and ABI names. Its
-recorded deployment is Sepolia only; the mainnet manifest leaves its
-singletons null. Do not substitute the V1 factory for a missing V2 address.
-Use the [V2 guide](/docs/surface/guides/surface-v2) and
+The discovery examples below use the V1 mainnet factory and ABI. Current V2
+is a separately deployed set of primitives on mainnet and Sepolia. Use
+`surfaceTokenV2Abi`, `fixedPriceSaleAbi`, `cloneFactoryAbi`, and `launcherAbi`.
+The old `surfaceV2Abi` export is the superseded September testnet contract.
+
+For current V2, discover paired instances from `Launched(owner, collection,
+sale)` on the Launcher and `Created(implementation, instance, caller)` on
+each CloneFactory. Read the collection's `minter()` to follow its current
+sale endpoint; there is no `primaryMinter()` or `isMinter()` set. V1
+integrations continue to use those V1 selectors and `SurfaceCreated`.
+Read the [V2 guide](/docs/surface/guides/surface-v2) and
 [version comparison](/docs/surface/overview#choose-the-right-version).
-For either version, discover collections through its own `SurfaceCreated`
-events and factory registry, then read `primaryMinter()` and `isMinter`
-on the collection before choosing a mint endpoint.
 
 ## Discovering collections
 
@@ -126,6 +129,9 @@ const [cfg, minted] = await client.readContract({
 
 ## Deployment status
 
-Catalog, the auction house factories, and Surface V1 have mainnet deployments recorded, with real addresses in `/protocol-manifest.json`. Two optional Surface render modules, `DefaultRenderer` and `RenderAssets`, are not deployed yet: their addresses are `null` in the manifest and placeholders in examples. Neither is on the deploy or mint path, so an agent never needs them. New Surface deploys pass the factory's reversible pause gate, so check `paused()` on `SurfaceFactory` before submitting a `createSurface` transaction.
-
-Surface V2 has no mainnet deployment recorded. Its public ABI and contract reference are available even while its mainnet singleton addresses are null. A Sepolia deployment is not a mainnet availability claim.
+Catalog, the auction house factories, Surface V1, and current Surface V2
+primitives have mainnet deployments recorded. V2 deployed on October 30,
+2026, and its record was committed November 12. Both V2 factories landed
+paused. Read their current `paused()` and `deprecated()` flags before
+preparing a launch. Current addresses are in the manifest and
+[Surface overview](/docs/surface/overview#deployment-status).

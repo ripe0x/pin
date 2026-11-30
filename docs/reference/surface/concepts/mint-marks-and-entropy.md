@@ -2,31 +2,24 @@
 
 # Seed and provenance
 
-Seed resolution differs by version. **V1** derives and stores a seed at mint;
-its formula and pooled re-mint semantics are documented below. **V2** supports
-a supplied seed or an external source as well as a default derived seed.
-Renderers should read `tokenSeed(tokenId)` rather than reproduce a formula.
+Both versions store a mint-time seed on the collection. Read
+`tokenSeed(tokenId)` rather than reconstructing it: the formulas differ, and
+v1 pooled ids can be minted again after burning.
 
 ## V2 seed resolution
 
-[SurfaceV2](/docs/surface/contracts/surface-v2) assigns sequential ids only.
-For each token:
+The current [Surface v2 token](/docs/surface/contracts/surface-v2) assigns
+sequential ids and stores:
 
-1. A nonzero entry passed to `mintToSeeded(to, seeds)` is stored as supplied
-   and takes precedence over the external source.
-2. Otherwise, with `seedSource == address(0)`, the core stores
-   `keccak256(abi.encode(block.prevrandao, address(this), tokenId))`.
-3. Otherwise no seed is stored for that id, and `tokenSeed` calls
-   `ISeedSourceV2(seedSource).seedOf(collection, tokenId)` on each read. The
-   source address is fixed at initialization, but its output may change or
-   revert until a reveal is ready. A zero array entry selects this default
-   resolution; it does not supply a literal zero seed.
+```solidity
+keccak256(abi.encode(block.prevrandao, address(this), tokenId))
+```
 
-`tokenSeed` rejects id `0` and ids above mints-ever, and remains callable for
-burned ids. Stored seeds survive transfers and burns. For external seeds,
-permanence and availability depend on the source's own implementation; locking
-the renderer or sealing the collection does not freeze an external source.
-See [Surface v2](/docs/surface/guides/surface-v2) for setup and locking.
+There is no external seed source or seeded-mint entrypoint. `tokenSeed` rejects
+id `0` and ids above mints-ever, and stays readable after burning. Transfers
+and burns do not change the seed. `Minted(minter, to, firstTokenId, quantity)`
+records one range per mint call; the id itself is the mint order, so v2 has no
+separate mint-index field. See [Surface v2](/docs/surface/guides/surface-v2).
 
 ## V1 stored seed
 
@@ -47,8 +40,8 @@ In **Sequential** mode the token id IS the mint order: ids are assigned
 | First mint | `tokenId == 1` |
 | Final mint | the cap is set and full and this is the last id: `cap != 0 && minted == cap && tokenId == cap` |
 
-The bundled renderers compute these as provenance attributes at `tokenURI`
-time, zero storage. The final-mint trait derives from cap state alone: it
+A custom renderer can compute these as provenance attributes at `tokenURI`
+time without additional provenance storage. The final-mint trait derives from cap state alone: it
 appears once the collection mints out against a set cap, and raising the cap
 before `lockSupply` retracts it. There is no mint window or lifecycle status
 on the token to change it.
@@ -79,7 +72,7 @@ keccak256(abi.encode(block.prevrandao, address(this), tokenId, mintIndex))
 - **Recipient-independent**: the recipient address is not mixed in, so entropy
   does not depend on who minted and there is no wallet-grinding surface
 - **Stable across transfer**: transferring a token has no effect on its seed;
-  a generative renderer's output does not change when the token changes hands
+  a renderer that depends only on that seed keeps the same output across transfers
 - **Readable after burn**: a burned id's seed stays readable until a pooled
   re-mint of the same id overwrites it
 - **Re-rolls on pooled re-mint**: a re-minted id is a NEW instance with a new,
@@ -103,11 +96,11 @@ read.
 ## What reads these
 
 - **Renderers** read `tokenSeed` as the entropy input to the algorithm, and
-  derive order/first/final from the id against `config()` when they want
+  derive order/first/final from the id against the version-specific `config()` result when they want
   provenance attributes
 - **Indexers** read the `Minted` event, which carries the issuing minter, the
-  recipient, the id range, and `firstMintIndex` for every mint, with no
-  per-token calls; the mint block is the log's own block
+  recipient and id range without per-token calls. V1 also carries
+  `firstMintIndex`; the mint block is the log's own block
 
 See [Types](/docs/surface/concepts/types) for the exact definitions, and
 [Write a renderer](/docs/surface/guides/write-a-renderer) for using the

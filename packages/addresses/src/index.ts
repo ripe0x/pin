@@ -193,20 +193,55 @@ export const SURFACE_FACTORY: Record<number, Address> = {
   [SEPOLIA_CHAIN_ID]: "0xAB8F7b96e6c8f850B6089447F903dbC4aE6e4ac0",
 }
 
-// SurfaceFactoryV2: art-only core beside v1 (sequential ids only; see
-// docs/pnd-surface-v2-plan.md). Values come from
-// contracts/deployments.<network>.json. Sepolia deployed 2026-09-14 at
-// block 11704552; mainnet is undeployed (zero address). For local Anvil
-// dev, set NEXT_PUBLIC_SURFACE_FACTORY_V2 instead of editing this file.
+// SUPERSEDED — SurfaceFactoryV2 from the first v2 (docs/pnd-surface-v2-plan.md),
+// deployed to Sepolia only (2026-09-14, block 11704552). Its sources were
+// removed and it is no longer in contracts/deployments.sepolia.json's live
+// keys; the web app still reads it until it moves to the primitives below
+// (docs/pnd-surface-v2-design.md section 8). For local Anvil dev, set
+// NEXT_PUBLIC_SURFACE_FACTORY_V2 instead of editing this file.
 export const SURFACE_FACTORY_V2: Record<number, Address> = {
   [MAINNET_CHAIN_ID]: "0x0000000000000000000000000000000000000000",
   [SEPOLIA_CHAIN_ID]: "0x48Fa2D562650F962acad67C5dE9C7a1ED6ed61DE",
 }
 
+// Surface v2 primitives (docs/pnd-surface-v2-design.md). Values come from
+// contracts/deployments.<network>.json, which script/deploy.sh fills from
+// the broadcast receipts (keys surfaceImplV2, saleImplV2, allowlistGate,
+// surfaceFactoryV2, saleFactoryV2, launcherV2). On mainnet since 2026-10-30
+// (block 26308156) and Sepolia since 2026-10-30 (block 12029161). Artists normally call
+// LAUNCHER_V2; a bespoke project calls the two factories directly.
+// Collections and sales are EIP-1167 clones of the two implementations.
+export const SURFACE_IMPLEMENTATION_V2: Record<number, Address> = {
+  [MAINNET_CHAIN_ID]: "0x9E90a7dbE576f23d909B81d90ff939b5041930e4",
+  [SEPOLIA_CHAIN_ID]: "0x01a309508f8F45BC899abDBdE586f95D5A1c2381",
+}
+export const SALE_IMPLEMENTATION_V2: Record<number, Address> = {
+  [MAINNET_CHAIN_ID]: "0xd97E71DAB49fb20F9b5d12DE3A49ce95fdfD086E",
+  [SEPOLIA_CHAIN_ID]: "0xA502a270C6aF817aeED6eef3F06FDA6329B798E6",
+}
+export const ALLOWLIST_GATE: Record<number, Address> = {
+  [MAINNET_CHAIN_ID]: "0xb3b0aBfeb588ab905f984a20e05784be8a35eF4f",
+  [SEPOLIA_CHAIN_ID]: "0xC3f9A77e46576b678C0a9705Ee39Cb2479A5f031",
+}
+// The token CloneFactory (record key surfaceFactoryV2). Named apart from the
+// superseded SURFACE_FACTORY_V2 above, which the web app still reads.
+export const SURFACE_TOKEN_FACTORY_V2: Record<number, Address> = {
+  [MAINNET_CHAIN_ID]: "0xA104803fc2151BE0BFF18da7bb31938a5fdEd83c",
+  [SEPOLIA_CHAIN_ID]: "0x53611B0C91a4D6D6178B17A90F844792f3c03b0f",
+}
+export const SALE_FACTORY_V2: Record<number, Address> = {
+  [MAINNET_CHAIN_ID]: "0xc474809F9cDB51A01d757aA90fbfC245Ca8A5B66",
+  [SEPOLIA_CHAIN_ID]: "0xAAb1E1504262A5225b2F44F9F7A9B555D830c099",
+}
+export const LAUNCHER_V2: Record<number, Address> = {
+  [MAINNET_CHAIN_ID]: "0x924d16cDCB9037cE159D82923406Be161a6BCD1B",
+  [SEPOLIA_CHAIN_ID]: "0x7F3e9B843845Aa44A1860bB1C343D7554920Fb59",
+}
+
 // RenderAssets — renderer-land registry of static display assets (cover +
-// per-token captures), written under each collection's own owner/admin
-// authority. NOT yet deployed to mainnet — paste the address here after
-// deploy.
+// per-token captures). Its source was removed from the repo with the v2
+// redesign (docs/pnd-surface-v2-design.md section 5); kept for the existing
+// Sepolia deploy the web app reads. Never deployed to mainnet.
 export const RENDER_ASSETS: Record<number, Address> = {
   [MAINNET_CHAIN_ID]: "0x0000000000000000000000000000000000000000",
   [SEPOLIA_CHAIN_ID]: "0xB9B5B2A6763901430B85ca00480E15Ed50065e60",
@@ -215,8 +250,8 @@ export const RENDER_ASSETS: Record<number, Address> = {
 // DefaultRenderer — the stock data-URI renderer (reads RenderAssets). The
 // factory ships with no default renderer; a collection opts in by passing
 // this address as cfg.renderer at create (or via setRenderer later).
-// NOT yet deployed to mainnet — paste the address here after running
-// DeployRenderModules.s.sol.
+// Its source and DeployRenderModules.s.sol were removed from the repo with the
+// v2 redesign; kept for the existing Sepolia deploy. Never deployed to mainnet.
 export const DEFAULT_RENDERER: Record<number, Address> = {
   [MAINNET_CHAIN_ID]: "0x0000000000000000000000000000000000000000",
   [SEPOLIA_CHAIN_ID]: "0x29Ed24f394a794415A5545481842f0bb37a3bB93",

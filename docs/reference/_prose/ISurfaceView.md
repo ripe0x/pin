@@ -4,14 +4,16 @@ title: ISurfaceView
 
 # summary
 
-ISurfaceView is the read surface a collection exposes for its
+ISurfaceView is the **V1** read surface a collection exposes for its
 [renderer](/docs/surface/contracts/i-renderer), a
 [price strategy](/docs/surface/contracts/i-price-strategy), and any minter to read
 without depending on the full
 [Surface](/docs/surface/contracts/surface) ABI. It is not itself a
 [swappable slot](/docs/surface/concepts/four-slots); it's the
 contract-shaped interface those modules read through.
-`Surface` implements it in full. Any other contract that wants
+V1 `Surface` implements it in full. Current V2 does not: its `config()`
+returns a flat tuple and it has one `minter()` instead of a minter set.
+Use the [V2 token reference](/docs/surface/contracts/surface-v2) for V2 reads. Any other contract that wants
 to be adopted by an existing renderer only needs to implement whatever
 subset of this interface that renderer actually reads.
 

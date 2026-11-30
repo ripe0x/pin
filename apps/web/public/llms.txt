@@ -1,70 +1,69 @@
 # PND onchain protocols
 
-> The onchain protocols PND ships for artists. Each is a self-contained set of contracts with an API reference below. Surface is the collection system: V1 supports sequential and pooled collections; V2 is a separate sequential art core with royalty locking, sealing, and configurable seed sources. Every mint goes through an authorized minter. V1 is recorded on mainnet; V2 is recorded on Sepolia only, with no mainnet address yet. Check the deployment status before integrating. Catalog is a general onchain artist registry the Surface System reads for creator attribution. Auctions are per-owner English-auction houses for any ERC721. More protocols land here as they ship.
+> The onchain protocols PND ships for artists. Surface V1 supports sequential and pooled collections. Current Surface V2 is deployed on mainnet as token, FixedPriceSale, AllowlistGate, CloneFactory, and Launcher primitives: one minter, stored seeds, owner-only settings, and ownership renunciation for permanence. Its sale uses a constant 5% referral. The September V2 testnet implementation is superseded. Catalog is a general onchain artist registry; only V1 Surface has token-side Catalog attribution. Auctions are per-owner English-auction houses, with ERC721 and ERC1155 support in auction V2.
 
-Machine-readable addresses + ABIs: https://pnd.ripe.wtf/protocol-manifest.json (ABIs under https://pnd.ripe.wtf/abis/).
+Machine-readable addresses + ABIs: https://pnd.fyi/protocol-manifest.json (ABIs under https://pnd.fyi/abis/).
 
 ## Introduction
 
-- [Overview](https://pnd.ripe.wtf/docs/introduction/overview): The onchain protocols PND ships for artists, and how this reference is organized.
-- [Addresses](https://pnd.ripe.wtf/docs/introduction/addresses): The shared singletons of each PND onchain protocol, with ABI and reference links.
-- [Conventions](https://pnd.ripe.wtf/docs/introduction/conventions): How to read examples, addresses, and terms across this reference.
+- [Overview](https://pnd.fyi/docs/introduction/overview): The onchain protocols PND ships for artists, and how this reference is organized.
+- [Addresses](https://pnd.fyi/docs/introduction/addresses): The shared singletons of each PND onchain protocol, with ABI and reference links.
+- [Conventions](https://pnd.fyi/docs/introduction/conventions): How to read examples, addresses, and terms across this reference.
 
 ## Surface
 
-- [Overview](https://pnd.ripe.wtf/docs/surface/overview): Surface V1 and V2 collections, their contracts, deployment status, and version-specific guarantees.
-- [Slots and modules](https://pnd.ripe.wtf/docs/surface/concepts/four-slots): The renderer slot and the minter set on the token, plus the price-strategy slot inside the canonical minter.
-- [Id modes](https://pnd.ripe.wtf/docs/surface/concepts/id-modes): Sequential and pooled, the two token id assignment models, fixed at init.
-- [Seed and provenance](https://pnd.ripe.wtf/docs/surface/concepts/mint-marks-and-entropy): The one stored per-token fact, the mint-time seed, and the provenance that derives from the id and the Minted event.
-- [Types](https://pnd.ripe.wtf/docs/surface/concepts/types): The shared enums and structs in SurfaceTypes.sol, the data-only surface with no ABI functions of its own.
-- [Surface](https://pnd.ripe.wtf/docs/surface/contracts/surface): Sequential-id ERC721 collection: the token core of the PND Surface System.
-- [SurfaceFactory](https://pnd.ripe.wtf/docs/surface/contracts/factory): Deploys one [Surface](/docs/surface/contracts/surface) collection per call as an EIP-1167 clone of a fixed implementation: no proxy admin, no upgrade path.
-- [FixedPriceMinter](https://pnd.ripe.wtf/docs/surface/contracts/fixed-price-minter): Fixed-price minter for a sequential [Surface](/docs/surface/contracts/surface) collection, deployed as one EIP-1167 clone per collection.
-- [DefaultRenderer](https://pnd.ripe.wtf/docs/surface/contracts/default-renderer): The built-in renderer for [Surface](/docs/surface/contracts/surface).
-- [RenderAssets](https://pnd.ripe.wtf/docs/surface/contracts/render-assets): Registry of static display assets for renderers: each collection's cover image, per-token captures (thumbnails of rendered output), and a capture template resolved per token id.
-- [ScriptyRenderer](https://pnd.ripe.wtf/docs/surface/contracts/scripty-renderer): A forkable [IRenderer](/docs/surface/contracts/i-renderer) template for script-based generative work.
-- [IPriceStrategy](https://pnd.ripe.wtf/docs/surface/contracts/i-price-strategy): IPriceStrategy is the interface a contract implements to occupy the price slot inside a collection's minter, the optional pricing module on the canonical [FixedPriceMinter](/docs/surface/contracts/fixed-price-minter) (see the [slots and modules](/docs/surface/concepts/four-slots) overview).
-- [IRenderer](https://pnd.ripe.wtf/docs/surface/contracts/i-renderer): IRenderer is the interface a contract implements to occupy a collection's renderer slot, the token's one swappable presentation slot (see [slots and modules](/docs/surface/concepts/four-slots)) on the [Surface](/docs/surface/contracts/surface) core.
-- [ISurfaceView](https://pnd.ripe.wtf/docs/surface/contracts/i-surface-view): ISurfaceView is the read surface a collection exposes for its [renderer](/docs/surface/contracts/i-renderer), a [price strategy](/docs/surface/contracts/i-price-strategy), and any minter to read without depending on the full [Surface](/docs/surface/contracts/surface) ABI.
-- [IPreviewRenderer](https://pnd.ripe.wtf/docs/surface/contracts/i-preview-renderer): An optional extension a renderer implements to render the output for a caller-supplied seed with no token existing.
-- [SurfaceV2](https://pnd.ripe.wtf/docs/surface/contracts/surface-v2): Second generation of the sequential-id ERC721 collection: the token core of the Surface v2 art protocol.
-- [SurfaceFactoryV2](https://pnd.ripe.wtf/docs/surface/contracts/factory-v2): Deploys one [SurfaceV2](/docs/surface/contracts/surface-v2) collection per call as an EIP-1167 clone of a fixed implementation: no proxy admin, no upgrade path, and one collection form (sequential ids).
-- [FixedPriceMinterV2](https://pnd.ripe.wtf/docs/surface/contracts/fixed-price-minter-v2): Exact-payment fixed-price minter for a [SurfaceV2](/docs/surface/contracts/surface-v2) collection, deployed as one EIP-1167 clone per collection.
-- [Surface V2](https://pnd.ripe.wtf/docs/surface/guides/surface-v2): Use the latest sequential art core: V2 deployment and minting, seed resolution, royalty locking, and sealing.
-- [Deploy a collection](https://pnd.ripe.wtf/docs/surface/guides/deploy-a-collection): Call the factory to deploy an owned, immutable Surface clone wired to a canonical minter in one transaction.
-- [Mint](https://pnd.ripe.wtf/docs/surface/guides/mint): Minting through the canonical FixedPriceMinter, price resolution, sale windows, gates, and the reverts to handle.
-- [Write a minter](https://pnd.ripe.wtf/docs/surface/guides/write-a-minter): Implement a minter, get authorized via setMinter, and mint through the token's minter-gated mintTo or mintToId.
-- [Write a price strategy](https://pnd.ripe.wtf/docs/surface/guides/write-a-price-strategy): Implement IPriceStrategy's view-only priceOf, install it on the minter with setPriceStrategy, and two worked examples.
-- [Write a renderer](https://pnd.ripe.wtf/docs/surface/guides/write-a-renderer): Implement IRenderer against ISurfaceView, the bundled renderers, and how renderer locking works.
-- [Access control](https://pnd.ripe.wtf/docs/surface/reference/access-control): Every state-changing function in the Surface contracts and who may call it.
-- [Errors index](https://pnd.ripe.wtf/docs/surface/reference/errors): Every custom error in the Surface contracts, its contract, and the condition that raises it.
-- [Events index](https://pnd.ripe.wtf/docs/surface/reference/events): Every event the Surface contracts emit, grouped by contract.
-- [Injection convention](https://pnd.ripe.wtf/docs/surface/reference/injection-convention): How a generative work's code receives its token context, onchain and off, and the determinism rules that make a preview the render.
+- [Overview](https://pnd.fyi/docs/surface/overview): Current Surface V2 primitives, V1 collections, deployment addresses, and integration boundaries.
+- [Slots and modules](https://pnd.fyi/docs/surface/concepts/four-slots): V1 module slots and how the current V2 token, sale, and gate primitives differ.
+- [Id modes](https://pnd.fyi/docs/surface/concepts/id-modes): V1 sequential and pooled ids, and the sequential-only V2 token primitive.
+- [Seed and provenance](https://pnd.fyi/docs/surface/concepts/mint-marks-and-entropy): The one stored per-token fact, the mint-time seed, and the provenance that derives from the id and the Minted event.
+- [Types](https://pnd.fyi/docs/surface/concepts/types): V1 SurfaceTypes enums and structs, distinguished from the current V2 flat configuration ABI.
+- [Surface](https://pnd.fyi/docs/surface/contracts/surface): Sequential-id ERC721 collection: the token core of the PND Surface System.
+- [SurfaceFactory](https://pnd.fyi/docs/surface/contracts/factory): Deploys one [Surface](/docs/surface/contracts/surface) collection per call as an EIP-1167 clone of a fixed implementation: no proxy admin, no upgrade path.
+- [FixedPriceMinter](https://pnd.fyi/docs/surface/contracts/fixed-price-minter): Fixed-price minter for a sequential [Surface](/docs/surface/contracts/surface) collection, deployed as one EIP-1167 clone per collection.
+- [IPriceStrategy](https://pnd.fyi/docs/surface/contracts/i-price-strategy): IPriceStrategy is the interface a contract implements to occupy the price slot inside a collection's minter, the optional pricing module on the canonical [FixedPriceMinter](/docs/surface/contracts/fixed-price-minter) (see the [slots and modules](/docs/surface/concepts/four-slots) overview).
+- [IRenderer](https://pnd.fyi/docs/surface/contracts/i-renderer): IRenderer is the interface a contract implements to occupy a collection's renderer slot, the token's one swappable presentation slot (see [slots and modules](/docs/surface/concepts/four-slots)) on the [Surface](/docs/surface/contracts/surface) core.
+- [ISurfaceView](https://pnd.fyi/docs/surface/contracts/i-surface-view): ISurfaceView is the **V1** read surface a collection exposes for its [renderer](/docs/surface/contracts/i-renderer), a [price strategy](/docs/surface/contracts/i-price-strategy), and any minter to read without depending on the full [Surface](/docs/surface/contracts/surface) ABI.
+- [IPreviewRenderer](https://pnd.fyi/docs/surface/contracts/i-preview-renderer): An optional extension a renderer implements to render the output for a caller-supplied seed with no token existing.
+- [Surface (v2)](https://pnd.fyi/docs/surface/contracts/surface-v2): The v2 token primitive: an ERC721 collection deployed per artist as an EIP-1167 clone through the token [CloneFactory](/docs/surface/contracts/clone-factory), usually by the [Launcher](/docs/surface/contracts/launcher).
+- [FixedPriceSale](https://pnd.fyi/docs/surface/contracts/fixed-price-sale): The v2 sale primitive: one EIP-1167 clone per sale through the sale [CloneFactory](/docs/surface/contracts/clone-factory), bound to one [Surface (v2)](/docs/surface/contracts/surface-v2) collection at initialize.
+- [AllowlistGate](https://pnd.fyi/docs/surface/contracts/allowlist-gate): One ownerless singleton gate serving every collection: a Merkle root per collection, set by that collection's owner.
+- [CloneFactory](https://pnd.fyi/docs/surface/contracts/clone-factory): Plumbing, deployed once per implementation: the token factory (`{{addr:surfaceFactoryV2}}`) clones [Surface (v2)](/docs/surface/contracts/surface-v2) and the sale factory (`{{addr:saleFactoryV2}}`) clones [FixedPriceSale](/docs/surface/contracts/fixed-price-sale).
+- [Launcher](https://pnd.fyi/docs/surface/contracts/launcher): The common wiring: one `launch` call deploys a [Surface (v2)](/docs/surface/contracts/surface-v2) collection and its [FixedPriceSale](/docs/surface/contracts/fixed-price-sale), already pointed at each other, through the two [CloneFactory](/docs/surface/contracts/clone-factory) instances.
+- [Surface V2](https://pnd.fyi/docs/surface/guides/surface-v2): Launch and mint current Surface V2 collections using the token, sale, gate, and launcher primitives on Ethereum mainnet.
+- [Deploy a collection](https://pnd.fyi/docs/surface/guides/deploy-a-collection): Deploy a V1 collection and canonical minter; current V2 launches use the separate Launcher guide.
+- [Mint](https://pnd.fyi/docs/surface/guides/mint): Mint through the V1 FixedPriceMinter, including price resolution, sale windows, gates, and reverts.
+- [Write a minter](https://pnd.fyi/docs/surface/guides/write-a-minter): V1 minter authorization and sale examples, with the current V2 single-slot and sale ABI differences.
+- [Write a price strategy](https://pnd.fyi/docs/surface/guides/write-a-price-strategy): Implement and install a V1 price strategy; current V2 dynamic pricing belongs in a custom minter.
+- [Write a renderer](https://pnd.fyi/docs/surface/guides/write-a-renderer): Implement IRenderer using the collection version's actual read ABI and make presentation dependencies explicit.
+- [Access control](https://pnd.fyi/docs/surface/reference/access-control): Every state-changing function in the Surface contracts and who may call it.
+- [Errors index](https://pnd.fyi/docs/surface/reference/errors): Every custom error in the Surface contracts, its contract, and the condition that raises it.
+- [Events index](https://pnd.fyi/docs/surface/reference/events): Every event the Surface contracts emit, grouped by contract.
+- [Injection convention](https://pnd.fyi/docs/surface/reference/injection-convention): How a generative work's code receives its token context, onchain and off, and the determinism rules that make a preview the render.
 
 ## Auctions
 
-- [Overview](https://pnd.ripe.wtf/docs/auctions/overview): The PND Sovereign Auction House: a per-owner, onchain English-auction house for any ERC721.
-- [Auction lifecycle](https://pnd.ripe.wtf/docs/auctions/concepts/auction-lifecycle): The full path an auction takes: create and escrow, bid, extend, end, or cancel, plus refunds and the fee math.
-- [SovereignAuctionHouse](https://pnd.ripe.wtf/docs/auctions/contracts/sovereign-auction-house): Superseded by [SovereignAuctionHouseV2](/docs/auctions/contracts/sovereign-auction-house-v2).
-- [SovereignAuctionHouseFactory](https://pnd.ripe.wtf/docs/auctions/contracts/auction-house-factory): Superseded by [SovereignAuctionHouseV2Factory](/docs/auctions/contracts/auction-house-v2-factory).
-- [SovereignAuctionHouseV2](https://pnd.ripe.wtf/docs/auctions/contracts/sovereign-auction-house-v2): An onchain English auction house for ERC721 and ERC1155 tokens, denominated in ETH.
-- [SovereignAuctionHouseV2Factory](https://pnd.ripe.wtf/docs/auctions/contracts/auction-house-v2-factory): SovereignAuctionHouseV2Factory deploys one [SovereignAuctionHouseV2](/docs/auctions/contracts/sovereign-auction-house-v2) per owner as an immutable EIP-1167 clone of a fixed implementation: no proxy admin, no upgrade path, what deploys is what runs.
-- [Deploy an auction house](https://pnd.ripe.wtf/docs/auctions/guides/deploy-an-auction-house): Call the factory to deploy your own per-owner auction house, and predict its address ahead of time.
-- [Run an auction](https://pnd.ripe.wtf/docs/auctions/guides/run-an-auction): The seller flow: approve the NFT, create one or many auctions, adjust the reserve, cancel, and end.
-- [Bid and settle](https://pnd.ripe.wtf/docs/auctions/guides/bid-and-settle): The bidder flow: read the minimum, place a bid, handle being outbid and refunds, and settle a finished auction.
-- [Access control](https://pnd.ripe.wtf/docs/auctions/reference/access-control): Every state-changing function in the Auctions contracts and who may call it.
-- [Errors index](https://pnd.ripe.wtf/docs/auctions/reference/errors): Every custom error in the Auctions contracts, its contract, and the condition that raises it.
-- [Events index](https://pnd.ripe.wtf/docs/auctions/reference/events): Every event the Auctions contracts emit, grouped by contract.
+- [Overview](https://pnd.fyi/docs/auctions/overview): The PND Sovereign Auction House: a per-owner, onchain English-auction house for any ERC721.
+- [Auction lifecycle](https://pnd.fyi/docs/auctions/concepts/auction-lifecycle): The full path an auction takes: create and escrow, bid, extend, end, or cancel, plus refunds and the fee math.
+- [SovereignAuctionHouse](https://pnd.fyi/docs/auctions/contracts/sovereign-auction-house): Superseded by [SovereignAuctionHouseV2](/docs/auctions/contracts/sovereign-auction-house-v2).
+- [SovereignAuctionHouseFactory](https://pnd.fyi/docs/auctions/contracts/auction-house-factory): Superseded by [SovereignAuctionHouseV2Factory](/docs/auctions/contracts/auction-house-v2-factory).
+- [SovereignAuctionHouseV2](https://pnd.fyi/docs/auctions/contracts/sovereign-auction-house-v2): An onchain English auction house for ERC721 and ERC1155 tokens, denominated in ETH.
+- [SovereignAuctionHouseV2Factory](https://pnd.fyi/docs/auctions/contracts/auction-house-v2-factory): SovereignAuctionHouseV2Factory deploys one [SovereignAuctionHouseV2](/docs/auctions/contracts/sovereign-auction-house-v2) per owner as an immutable EIP-1167 clone of a fixed implementation: no proxy admin, no upgrade path, what deploys is what runs.
+- [Deploy an auction house](https://pnd.fyi/docs/auctions/guides/deploy-an-auction-house): Call the factory to deploy your own per-owner auction house, and predict its address ahead of time.
+- [Run an auction](https://pnd.fyi/docs/auctions/guides/run-an-auction): The seller flow: approve the NFT, create one or many auctions, adjust the reserve, cancel, and end.
+- [Bid and settle](https://pnd.fyi/docs/auctions/guides/bid-and-settle): The bidder flow: read the minimum, place a bid, handle being outbid and refunds, and settle a finished auction.
+- [Access control](https://pnd.fyi/docs/auctions/reference/access-control): Every state-changing function in the Auctions contracts and who may call it.
+- [Errors index](https://pnd.fyi/docs/auctions/reference/errors): Every custom error in the Auctions contracts, its contract, and the condition that raises it.
+- [Events index](https://pnd.fyi/docs/auctions/reference/events): Every event the Auctions contracts emit, grouped by contract.
 
 ## Catalog
 
-- [Overview](https://pnd.ripe.wtf/docs/catalog/overview): Catalog, a general onchain artist registry where an address publishes pointers to its work.
-- [Catalog](https://pnd.ripe.wtf/docs/catalog/contracts/catalog): An immutable public registry where an artist address publishes onchain pointers to its work.
-- [Access control](https://pnd.ripe.wtf/docs/catalog/reference/access-control): Every state-changing function in the Catalog contracts and who may call it.
-- [Errors index](https://pnd.ripe.wtf/docs/catalog/reference/errors): Every custom error in the Catalog contracts, its contract, and the condition that raises it.
-- [Events index](https://pnd.ripe.wtf/docs/catalog/reference/events): Every event the Catalog contracts emit, grouped by contract.
+- [Overview](https://pnd.fyi/docs/catalog/overview): Catalog, a general onchain artist registry where an address publishes pointers to its work.
+- [Catalog](https://pnd.fyi/docs/catalog/contracts/catalog): An immutable public registry where an artist address publishes onchain pointers to its work.
+- [Access control](https://pnd.fyi/docs/catalog/reference/access-control): Every state-changing function in the Catalog contracts and who may call it.
+- [Errors index](https://pnd.fyi/docs/catalog/reference/errors): Every custom error in the Catalog contracts, its contract, and the condition that raises it.
+- [Events index](https://pnd.fyi/docs/catalog/reference/events): Every event the Catalog contracts emit, grouped by contract.
 
 ## Off-chain
 
-- [ABIs and the protocol manifest](https://pnd.ripe.wtf/docs/offchain/abis-and-manifest): Where integrators get machine-readable data: served ABI files, the @pin/abi package, the protocol manifest, llms.txt, and the docs search index.
-- [AI agents](https://pnd.ripe.wtf/docs/offchain/ai-agents): Where to start as an agent or integrator: the manifest, llms.txt, per-contract ABIs, and how to discover per-owner clones through each factory.
+- [ABIs and the protocol manifest](https://pnd.fyi/docs/offchain/abis-and-manifest): Where integrators get machine-readable data: served ABI files, the @pin/abi package, the protocol manifest, llms.txt, and the docs search index.
+- [AI agents](https://pnd.fyi/docs/offchain/ai-agents): Where to start as an agent or integrator: the manifest, llms.txt, per-contract ABIs, and how to discover per-owner clones through each factory.

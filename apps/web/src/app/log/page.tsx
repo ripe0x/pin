@@ -60,6 +60,29 @@ type LogEntry = {
 // Newest first.
 const ENTRIES: LogEntry[] = [
   {
+    date: "November 21, 2026",
+    title: "Singularity artwork archive",
+    summary:
+      "A public archive page preserves Singularity's original Foundation GIF and metadata, with links to view the token and download the original artwork.",
+    link: { href: "/archive/singularity", label: "View Singularity" },
+  },
+  {
+    date: "November 2, 2026",
+    title: "Form of Solitude mint page",
+    summary:
+      "Anton Dubrovin's Form of Solitude gets a dedicated mint page and a place in the release venue. Collectors can mint through its Surface V2 sale and reveal the resulting onchain WebGL artwork.",
+    link: { href: "/mint/form-of-solitude", label: "Form of Solitude" },
+  },
+  {
+    date: "October 30, 2026",
+    title: "Surface V2 primitives mainnet deployment",
+    summary:
+      "Surface V2 deploys as a token, fixed-price sale, allowlist gate, two clone factories, and a launcher. The token has one minter and owner-only settings; ownership renunciation fixes its configuration. The canonical sale uses a constant 5% referral share.",
+    technical:
+      "The deployment record was committed November 12 and dates the transactions to October 30, at factory block 26308156. Both factories landed paused. This design replaces the September testnet rehearsal; existing V1 collections retain their contracts.",
+    link: { href: "/docs/surface/guides/surface-v2", label: "Surface V2 integration guide" },
+  },
+  {
     date: "September 15, 2026",
     title: "Launch a collection with your own renderer",
     summary:
@@ -79,12 +102,12 @@ const ENTRIES: LogEntry[] = [
   },
   {
     date: "September 14, 2026",
-    title: "Surface V2 on Sepolia",
+    title: "First Surface V2 rehearsal on Sepolia",
     summary:
-      "The second Surface generation has a recorded Sepolia deployment and version-aware integration in PND. It is a sequential art core with supplied or external seeds, a royalty lock, and sealing. V1 collections keep their existing contracts.",
+      "The first Surface V2 design reaches Sepolia with version-aware integration in PND. This rehearsal explores a sequential art core with supplied or external seeds and individual locks. It is later superseded by the primitive-first V2 design.",
     technical:
-      "This is a testnet milestone. Surface V2 has no mainnet deployment recorded. Its canonical minter uses exact fixed-price payment and starts with a 0% referral share, configurable up to 10%.",
-    link: { href: "/docs/surface/contracts/surface-v2", label: "Surface V2 reference" },
+      "This entry records the September testnet implementation, not the current V2 primitives. Its minter started at a 0% referral share. The current mainnet token, sale, gate, factories, and launcher use different APIs.",
+    link: { href: "/docs/surface/contracts/surface-v2", label: "Current Surface V2 reference" },
   },
   {
     date: "September 8, 2026",

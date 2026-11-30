@@ -1,5 +1,7 @@
 # Surface v2: launch runbook
 
+> **Historical September V2 implementation.** These notes concern the superseded testnet contracts, whose sources were replaced by the primitive-first design. They do not describe or validate the current mainnet primitives. Use [the current V2 guide](reference/surface/guides/surface-v2.md), [design](pnd-surface-v2-design.md), and `contracts/README.md` deployment workflow.
+
 > **What this is.** The ordered checklist from a clean v2 checkout to a
 > mainnet launch, mirroring `docs/pnd-surface-prelaunch.md`'s structure for
 > v1. Each item carries a ready-to-paste kickoff prompt for a fresh Claude

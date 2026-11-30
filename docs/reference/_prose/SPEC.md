@@ -94,7 +94,7 @@ the local specifics.
 - Describe current state only. No history ("was Editions", "replaced X"), no
   PR/audit/issue references.
 - Numbers, splits, and addresses come from code, the ABI, or
-  `deployments.mainnet.json`, never from memory of other docs. State the version: V1 `referralShareBps` starts at its 1000 bps (10%) cap; V2 starts at 0 bps. Both cap it at `MAX_REFERRAL_SHARE_BPS = 1000`. Read the relevant implementation before documenting a default.
+  `deployments.mainnet.json`, never from memory of other docs. State the version: V1 `referralShareBps` starts at its 1000 bps (10%) cap; The current V2 `FixedPriceSale` uses a constant `REFERRAL_SHARE_BPS = 500` (5%) with no setter. The superseded September V2 minter started at 0 bps and is not the current API. Read the relevant implementation before documenting a default.
 - No em-dashes and no en-dashes. Hyphens in compound words are fine. Bullets
   don't end with periods. Contractions are fine.
 - Write "onchain" as one word, never hyphenated. The currency label is "ETH",

@@ -1,5 +1,7 @@
 # Surface v2 internal audit, 2026-09-14
 
+> **Historical September V2 implementation.** These notes concern the superseded testnet contracts, whose sources were replaced by the primitive-first design. They do not describe or validate the current mainnet primitives. Use [the current V2 guide](reference/surface/guides/surface-v2.md), [design](pnd-surface-v2-design.md), and `contracts/README.md` deployment workflow.
+
 Scope: the five v2 files at commit `bacfcfcd`: `contracts/src/surface/v2/SurfaceV2.sol`,
 `contracts/src/surface/v2/SurfaceFactoryV2.sol`,
 `contracts/src/surface/v2/minters/FixedPriceMinterV2.sol`,

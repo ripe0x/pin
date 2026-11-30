@@ -1,17 +1,16 @@
 ---
 title: Mint
-description: Minting through the canonical FixedPriceMinter, price resolution, sale windows, gates, and the reverts to handle.
+description: Mint through the V1 FixedPriceMinter, including price resolution, sale windows, gates, and reverts.
 ---
 
 # Mint
 
-**This guide uses the v1 factory and minter.** For v2, use
+**This guide uses the v1 factory and minter.** For current v2 contracts, use
 [Surface v2](/docs/surface/guides/surface-v2),
-[SurfaceFactoryV2](/docs/surface/contracts/factory-v2), and
-[FixedPriceMinterV2](/docs/surface/contracts/fixed-price-minter-v2).
-V2 creation adds `seedSource`, its canonical `SaleConfig` has no
-`priceStrategy`, and its minter always requires exact fixed-price payment.
-Do not use a v1 ABI against a v2 address.
+[Launcher](/docs/surface/contracts/launcher), and
+[FixedPriceSale](/docs/surface/contracts/fixed-price-sale). V2 has a single
+minter slot, exact fixed-price payment, and a separate optional gate. Its
+creation and mint signatures differ from v1; use the matching ABI.
 
 The token holds no sale logic. Every mint goes through an authorized minter,
 and the common case is the [FixedPriceMinter](/docs/surface/contracts/fixed-price-minter)

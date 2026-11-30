@@ -1,23 +1,29 @@
 ---
 title: Slots and modules
-description: The renderer slot and the minter set on the token, plus the price-strategy slot inside the canonical minter.
+description: V1 module slots and how the current V2 token, sale, and gate primitives differ.
 ---
 
 # Slots and modules
 
-The shared model is a renderer slot plus an authorized minter set. The
-price-strategy slot described below belongs to **v1 `FixedPriceMinter` only**.
-[Surface v2](/docs/surface/guides/surface-v2) keeps the renderer/minter split,
-but its canonical [FixedPriceMinterV2](/docs/surface/contracts/fixed-price-minter-v2)
-is fixed-price only. Dynamic pricing on v2 belongs in a custom minter.
+**This page describes the v1 module model.** V1 has a renderer slot, an
+address-based minter set, and an optional price strategy in its canonical minter.
+
+Current [Surface v2](/docs/surface/guides/surface-v2) instead has exactly one
+`minter()` address, set by the owner with `setMinter(address)`, and an owner-set
+renderer. Its [FixedPriceSale](/docs/surface/contracts/fixed-price-sale) handles
+fixed-price payment and an optional gate such as
+[AllowlistGate](/docs/surface/contracts/allowlist-gate). There are no admins,
+individual locks, or price-strategy slot on the v2 primitives. Renouncing the
+collection's ownership freezes owner-only token and sale settings. Use
+[Launcher](/docs/surface/contracts/launcher) for the common token/sale wiring,
+or [CloneFactory](/docs/surface/contracts/clone-factory) directly.
 
 `Surface` is one ERC721 core used across forms of work: editions, generative
 drops, onchain SVG works, participatory works, backed pooled works. The core
 holds ownership, one seed per token, the renderer pointer, the royalty, the
 supply cap, and the minter authorization, and no sale logic. The v1 core
-stores a seed per token; v2 can instead read an external seed source. What
-varies between
-works is which modules are attached and what the minter does. The core has no
+stores a seed per token. What varies between works is which modules are
+attached and what the minter does. The core has no
 work-specific code; it calls its renderer and authorizes its minters.
 
 The token has two attachment points, and the canonical minter adds a third:
@@ -58,17 +64,13 @@ function contractURI(address collection) external view returns (string memory);
 - **What it can do**: full EVM read access. A renderer can read the token's
   seed, the current owner, sibling tokens, companion contract state, foreign
   contracts, and block state. It is a view function, so it cannot alter state
-- **Reference implementations**: `DefaultRenderer` (the init-time fallback)
-  and `ScriptyRenderer`, a bring-your-own generative template for
-  algorithm-driven (Art Blocks-style) work: the artist deploys their own
-  instance (immutable by construction) and points the slot at it, following
-  the injection convention. A hand-written Solidity SVG work implements
-  `IRenderer` directly, with the shared `MetadataJson` library handling the
-  JSON envelope
+- **Historical modules**: `DefaultRenderer`, `RenderAssets`, and
+  `ScriptyRenderer` were v1 renderer modules/templates. Their Solidity sources
+  and contract-reference pages have been removed from the current tree;
+  checked-in legacy ABIs are not a current deployment or compatibility promise.
+  Bring your own renderer against the collection's actual read ABI.
 
-See [IRenderer](/docs/surface/contracts/i-renderer),
-[DefaultRenderer](/docs/surface/contracts/default-renderer),
-[ScriptyRenderer](/docs/surface/contracts/scripty-renderer),
+See [IRenderer](/docs/surface/contracts/i-renderer) and
 [Write a renderer](/docs/surface/guides/write-a-renderer).
 
 ## Minter
@@ -86,8 +88,7 @@ See [IRenderer](/docs/surface/contracts/i-renderer),
 - **What it does**: an authorized minter calls `mintTo(to, quantity)` (the
   sequential form) or `mintToId(to, tokenId)` (the pooled form) on the
   collection. Both are non-payable: the minter handles all economics.
-  `SurfaceV2` also accepts `mintToSeeded(to, seeds)` for sequential ids with
-  minter-supplied seeds; pooled ids remain a v1 feature
+  Pooled ids remain a v1 feature.
 - **What it can and cannot do**: a minter fully owns its own economics (its
   own price, payment token, window, referral, gates, escrow) and its own
   schedule. It cannot bypass the id-mode rule (each form exposes only its own

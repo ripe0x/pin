@@ -90,8 +90,10 @@ Full notes: `docs/muri-integration.md`.
   maglev today: `public` + `ponder_sync` + `ponder_v1` + `ponder_v2` +
   `ponder_v3` + `ponder_v4`, with **`INDEXER_SCHEMA=ponder_v4`** (current
   as of 2026-10-11, mainnet only). The live indexer is the `indexer-v4`
-  service in the `pnd-v2` Railway project. `ponder_v3` and `indexer-v3`
-  are kept as the rollback pair.
+  service in the `pnd-v2` Railway project. The `indexer-v3` service was
+  deleted 2026-11-26 (crashed since October); the `ponder_v3` schema stays
+  as the data rollback. The `pnd-v2` project now holds only Postgres,
+  worker and indexer-v4.
 - `apps/web/.env.local` should point at maglev with `INDEXER_SCHEMA=ponder_v4`.
 - **`ponder_v1` is dead.** It stopped receiving new blocks around
   2026-07-15 (`_ponder_checkpoint.latest_checkpoint` decodes to block
@@ -111,9 +113,12 @@ Full notes: `docs/muri-integration.md`.
   `indexer` Railway service (the one writing `ponder_v2`) is retired.
   Do not point new work at it.
 - **Bumping the schema again:** a schema-changing indexer release bumps
-  the version (`ponder_v3` to `ponder_v4`, next time), and the version
+  the version (`ponder_v4` to `ponder_v5` is pending: the Surface v2
+  primitive rebind, runbook in `docs/ponder-schema-cutover.md`), and the version
   must be flipped in Netlify's production context specifically (not just
-  local `.env.local`), followed by a redeploy. Confirm the flip actually
+  local `.env.local`) and on the Railway worker service (its scanners and
+  drift check read `INDEXER_SCHEMA` tables too), each followed by a
+  redeploy. Confirm the flip actually
   applied by hitting `/api/health/indexer` on the deployed site, do not
   assume the env var took effect from the Netlify UI alone.
 - **Railway indexer deploys are manual**, not on a git push trigger:
@@ -131,9 +136,13 @@ Full notes: `docs/muri-integration.md`.
   replay can land with a decayed watch set (Ponder indexing a clone's
   creation event but never adding the clone to `factory_addresses`), which
   silently drops every per-clone subscription for the missing addresses.
-  `apps/worker/src/tasks/ponder-drift-check.ts` runs this check and
-  repairs it hourly, but confirm it before cutover rather than relying on
-  the next scheduled tick.
+  `scripts/indexer-parity.mjs` (`pnpm indexer:parity --from ponder_vN
+  --to ponder_vM`, read-only) runs both checks in one command; run it
+  before cutover. `apps/worker/src/tasks/ponder-drift-check.ts` runs the
+  watch-set check hourly and fails its iteration on drift; it only writes
+  the missing rows with `PONDER_DRIFT_REPAIR=1`, and even then the fix is
+  partial (Ponder reads them at restart and never replays past events),
+  so a decayed watch set means another fresh replay.
 - **Dead stack, do not trust:** an OLD `switchback` Railway DB had its own
   `ponder_v2`/`ponder_v3` schemas and `lazy_*` public tables. That is the
   pre-rebuild stack and is unrelated to maglev's `ponder_v2`/`ponder_v3`
@@ -178,16 +187,9 @@ accidentally staged; delete the directory if you see it.
 - Tracked in `public._migrations` (one row per applied filename). The
   runner globs `*.sql`, sorts, and applies any not already recorded — so
   a gap gets filled on the next run regardless of numeric order.
-- **FLAGGED prod drift (verify before relying on it):** as of 2026-05-21,
-  maglev `_migrations` records `001`–`015` and `017`, but **`016`
-  (`016_log_index_bigint.sql`) is missing** — `017` was applied while
-  `016` was skipped. `016` only widens two columns INTEGER→BIGINT
-  (`artist_tokens.mint_log_index`, `token_transfers.log_index`) to stop a
-  scan-mint-clones overflow crash. A future `pnpm db:migrate` will apply
-  `016` after `017`; the column widening is order-independent, so this is
-  low-risk, but **prod migration tracking is genuinely out of sync** —
-  run `db:migrate` (with the maglev `DATABASE_URL`) to reconcile when
-  you're ready. (Don't do it as a side effect of unrelated work.)
+- **Prod tracking is in sync** (checked 2026-11-25): maglev `_migrations`
+  records `001` through `031` with no gaps (2026-11-26). The earlier missing-`016` drift
+  was reconciled.
 
 ## Deploy topology
 
@@ -199,7 +201,7 @@ accidentally staged; delete the directory if you see it.
   project," but `netlify.toml`, `apps/web/.netlify/`, and `DEPLOYMENT.md`
   all show the web app on Netlify. The Netlify config is the live one;
   the all-Railway README line is aspirational/stale. `apps/web/railway.json`
-  appears vestigial from the original plan. Treat netlify.toml as
+  is vestigial: the Railway `web` service was deleted 2026-11-26. Treat netlify.toml as
   authoritative for where web actually deploys.
 
 ## Don't revive the pre-rebuild branches
@@ -224,13 +226,18 @@ historical V1 design plans, not current architecture or deployment status.
   pooled. The thin token owns renderer/minter authorization, supply, royalty,
   and seeds; economics live in minters, presentation in renderers. No core
   graph/path, MintRecord/MintMark, work config, or hook slot remains
-- **V2**, `contracts/src/surface/v2/`: separate sequential art core and factory,
-  no pooled mode or canonical price strategy. Adds `mintToSeeded`, an init-only
-  external `seedSource`, `lockRoyalty`, `seal`, `permanence`, and self-custody
-  rejection. Canonical referral starts at 0% (V1: 10%), capped at 10% in both
-- `contracts/deployments.mainnet.json` and `contracts/deployments.sepolia.json`
-  are the network deployment records. V1 has mainnet addresses; V2 is recorded
-  on Sepolia only. Do not infer a V2 mainnet deployment from source or ABIs
+- **Current V2**, `contracts/src/surface/v2/`: the `Surface` token,
+  `FixedPriceSale`, `AllowlistGate`, two `CloneFactory` instances, and
+  `Launcher`. Sequential ids, stored seeds, one minter, owner-only settings.
+  No admin set, creator roster, supplied/external seed, individual locks, or
+  `seal`; renouncing ownership is the token's permanence mechanism. The sale
+  has a constant 5% referral. Use `surfaceTokenV2Abi`, not the frozen
+  `surfaceV2Abi` from the superseded September rehearsal
+- Network records: `contracts/deployments.mainnet.json` and
+  `contracts/deployments.sepolia.json`. Current V2 deployed on mainnet
+  October 30, 2026 (factory block 26308156; record committed November 12).
+  Both clone factories landed paused; read their live state before launching.
+  The September Sepolia V2 design is superseded by `docs/pnd-surface-v2-design.md`
 - Current rendering convention: `docs/reference/_pages/surface/reference/injection-convention.md`.
   The injection-format version is independent of the collection version
 - Public docs are generated from `docs/reference/_pages/`, `_prose/`,

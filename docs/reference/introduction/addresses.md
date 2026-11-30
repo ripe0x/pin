@@ -9,9 +9,10 @@ The shared singletons of each PND onchain protocol on Ethereum mainnet (chain id
 | Contract | Address | Docs |
 | --- | --- | --- |
 | SurfaceFactory | [`0xdB81d3F33EF3D84685486916E0d372E247558094`](https://evm.now/address/0xdB81d3F33EF3D84685486916E0d372E247558094?chainId=1) | [reference](/docs/surface/contracts/factory) |
-| DefaultRenderer | _pending deploy_ | [reference](/docs/surface/contracts/default-renderer) |
-| RenderAssets | _pending deploy_ | [reference](/docs/surface/contracts/render-assets) |
-| SurfaceFactoryV2 | _pending deploy_ | [reference](/docs/surface/contracts/factory-v2) |
+| AllowlistGate | [`0xb3b0aBfeb588ab905f984a20e05784be8a35eF4f`](https://evm.now/address/0xb3b0aBfeb588ab905f984a20e05784be8a35eF4f?chainId=1) | [reference](/docs/surface/contracts/allowlist-gate) |
+| surfaceFactoryV2 | [`0xA104803fc2151BE0BFF18da7bb31938a5fdEd83c`](https://evm.now/address/0xA104803fc2151BE0BFF18da7bb31938a5fdEd83c?chainId=1) | [reference](/docs/surface/contracts/clone-factory) |
+| saleFactoryV2 | [`0xc474809F9cDB51A01d757aA90fbfC245Ca8A5B66`](https://evm.now/address/0xc474809F9cDB51A01d757aA90fbfC245Ca8A5B66?chainId=1) | [reference](/docs/surface/contracts/clone-factory) |
+| Launcher | [`0x924d16cDCB9037cE159D82923406Be161a6BCD1B`](https://evm.now/address/0x924d16cDCB9037cE159D82923406Be161a6BCD1B?chainId=1) | [reference](/docs/surface/contracts/launcher) |
 
 ## Auctions
 

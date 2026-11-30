@@ -96,7 +96,7 @@ const tasks: Task[] = [
   // is ready. Generous interval: capture is not time-sensitive, and each
   // run is bounded by CAPTURE_BATCH_SIZE.
   { name: "capture-collection-media", intervalMs: 10 * MIN, fn: captureCollectionMedia, dependsOnPonder: true },
-  { name: "derive-token-media", intervalMs: 5 * MIN, fn: deriveTokenMedia, dependsOnPonder: true },
+  { name: "derive-token-media", intervalMs: MIN, fn: deriveTokenMedia, dependsOnPonder: true },
 ]
 
 const runState = new Map<TaskName, { running: boolean; lastRun: Date | null }>()
@@ -165,6 +165,14 @@ async function pruneIterations(): Promise<void> {
     )
     if (result.count > 0) {
       console.log(`[worker.audit] pruned ${result.count} iterations older than ${RETENTION_DAYS}d`)
+    }
+    // The web's L2 cache overwrites a stale row only when the same key is
+    // read again, so keys nobody revisits would otherwise stay forever.
+    const cache = await sql.unsafe(
+      `DELETE FROM cache_entries WHERE expires_at < NOW() - INTERVAL '1 day'`,
+    )
+    if (cache.count > 0) {
+      console.log(`[worker.audit] pruned ${cache.count} expired cache_entries`)
     }
   } catch (err) {
     console.error("[worker.audit] prune failed:", err)

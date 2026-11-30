@@ -1,5 +1,7 @@
 # Surface v2 audit
 
+> **Historical September V2 implementation.** These notes concern the superseded testnet contracts, whose sources were replaced by the primitive-first design. They do not describe or validate the current mainnet primitives. Use [the current V2 guide](reference/surface/guides/surface-v2.md), [design](pnd-surface-v2-design.md), and `contracts/README.md` deployment workflow.
+
 Commit reviewed: `34f2a43b893aea8ae3857b9e48f59de788f95f8c`.
 
 | Severity | Title | Status |

@@ -1,16 +1,23 @@
 ---
 title: Write a minter
-description: Implement a minter, get authorized via setMinter, and mint through the token's minter-gated mintTo or mintToId.
+description: V1 minter authorization and sale examples, with the current V2 single-slot and sale ABI differences.
 ---
 
 # Write a minter
 
-The sequential `mintTo` and `IMinter` shapes below work with v1 and v2.
-**Pooled ids and price strategies on the stock minter are v1 features**.
-V2 adds `mintToSeeded(to, seeds)` for custom seed issuance; its factory takes an
-init-only `seedSource` address. Read [Surface v2](/docs/surface/guides/surface-v2)
-and [SurfaceV2](/docs/surface/contracts/surface-v2) before integrating those
-entrypoints. Use a custom minter for dynamic pricing on v2.
+**This guide's authorization and sale examples use v1.** Current v2 still
+exposes the token's `mintTo(to, quantity)`, but uses one owner-set minter slot
+instead of a minter set: `setMinter(address)`, with `0` disabling minting.
+V2 has no admins, `lockMinter`, pooled mode, or supplied-seed mint path.
+
+The v2 value-facing ABI is `mint(uint256)` and
+`mintWithReferral(address,uint256,address,bytes)`, plus `priceOf(address,uint256)`.
+Its [FixedPriceSale](/docs/surface/contracts/fixed-price-sale) uses exact payment,
+a fixed 5% referral share when an eligible nonzero referrer is supplied, and an
+optional external gate such as [AllowlistGate](/docs/surface/contracts/allowlist-gate).
+Custom pricing belongs in a custom minter. See
+[Surface v2](/docs/surface/guides/surface-v2) and the
+[token API](/docs/surface/contracts/surface-v2).
 
 A minter is any contract the collection owner authorizes to mint tokens. Every
 mint goes through one: the token holds no sale logic, so the minter owns price,
@@ -55,8 +62,8 @@ Which one exists depends on the collection's `idMode`, fixed at deploy:
   `mintTo`
 
 Both v1 entrypoints enforce the supply cap (`ExceedsCap`) and write a seed per
-token. V2 also enforces the mints-ever cap, but can defer seed reads to its
-external source instead of storing a seed. These mint paths use `_mint`, so
+token. V2 also enforces the mints-ever cap and stores every seed itself.
+These mint paths use `_mint`, so
 they do not invoke `onERC721Received`, and enforce no token-side mint window.
 Your minter owns the schedule,
 and the artist's control over it is `setMinter(minter, false)`.
@@ -77,8 +84,8 @@ your minter is a paid mint, it is responsible for:
 
 ## The value-facing shape (`IMinter`)
 
-Stock minters present one value-facing ABI so a frontend and indexer see the
-same shape regardless of which minter a collection uses:
+The v1 canonical minter presents this value-facing ABI. A custom v1 minter can
+adopt it for compatible frontends and indexers:
 
 ```solidity
 function mint(address to, uint256 quantity, address referrer, bytes calldata data) external payable;

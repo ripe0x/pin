@@ -13,25 +13,24 @@ in its renderer slot. The collection address is an explicit parameter on
 both functions rather than `msg.sender`, so a single renderer instance
 serves every collection that adopts it, an offchain caller can `eth_call`
 it directly for any collection without a transaction, and any contract can
-adopt a given renderer as long as it implements
-[ISurfaceView](/docs/surface/contracts/i-surface-view).
+adopt a given renderer when it exposes the reads that renderer actually uses.
+[ISurfaceView](/docs/surface/contracts/i-surface-view) is the V1 read shape;
+current V2 has different configuration and minter selectors.
 
 Renderers are onchain views with full EVM read access: a token's seed, its
 owner, sibling tokens on the same collection, companion contract state, other
 contracts, and current block state. A renderer's output can therefore depend on
 live chain state, not only on data written at mint time. See the
-[write a renderer guide](/docs/surface/guides/write-a-renderer) for a worked
-implementation.
+[write a renderer guide](/docs/surface/guides/write-a-renderer) for version-specific read interfaces.
 
 ## function tokenURI
 
 view; returns the metadata URI for `tokenId` on `collection`. Called by the
 collection's own `tokenURI` when this renderer occupies its renderer slot,
 and callable directly offchain against any collection this renderer
-supports. Implementations typically read the token's data through
-[ISurfaceView](/docs/surface/contracts/i-surface-view) on `collection`, its
-seed, mint order and other derived provenance, and so on, to build the
-returned metadata.
+supports. Implementations read the collection through the appropriate V1 or current
+V2 ABI. Use `tokenSeed`, ownership, and any other inputs required by the artwork;
+do not decode current V2 `config()` as the V1 struct.
 
 ## function contractURI
 

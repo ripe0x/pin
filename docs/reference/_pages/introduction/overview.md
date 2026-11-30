@@ -18,13 +18,11 @@ protocol charge beyond what each contract's reference documents.
 
 ## The protocols
 
-- [Surface](/docs/surface/overview): artist-owned ERC721 collections
-  built on a thin token core where every mint goes through an authorized minter,
-  with a renderer slot, per-token entropy, and one-way locks over the renderer
-  pointer, the supply, and the minter set. V2 adds royalty locking, sealing,
-  and supplied or externally resolved seeds; it supports sequential art
-  collections only. V1 also supports pooled collections. Sale economics live in the minter;
-  presentation data lives in the renderer. Use the
+- [Surface](/docs/surface/overview): artist-owned ERC721 collections. The current
+  V2 system separates a sequential token, fixed-price sale, gate, clone factories,
+  and launcher. The token has one minter and stores its seed at mint; owners
+  renounce ownership for permanence. V1 also supports pooled collections and
+  uses different authorization, configuration, and renderer-read shapes. Use the
   [version comparison](/docs/surface/overview#choose-the-right-version) and
   [V2 guide](/docs/surface/guides/surface-v2) before choosing an ABI
 - [Auctions](/docs/auctions/overview): a per-owner onchain English-auction
@@ -32,23 +30,17 @@ protocol charge beyond what each contract's reference documents.
   anti-snipe time-buffer extension, pull-payment refunds, and a protocol fee
 - [Catalog](/docs/catalog/overview): a general onchain artist registry, live on
   Ethereum mainnet. An address publishes pointers to its work (a contract, a
-  token, or a token-id range); the Surface System reads it for the creator half
-  of collection attribution
+  token, or a token-id range); V1 Surface reads it for the creator half
+  of collection attribution; current V2 has no token-side creator roster
 
 ## Status
 
-Surface V1, Auctions, and Catalog have deployments recorded on Ethereum mainnet; their
-addresses are in [Addresses](/docs/introduction/addresses) and the
-[protocol manifest](/protocol-manifest.json). Two optional Surface render
-modules, `DefaultRenderer` and `RenderAssets`, are not deployed yet and read
-`_pending deploy_` in those tables; a collection sets its own renderer, so
-neither is required to deploy or mint.
+Surface V1, the current Surface V2 primitives, Auctions, and Catalog have
+Ethereum mainnet deployments recorded. See [Addresses](/docs/introduction/addresses)
+and the [protocol manifest](/protocol-manifest.json).
 
-Surface V2 is the latest art core. It has a recorded Sepolia deployment,
-with no mainnet deployment recorded; its mainnet singleton addresses remain
-null in the manifest. V1 collections remain on their existing implementations.
-See [Surface deployment status](/docs/surface/overview#deployment-status).
-
-New Surface deploys pass through the factory's reversible pause gate. Read
-`paused()` on [SurfaceFactory](/docs/surface/contracts/factory) for the current
-setting.
+V2 deployed on October 30, 2026; its record was committed on November 12.
+The September V2 testnet implementation was superseded. V1 collections
+retain their existing code. Read the relevant factory's live pause and
+deprecation state before preparing a new deployment. See
+[Surface deployment status](/docs/surface/overview#deployment-status).

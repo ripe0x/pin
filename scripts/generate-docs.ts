@@ -61,7 +61,7 @@ const DEPLOYMENTS = JSON.parse(readFileSync(DEPLOYMENTS_PATH, 'utf8')) as Record
 
 /** Canonical production origin. Machine-readable outputs name this domain so an
  *  external agent has an absolute base. In-page markdown links stay relative. */
-const SITE_ORIGIN = 'https://pnd.ripe.wtf';
+const SITE_ORIGIN = 'https://pnd.fyi';
 const REFERENCE_TITLE = 'PND protocol reference';
 
 const GENERATED_BANNER = (src: string) =>
@@ -73,12 +73,11 @@ const ABI_BY_NAME: Record<string, AbiItem[]> = {
     Surface: abis.surfaceAbi as unknown as AbiItem[],
     SurfaceFactory: abis.surfaceFactoryAbi as unknown as AbiItem[],
     FixedPriceMinter: abis.fixedPriceMinterAbi as unknown as AbiItem[],
-    SurfaceV2: abis.surfaceV2Abi as unknown as AbiItem[],
-    SurfaceFactoryV2: abis.surfaceFactoryV2Abi as unknown as AbiItem[],
-    FixedPriceMinterV2: abis.fixedPriceMinterV2Abi as unknown as AbiItem[],
-    DefaultRenderer: abis.defaultRendererAbi as unknown as AbiItem[],
-    ScriptyRenderer: abis.scriptyRendererAbi as unknown as AbiItem[],
-    RenderAssets: abis.renderAssetsAbi as unknown as AbiItem[],
+    SurfaceV2: abis.surfaceTokenV2Abi as unknown as AbiItem[],
+    FixedPriceSale: abis.fixedPriceSaleAbi as unknown as AbiItem[],
+    AllowlistGate: abis.allowlistGateAbi as unknown as AbiItem[],
+    CloneFactory: abis.cloneFactoryAbi as unknown as AbiItem[],
+    Launcher: abis.launcherAbi as unknown as AbiItem[],
     Catalog: abis.catalogAbi as unknown as AbiItem[],
     IPriceStrategy: abis.iPriceStrategyAbi as unknown as AbiItem[],
     IRenderer: abis.iRendererAbi as unknown as AbiItem[],
@@ -99,6 +98,7 @@ interface ContractPage {
     slug: string;
     /** Key into deployments.mainnet.json; null = no single canonical address. */
     deploymentsKey: string | null;
+    deploymentKeys?: string[];
     kind: PageKind;
     /** For a clone page: the deployments key of the shared implementation the
      *  clones delegatecall to. Its address is shown at the top of the page. */
@@ -128,7 +128,7 @@ const PROTOCOLS: Protocol[] = [
     {
         id: 'surface',
         title: 'Surface',
-        blurb: 'The PND Surface System: artist-owned ERC721 collections on a thin token core (ownership, per-token seed, renderer, royalty, supply cap, version-specific one-way locks) where every mint goes through an authorized minter, with a canonical fixed-price/referral minter wired by the factory.',
+        blurb: 'Artist-owned ERC721 collections: V1 sequential or pooled collections and current V2 token, sale, gate, clone factories, and launcher primitives.',
         overview: 'surface/overview.md',
         concepts: [
             {section: 'concepts', slug: 'four-slots', file: 'surface/concepts/four-slots.md'},
@@ -153,15 +153,6 @@ const PROTOCOLS: Protocol[] = [
                 kind: 'clone',
                 implementationKey: 'minterImplementation',
                 note: 'Deployed per collection as an EIP-1167 clone of the implementation above: [`createSurface`](/docs/surface/contracts/factory#createsurface) wires one automatically and `SurfaceCreated.primaryMinter` records it. A minter clone has no canonical address of its own; substitute your collection\'s minter address for `<MINTER_ADDRESS>` in the examples below.',
-            },
-            {name: 'DefaultRenderer', slug: 'default-renderer', deploymentsKey: 'defaultRenderer', kind: 'singleton'},
-            {name: 'RenderAssets', slug: 'render-assets', deploymentsKey: 'renderAssets', kind: 'singleton'},
-            {
-                name: 'ScriptyRenderer',
-                slug: 'scripty-renderer',
-                deploymentsKey: null,
-                kind: 'clone',
-                note: 'A bring-your-own generative renderer template, not a shared deployment. An artist deploys their own instance (one per work) with the work fixed in the constructor, so the renderer is immutable and there is no canonical address, and sets a collection\'s renderer pointer to it. The ABI below is the base template; see [Write a renderer](/docs/surface/guides/write-a-renderer).',
             },
             {
                 name: 'IPriceStrategy',
@@ -196,18 +187,27 @@ const PROTOCOLS: Protocol[] = [
                 slug: 'surface-v2',
                 deploymentsKey: null,
                 kind: 'clone',
-                implementationKey: 'sequentialImplementationV2',
-                note: 'Second generation of the sequential collection, deployed per artist as an EIP-1167 clone of the implementation above through the [v2 factory](/docs/surface/contracts/factory-v2). A collection has no canonical address of its own; substitute your collection address for `<COLLECTION_ADDRESS>` in the examples below. This is a separate deployment from [Surface](/docs/surface/contracts/surface); the two coexist and neither depends on the other.',
+                implementationKey: 'surfaceImplV2',
+                note: 'The v2 token, deployed per artist as an EIP-1167 clone of the implementation above through the token [CloneFactory](/docs/surface/contracts/clone-factory), usually by the [Launcher](/docs/surface/contracts/launcher). A collection has no canonical address of its own; substitute your collection address for `<COLLECTION_ADDRESS>` in the examples below. This is a separate deployment from [Surface](/docs/surface/contracts/surface); the two coexist and neither depends on the other.',
             },
-            {name: 'SurfaceFactoryV2', slug: 'factory-v2', deploymentsKey: 'surfaceFactoryV2', kind: 'singleton'},
             {
-                name: 'FixedPriceMinterV2',
-                slug: 'fixed-price-minter-v2',
+                name: 'FixedPriceSale',
+                slug: 'fixed-price-sale',
                 deploymentsKey: null,
                 kind: 'clone',
-                implementationKey: 'minterImplementationV2',
-                note: 'Deployed per v2 collection as an EIP-1167 clone of the implementation above: [`createSurface`](/docs/surface/contracts/factory-v2#createsurface) wires one automatically and `SurfaceCreated.primaryMinter` records it. A minter clone has no canonical address of its own; substitute your collection\'s minter address for `<MINTER_ADDRESS>` in the examples below.',
+                implementationKey: 'saleImplV2',
+                note: 'Deployed per sale as an EIP-1167 clone of the implementation above through the sale [CloneFactory](/docs/surface/contracts/clone-factory); [`launch`](/docs/surface/contracts/launcher#launch) wires one to each new collection and `Launched.sale` records it. A sale has no canonical address of its own; substitute your sale address for `<SALE_ADDRESS>` in the examples below.',
             },
+            {name: 'AllowlistGate', slug: 'allowlist-gate', deploymentsKey: 'allowlistGate', kind: 'singleton'},
+            {
+                name: 'CloneFactory',
+                slug: 'clone-factory',
+                deploymentsKey: 'surfaceFactoryV2',
+                deploymentKeys: ['surfaceFactoryV2', 'saleFactoryV2'],
+                kind: 'singleton',
+                note: 'Two deployments share this ABI: the token factory (record key `surfaceFactoryV2`) and the sale factory (record key `saleFactoryV2`). Both addresses are in the summary below.',
+            },
+            {name: 'Launcher', slug: 'launcher', deploymentsKey: 'launcherV2', kind: 'singleton'},
         ],
         guides: [
             {section: 'guides', slug: 'surface-v2', file: 'surface/guides/surface-v2.md'},
@@ -722,9 +722,11 @@ function buildAddressesPage(): BuiltPage {
         parts.push(`## ${proto.title}`);
         const rows = ['| Contract | Address | Docs |', '| --- | --- | --- |'];
         for (const c of singles) {
-            const addr = resolveAddr(c.deploymentsKey);
-            const cell = addr ? `[\`${addr}\`](https://evm.now/address/${addr}?chainId=1)` : '_pending deploy_';
-            rows.push(`| ${c.name} | ${cell} | [reference](/docs/${proto.id}/contracts/${c.slug}) |`);
+            for (const key of c.deploymentKeys ?? [c.deploymentsKey!]) {
+                const addr = resolveAddr(key);
+                const cell = addr ? `[\`${addr}\`](https://evm.now/address/${addr}?chainId=1)` : '_pending deploy_';
+                rows.push(`| ${c.deploymentKeys ? key : c.name} | ${cell} | [reference](/docs/${proto.id}/contracts/${c.slug}) |`);
+            }
         }
         parts.push(rows.join('\n'));
     }
@@ -1042,6 +1044,7 @@ async function main() {
                                 c.name,
                                 {
                                     address: resolveAddr(c.deploymentsKey),
+                                    ...(c.deploymentKeys ? {addresses: Object.fromEntries(c.deploymentKeys.map((key) => [key, resolveAddr(key)]))} : {}),
                                     kind: c.kind,
                                     abi: `/abis/${c.name}.json`,
                                     docs: c.slug ? `/docs/${proto.id}/contracts/${c.slug}` : undefined,
@@ -1061,7 +1064,7 @@ async function main() {
     llms.push('# PND onchain protocols');
     llms.push('');
     llms.push(
-        '> The onchain protocols PND ships for artists. Each is a self-contained set of contracts with an API reference below. Surface is the collection system: V1 supports sequential and pooled collections; V2 is a separate sequential art core with royalty locking, sealing, and configurable seed sources. Every mint goes through an authorized minter. V1 is recorded on mainnet; V2 is recorded on Sepolia only, with no mainnet address yet. Check the deployment status before integrating. Catalog is a general onchain artist registry the Surface System reads for creator attribution. Auctions are per-owner English-auction houses for any ERC721. More protocols land here as they ship.',
+        '> The onchain protocols PND ships for artists. Surface V1 supports sequential and pooled collections. Current Surface V2 is deployed on mainnet as token, FixedPriceSale, AllowlistGate, CloneFactory, and Launcher primitives: one minter, stored seeds, owner-only settings, and ownership renunciation for permanence. Its sale uses a constant 5% referral. The September V2 testnet implementation is superseded. Catalog is a general onchain artist registry; only V1 Surface has token-side Catalog attribution. Auctions are per-owner English-auction houses, with ERC721 and ERC1155 support in auction V2.',
     );
     llms.push('');
     llms.push(`Machine-readable addresses + ABIs: ${SITE_ORIGIN}/protocol-manifest.json (ABIs under ${SITE_ORIGIN}/abis/).`);

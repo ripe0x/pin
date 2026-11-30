@@ -87,13 +87,13 @@ ABIs are served under `/abis/` for every contract and interface across the proto
 
 Surface token, factory, and canonical minter: `Surface`, `SurfaceFactory`, `FixedPriceMinter`
 
-Surface shared singletons: `DefaultRenderer`, `RenderAssets`
+Current Surface V2 primitives: `SurfaceV2`, `FixedPriceSale`, `AllowlistGate`, `CloneFactory`, `Launcher`. `CloneFactory` has two shared deployments, for tokens and sales.
 
-Surface renderer template: `ScriptyRenderer`
+The former stock renderer modules are not part of the generated public ABI set; frozen workspace exports remain for historical integrations.
 
 Surface slot and view interfaces: `IPriceStrategy`, `IRenderer`, `ISurfaceView`, `IPreviewRenderer`
 
-Auctions: `SovereignAuctionHouse`, `SovereignAuctionHouseFactory`
+Auctions: `SovereignAuctionHouse`, `SovereignAuctionHouseFactory`, `SovereignAuctionHouseV2`, `SovereignAuctionHouseV2Factory`
 
 Catalog: `Catalog`
 
@@ -105,8 +105,7 @@ Every ABI is also shipped as a typed TypeScript export in the `@pin/abi` workspa
 
 ```ts
 import {surfaceAbi, surfaceFactoryAbi, fixedPriceMinterAbi} from '@pin/abi';
-import {surfaceV2Abi, surfaceFactoryV2Abi, fixedPriceMinterV2Abi} from '@pin/abi';
-import {defaultRendererAbi, renderAssetsAbi, scriptyRendererAbi} from '@pin/abi';
+import {surfaceTokenV2Abi, fixedPriceSaleAbi, launcherAbi, cloneFactoryAbi, allowlistGateAbi} from '@pin/abi';
 import {iPriceStrategyAbi, iRendererAbi, iSurfaceViewAbi, iPreviewRendererAbi} from '@pin/abi';
 import {sovereignAuctionHouseAbi, sovereignAuctionHouseFactoryAbi} from '@pin/abi';
 ```
@@ -119,7 +118,7 @@ If you're inside the monorepo, prefer this import over fetching JSON at runtime.
 import {createPublicClient, getContract, http} from 'viem';
 import {mainnet} from 'viem/chains';
 
-const ORIGIN = 'https://pnd.ripe.wtf';
+const ORIGIN = 'https://pnd.fyi';
 
 const manifest = await fetch(`${ORIGIN}/protocol-manifest.json`).then((r) => r.json());
 const entry = manifest.protocols.surface.contracts.SurfaceFactory;
@@ -136,6 +135,16 @@ const total = await factory.read.totalSurfaces();
 
 ## Deployment status
 
-The manifest describes Ethereum mainnet (chain 1). Catalog, the auction house factories, and Surface V1 have recorded mainnet addresses. Surface V2 has a recorded Sepolia deployment only; its mainnet singleton addresses remain null. A null clone address instead means an instance must be discovered through its factory. See [Surface deployment status](/docs/surface/overview#deployment-status). Two optional Surface render modules, `DefaultRenderer` and `RenderAssets`, are not deployed yet: their `address` is `null` in the manifest and they stay placeholders until deploy, at which point they populate automatically. A `null` address never means a missing ABI, every entry carries its ABI either way.
+The manifest describes Ethereum mainnet (chain 1), including current V2
+primitives deployed October 30, 2026. A null per-collection clone address
+means an instance must be discovered through its factory. The token and sale
+factories share the `CloneFactory` ABI; its `addresses` map names both
+mainnet deployments. See [Surface deployment status](/docs/surface/overview#deployment-status).
+
+The public `SurfaceV2.json` is the current primitive ABI. In the workspace,
+its typed export is `surfaceTokenV2Abi`. The older `surfaceV2Abi`,
+`surfaceFactoryV2Abi`, and `fixedPriceMinterV2Abi` exports are frozen for the
+superseded September testnet implementation and must not be used against
+the current V2 primitives.
 
 See [AI agents](/docs/offchain/ai-agents) for task-oriented recipes using these surfaces.

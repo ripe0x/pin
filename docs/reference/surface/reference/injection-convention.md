@@ -6,7 +6,7 @@ How a generative work's code receives its token context, onchain and off. The pa
 
 ## The context object
 
-Injected as a plain script before the artist's code. The Scripty template emits
+Injected as a plain script before the artist's code. The historical v1 Scripty template emits
 dependency tags first; those libraries must not read `tokenData`:
 
 ```js
@@ -30,7 +30,7 @@ window.tokenData = {
 - `"preview"`: a render from a caller-supplied seed with no token existing (`previewURI` onchain, test seeds in the studio, a mint page's pre-mint explore). Composition MUST be exactly what the same seed would produce as a token, but presentation MAY adapt (e.g. skip a long intro).
 - `"capture"`: an offchain headless render for a static image (thumbnail, OG). Code MAY jump straight to the canonical still (skip animation), and MUST settle on it deterministically.
 
-Previews are also an onchain capability: renderers that can render faithfully from `(tokenId, seed)` alone implement the OPTIONAL [IPreviewRenderer](/docs/surface/contracts/i-preview-renderer) extension ([ScriptyRenderer](/docs/surface/contracts/scripty-renderer) does; a bespoke [IRenderer](/docs/surface/contracts/i-renderer) implements it directly when its art is a pure function of the seed). A renderer whose output depends on state a seed cannot supply (sibling tokens, companion contracts, mint-time data recorded by a mint hook) does not implement it; detection is a try/catch `eth_call`. A preview document MUST inject `context: "preview"`, and preview metadata carries no provenance attributes.
+Previews are also an onchain capability: renderers that can render faithfully from `(tokenId, seed)` alone implement the OPTIONAL [IPreviewRenderer](/docs/surface/contracts/i-preview-renderer) extension (a bespoke [IRenderer](/docs/surface/contracts/i-renderer) can implement it when its art is a pure function of the seed). A renderer whose output depends on state a seed cannot supply (sibling tokens, companion contracts, mint-time data recorded by a mint hook) does not implement it; detection is a try/catch `eth_call`. A preview document MUST inject `context: "preview"`, and preview metadata carries no provenance attributes.
 
 ## Determinism rules for pure works
 
@@ -47,11 +47,17 @@ Previews are also an onchain capability: renderers that can render faithfully fr
 A work that reads changing state must declare which chain state, provider, or
 external data its output depends on. A faithful capture needs those inputs at
 the same block or time as the reference render; the seed alone is insufficient.
-Locking renderer code does not freeze those inputs. A v2 external seed source
-is one such dependency and may revert until its reveal is available.
+Fixing renderer code does not freeze those inputs. Current v2 stores every
+seed in the token itself; works that need other data define those dependencies
+in their renderer or companion contracts.
 
 
 ## Onchain assembly
+
+The former v1 `ScriptyRenderer` template used the order below. Its source and
+reference have been retired, so this is an assembly convention for artists'
+own renderers, not a currently bundled renderer. V2 collection reads must use
+the current token ABI rather than the old `ISurfaceView` struct return.
 
 Body tag order in the assembled HTML:
 
@@ -60,7 +66,7 @@ Body tag order in the assembled HTML:
 3. the artist's code (the work's code files, each per its code kind)
 4. gunzip helper (plain script, from onchain storage), LAST, present only when any tag is gzipped. The helper decompresses at its own parse time by scanning the gzip tags that PRECEDE it and replacing each with an executing script tag in document order; placed earlier it would find nothing. Gzipped tags do not execute at parse time, so execution order remains: deps, then (already-parsed) context, then code, with libraries like p5 auto-starting off the late load.
 
-A generative renderer typically emits the document with ScriptyBuilderV2 (`getEncodedHTMLString`) and returns it as `data:text/html;base64,…` in the metadata `animation_url`. See [Write a renderer](/docs/surface/guides/write-a-renderer) for how a collection's `renderer` slot points at a generative renderer and how such a renderer stores and locks its work.
+A generative renderer typically emits the document with ScriptyBuilderV2 (`getEncodedHTMLString`) and returns it as `data:text/html;base64,…` in the metadata `animation_url`. See [Write a renderer](/docs/surface/guides/write-a-renderer) for how a collection's `renderer` slot points at a generative renderer and how such a renderer reads its collection and defines its own permanence rules.
 
 ## Offchain parity implementations
 
@@ -99,16 +105,13 @@ seed can be replaced when that id is minted as a new instance.
 seed = keccak256(abi.encode(block.prevrandao, collectionAddress, tokenId))
 ```
 
-A nonzero `mintToSeeded` override is stored as supplied. With no override and a
-nonzero init-only `seedSource`, the core skips the seed write and resolves
-`ISeedSourceV2.seedOf(collection, tokenId)` on each read instead. That output
-may change or revert according to the source. A zero override selects normal
-resolution rather than a literal zero seed. See
+V2 has no supplied-seed mint entrypoint or external seed-source option. Every
+mint writes the formula above to the token's seed storage. See
 [Seed and provenance](/docs/surface/concepts/mint-marks-and-entropy) and
 [Surface v2](/docs/surface/guides/surface-v2).
 
 The recipient is absent from both default formulas. Same-transaction callers
 can still inspect a minted seed and revert an unwanted result, so default
 entropy is not suitable for lotteries or financial randomness guarantees.
-Renderer locking does not make external seeds immutable. Archives should
-record the resolved seed and any other changing inputs used by the artwork.
+A fixed renderer pointer does not freeze external artwork inputs. Archives
+should record the seed and any other changing inputs used by the artwork.

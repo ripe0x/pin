@@ -1,12 +1,11 @@
 # Surface v2 (art core): implementation plan and spec
 
-Status: implemented and merged. The deployment records contain a Sepolia
-V2 factory at `0x48Fa2D562650F962acad67C5dE9C7a1ED6ed61DE` (block 11704552),
-and no mainnet V2 deployment. Start at the [current protocol overview](reference/surface/overview.md)
-and [V2 integration guide](reference/surface/guides/surface-v2.md);
-[the launch runbook](pnd-surface-v2-launch-runbook.md) tracks remaining launch work.
+> **SUPERSEDED 2026-10-26** by `docs/pnd-surface-v2-design.md` (the
+> primitive-first design). Kept for the history of the August strip plan;
+> do not build against it.
 
-This is the "path 1" strip plan agreed 2026-08-18: Surface becomes an art-only
+Status: implementation branch `claude/surface-v2-art-core`. This is the
+"path 1" strip plan agreed 2026-08-18: Surface becomes an art-only
 protocol; backed/redeemable works are out of scope for this system (a
 separate chassis may exist later; nothing here depends on it).
 
@@ -19,7 +18,7 @@ names so Foundry artifacts never collide. v1 files are not edited.
 
 ## What v2 removes (relative to v1)
 
-1. Pooled mode, entirely. No `PooledSurfaceV2`, no selectable id mode, no
+1. Pooled mode, entirely. No `PooledSurfaceV2`, no `IdMode`, no
    minter-chosen ids, no minter burn authority, no `TooManyMinters`, no
    mode-dependent minter-authority split. One mode: sequential ids
    1,2,3..., owner-or-approved burn, mints-ever cap semantics.
@@ -188,11 +187,9 @@ must stay green untouched.
 
 ## Explicitly out of scope on this branch
 
-- Mainnet deployment and recording its addresses. Deploy scripts, network
-  records, V2 contract references, and the web/indexer integration are
-  implemented; the [launch runbook](pnd-surface-v2-launch-runbook.md) records
-  the remaining steps.
-- Mainnet V2 activation (no mainnet address is recorded). Web and indexer integration is implemented and uses the per-network deployment records.
+- Deploy scripts, deployments records, docs/reference regeneration
+  (all deploy-gated; the reference docs describe deployed v1).
+- Web/indexer changes (v2 has no mainnet address).
 - `EpochSeedSource` (build when a work with grindable discrete traits
   exists; only the `seedSource` slot ships now because it cannot be
   retrofitted).

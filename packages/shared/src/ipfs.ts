@@ -9,12 +9,17 @@
  * discontinued (returns nothing), nftstorage.link is retired (302 to
  * ipfs.io) and w3s.link only redirects to dweb.link, so none is listed.
  * Public gateways rate-limit per client IP, so the list needs entries
- * from different operators for rotation to find one that answers. */
+ * from different operators for rotation to find one that answers.
+ *
+ * Since 2026-11 dweb.link and ipfs.io answer 429 "switching to a service
+ * worker gateway only" to path requests, so they sit last. Filebase leads
+ * because it also serves images.weserv.nl (the grid-tile proxy); Pinata
+ * 429s weserv's shared IP. */
 export const IPFS_GATEWAYS = [
+  "https://ipfs.filebase.io",
+  "https://gateway.pinata.cloud",
   "https://dweb.link",
   "https://ipfs.io",
-  "https://gateway.pinata.cloud",
-  "https://ipfs.filebase.io",
 ] as const
 
 const DEFAULT_GATEWAY = IPFS_GATEWAYS[0]
@@ -22,9 +27,14 @@ const DEFAULT_GATEWAY = IPFS_GATEWAYS[0]
 // IPNS (mutable name → CID pointer) needs a gateway that resolves the
 // name, not just pins a CID. nftstorage.link / w3s.link are CID-scoped
 // and 404 on arbitrary IPNS names, so IPNS uses its own gateway list.
-// ipfs.io serves IPNS path-style (`/ipns/<name>`); dweb.link 301-redirects
-// to a subdomain, which `fetch` follows automatically.
+// Filebase resolves DNSLink names path-style (checked 2026-11-25; k51 keys
+// were unconfirmed, every one tried was unresolvable on all gateways) and
+// answers misses fast. Pinata's public gateway answers 403 "IPNS not
+// supported". ipfs.io and dweb.link
+// sit last for the same 429 reason as IPFS_GATEWAYS above (dweb.link
+// 301-redirects IPNS to a subdomain, which `fetch` follows).
 export const IPNS_GATEWAYS = [
+  "https://ipfs.filebase.io",
   "https://ipfs.io",
   "https://dweb.link",
 ] as const
