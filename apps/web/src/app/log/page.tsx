@@ -60,13 +60,6 @@ type LogEntry = {
 // Newest first.
 const ENTRIES: LogEntry[] = [
   {
-    date: "November 21, 2026",
-    title: "Singularity artwork archive",
-    summary:
-      "A public archive page preserves Singularity's original Foundation GIF and metadata, with links to view the token and download the original artwork.",
-    link: { href: "/archive/singularity", label: "View Singularity" },
-  },
-  {
     date: "November 2, 2026",
     title: "Form of Solitude mint page",
     summary:
