@@ -60,10 +60,159 @@ type LogEntry = {
 // Newest first.
 const ENTRIES: LogEntry[] = [
   {
-    date: "May 25, 2026",
-    title: "Smaller changes",
+    date: "September 15, 2026",
+    title: "Launch a collection with your own renderer",
     summary:
-      "A batch of polish and reliability across the site. Bulk delist now seeds from the full Foundation listing history (not just the current active snapshot), routes its metadata fetches through the cached /api/meta route, and chunks EIP-5792 batches to MetaMask's 10-call cap so wallets stop rejecting large batches. Token pages show a 'Token not found' state for non-existent IDs instead of a blank artwork shell, and reserve auctions with no bids correctly read 'Awaiting first bid' instead of 'Live auction'. Video tokens that omit a file extension on their image field now play instead of breaking the layout. Catalog import pre-populates from PND's own indexed data when available, so an artist doesn't always need a self-published feed to seed it. Various artist-page and self-hosted-template reliability fixes (bid panel updates promptly, transient metadata failures stop sticking, content-presence guard for resolved media).",
+      "The Studio create flow starts with a renderer contract the artist has already deployed, then walks through collection details, sale terms, and deployment. The finished collection links directly to its public page and settings.",
+    forArtists:
+      "An artist with an onchain artwork renderer can release a collection around it without writing a collection contract. Deployment remains subject to the selected factory being open.",
+    link: { href: "/studio", label: "Open Studio" },
+  },
+  {
+    date: "September 14, 2026",
+    title: "Manage collection contracts in Studio",
+    summary:
+      "Collection settings brings renderer selection, supply, royalties, minter permissions, creator attribution, and one-way locks into an owner and admin interface. Artists can pick an indexed collection or paste its address; the controls follow its Surface version.",
+    forArtists:
+      "Manage the collection itself alongside the existing sale and mint-gate tools, with the permanent locks visible before signing.",
+    link: { href: "/studio", label: "Open Studio" },
+  },
+  {
+    date: "September 14, 2026",
+    title: "Surface V2 on Sepolia",
+    summary:
+      "The second Surface generation has a recorded Sepolia deployment and version-aware integration in PND. It is a sequential art core with supplied or external seeds, a royalty lock, and sealing. V1 collections keep their existing contracts.",
+    technical:
+      "This is a testnet milestone. Surface V2 has no mainnet deployment recorded. Its canonical minter uses exact fixed-price payment and starts with a 0% referral share, configurable up to 10%.",
+    link: { href: "/docs/surface/contracts/surface-v2", label: "Surface V2 reference" },
+  },
+  {
+    date: "September 8, 2026",
+    title: "A release venue on the home page",
+    summary:
+      "The home page brings featured releases, available auctions, recent collections, and activity together. Visitors can discover work to collect and follow the artist behind it from the same page.",
+    link: { href: "/", label: "Explore releases" },
+  },
+  {
+    date: "September 7, 2026",
+    title: "Auction V2 on artist-owned sites",
+    summary:
+      "The standalone artist-site template supports V2 auction houses alongside V1 history. Collectors can bid on ERC721 and ERC1155 auctions, retry deferred delivery, and withdraw refunds through the artist's own site.",
+    forArtists:
+      "The new auction capabilities can live on your domain, reading your contracts directly. Existing sites need the updated template.",
+    link: { href: "/sites", label: "Artist-owned sites" },
+  },
+  {
+    date: "September 4, 2026",
+    title: "V2 auctions and a guided move from V1",
+    summary:
+      "PND adds listing and bidding for V2 auction houses, including ERC1155 edition lots, listing expiry, refund withdrawals, and actions for deferred delivery. A Studio flow helps house owners move eligible listings from V1 to a new V2 house.",
+    technical:
+      "The move cancels bidless V1 listings, deploys or selects the owner's V2 house, obtains approvals, and relists with the existing reserves and durations. Auctions with bids remain on V1 and settle there; deployed houses are not upgraded in place.",
+    link: { href: "/studio", label: "Manage an auction house" },
+  },
+  {
+    date: "September 2, 2026",
+    title: "Sovereign Auction House V2 mainnet deployment",
+    summary:
+      "The V2 auction implementation and factory deployed to Ethereum mainnet. V2 supports ERC721 and ERC1155 lots and keeps the bid and artwork escrowed when delivery fails, with retry and timeout-unwind paths. The deployed factory sets a 0% protocol fee.",
+    technical:
+      "The deployment record dates this milestone to September 2. V1 houses remain separate, immutable deployments. This entry records the contracts; the PND interface follows on September 4.",
+    link: { href: "/docs/auctions/contracts/sovereign-auction-house-v2", label: "Auction V2 reference" },
+  },
+  {
+    date: "July 26, 2026",
+    title: "Batch-edition release tools in preview",
+    summary:
+      "A public preview adds reusable edition release pages, batch views, and a deployment flow seeded with a work's settings. Studio sale settings lets artists configure the price, window, payout, and mint ceiling for subsequent batches.",
+    technical:
+      "This milestone covers the preview tooling, not a mainnet launch of the preview work. Collection supply and the canonical minter's sale ceiling remain separate settings.",
+    link: { href: "/studio", label: "Open Studio" },
+  },
+  {
+    date: "July 23, 2026",
+    title: "Export and compare Homage artwork",
+    summary:
+      "Homage viewers can compare a CryptoPunk with its homage, save or copy a PNG, and export the animated conveyor as GIF or MP4 where supported by the browser.",
+    forArtists:
+      "The artwork can leave the viewing page as an image or animation that can be shared.",
+    link: { href: "/collections/homage", label: "View Homage to the Punk" },
+  },
+  {
+    date: "July 22, 2026",
+    title: "Homage to the Punk mint and gallery",
+    summary:
+      "A dedicated Homage release page connects onchain artwork, minting, a collection gallery, and redemption controls. The launch adds wallet eligibility checks and batch minting for the allowlist phase.",
+    technical:
+      "Homage uses its own collection and minter contracts. Its mainnet addresses are registered in PND separately from the Surface factory.",
+    link: { href: "/collections/homage", label: "Homage to the Punk" },
+  },
+  {
+    date: "July 22, 2026",
+    title: "Surface V1 mainnet deployment",
+    summary:
+      "The Surface factory and its sequential, pooled, and canonical minter implementations deployed to Ethereum mainnet. Artist-owned collection clones separate the token contract from its renderer and sale logic, with no protocol fee in the canonical minter.",
+    technical:
+      "The factory was deployed paused. The deployment itself did not open permissionless collection creation; factory pause and deprecation gates control new collections, while existing clones remain immutable.",
+    link: { href: "/docs/surface/overview", label: "Surface protocol reference" },
+  },
+  {
+    date: "July 9, 2026",
+    title: "Public protocol reference preview",
+    summary:
+      "A public docs section brings protocol overviews, contract APIs, integration guides, and downloadable ABIs together. The collection reference opens as a preview ahead of its contract deployment.",
+    forArtists:
+      "Artists and developers can read how the contracts work and build their own integrations from the same published interfaces.",
+    link: { href: "/docs", label: "Read the protocol reference" },
+  },
+  {
+    date: "June 12, 2026",
+    title: "An artist workspace, separate from the public profile",
+    summary:
+      "Studio brings listings, auctions, catalog management, and artist-site tools into one owner workspace. Public artist pages put the work first, with management available through Studio.",
+    forArtists:
+      "Share a public profile with collectors and keep the tools for operating your work in a dedicated workspace.",
+    link: { href: "/studio", label: "Open Studio" },
+  },
+  {
+    date: "June 11, 2026",
+    title: "Foundation artist pages without joining PND",
+    summary:
+      "Foundation artists can have a public page showing discovered work before connecting a wallet or joining PND. Shared-contract mints and artist-deployed collections supply the initial gallery.",
+    forArtists:
+      "An artist's public record can be discoverable before they take any action on PND.",
+  },
+  {
+    date: "June 3, 2026",
+    title: "Mint through MURI on Manifold",
+    summary:
+      "Artists can mint new work through MURI on an existing Manifold contract, recording fallback artwork links and an integrity hash onchain. PND adds preservation indicators for indexed MURI work on gallery tiles and token pages.",
+    technical:
+      "This creates new tokens through the MURI Manifold extension. It does not convert already minted tokens into MURI tokens.",
+    link: { href: "/muri", label: "Mint with MURI" },
+  },
+  {
+    date: "June 3, 2026",
+    title: "Individual auction pages and sale history",
+    summary:
+      "Each Sovereign auction gets a shareable page with its bids, outcome, and settlement details. Token provenance links completed sales to their auction records, keeping separate auction runs visible.",
+    forArtists:
+      "Collectors can follow the history of a sale and share the auction itself, rather than only the token page.",
+  },
+  {
+    date: "May 29, 2026",
+    title: "Collect Mint editions through PND",
+    summary:
+      "Collectors can mint copies of an indexed Mint protocol edition directly from its token page while its mint window is open. Mint activity joins the home feed.",
+  },
+  {
+    date: "May 29, 2026",
+    title: "A preservation report for an artist's work",
+    summary:
+      "Dependency reports show where metadata and media live, gateway availability, and unresolved sources. Artists can sign a message recording which IPFS files they personally pinned, adding a self-declared preservation signal to their report.",
+    technical:
+      "Gateway availability is an observation, and a signed pin declaration is the artist's statement. Neither is a guarantee that a file will remain available.",
+    link: { href: "/dependency", label: "View a dependency report" },
   },
   {
     date: "May 22, 2026",
