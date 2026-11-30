@@ -43,7 +43,7 @@
               "title": "Overview",
               "slug": "overview",
               "path": "/docs/surface/overview",
-              "description": "What the PND Surface System is, its parts, and how this reference is organized."
+              "description": "Surface V1 and V2 collections, their contracts, deployment status, and version-specific guarantees."
             }
           ]
         },
@@ -165,6 +165,12 @@
           "id": "guides",
           "title": "Guides",
           "items": [
+            {
+              "title": "Surface V2",
+              "slug": "surface-v2",
+              "path": "/docs/surface/guides/surface-v2",
+              "description": "Use the latest sequential art core: V2 deployment and minting, seed resolution, royalty locking, and sealing."
+            },
             {
               "title": "Deploy a collection",
               "slug": "deploy-a-collection",

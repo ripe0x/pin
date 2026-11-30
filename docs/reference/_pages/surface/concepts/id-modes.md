@@ -5,7 +5,13 @@ description: Sequential and pooled, the two token id assignment models, fixed at
 
 # Id modes
 
-Every collection is one of two id modes, a structural fact fixed by which form
+**V1** supports the sequential and pooled forms below. **V2 is sequential
+only**: `idMode()` always returns `Sequential`, there is no `mintToId`, and
+`mintToSeeded(to, seeds)` supplies seeds without choosing ids. See
+[Surface v2](/docs/surface/guides/surface-v2) and
+[SurfaceV2](/docs/surface/contracts/surface-v2).
+
+Every v1 collection is one of two id modes, a structural fact fixed by which form
 the factory deploys (`createSurface`/`createSurfaceCustom` for sequential,
 `createPooledSurface` for pooled) and never changeable afterward. It is not a
 config field; it is read back with `idMode()`. The mode governs who assigns

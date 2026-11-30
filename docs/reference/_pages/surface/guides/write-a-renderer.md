@@ -5,6 +5,11 @@ description: Implement IRenderer against ISurfaceView, the bundled renderers, an
 
 # Write a renderer
 
+The `IRenderer` / `ISurfaceView` read shape below works with v1 and v2.
+On v2, `tokenSeed` may read an external seed source that changes or reverts
+before reveal, and `idMode()` is always `Sequential`. See
+[Surface v2](/docs/surface/guides/surface-v2) for those dependencies and locks.
+
 A renderer builds a collection's `tokenURI` and `contractURI`. It is a slot: the collection delegates both calls to whichever renderer address is currently set. The slot is resolved once at init, from the config or the factory's `defaultRenderer`, and is never zero afterward. The mainnet factory carries no `defaultRenderer`, so a collection names its own renderer at deploy.
 
 ```solidity
@@ -30,18 +35,19 @@ interface ISurfaceView {
 }
 ```
 
-`Surface` implements this surface in full (though it does not formally inherit the interface, to avoid forcing passthrough re-overrides against its OZ bases for zero behavior). A renderer is an onchain view with full EVM read access: the seed, the current owner, sibling tokens, companion state, other contracts, and block state. A renderer's output can therefore depend on live chain state, not only on the seed.
+`Surface` and `SurfaceV2` expose these selectors for renderer compatibility. A renderer is an onchain view with full EVM read access: the seed, the current owner, sibling tokens, companion state, other contracts, and block state. A renderer's output can therefore depend on live chain state, not only on the seed.
 
 
 ## DefaultRenderer
 
-The canonical renderer wired into every collection at deploy. Static: it reads the token's image from the [RenderAssets](/docs/surface/contracts/render-assets) registry (per-token capture, else the collection's capture template resolved for this id, else the cover) and wraps it in a JSON envelope with derived provenance attributes (`Mint Order` plus `Provenance: First/Final mint` where applicable, sequential-id collections only). Its `contractURI` carries the cover, which is what marketplace collection pages show. No code execution, no onchain algorithm; the image is whatever URI the artist set.
+An optional stock renderer, not yet recorded as deployed to mainnet. The recorded mainnet
+v1 factory has no default renderer, so it is not wired into every collection. Static: it reads the token's image from the [RenderAssets](/docs/surface/contracts/render-assets) registry (per-token capture, else the collection's capture template resolved for this id, else the cover) and wraps it in a JSON envelope with derived provenance attributes (`Mint Order` plus `Provenance: First/Final mint` where applicable, sequential-id collections only). Its `contractURI` carries the cover, which is what marketplace collection pages show. No code execution, no onchain algorithm; the image is whatever URI the artist set.
 
 ## ScriptyRenderer (bring-your-own generative)
 
 Art Blocks-style script-based work ships as its own renderer. The system provides a template, [ScriptyRenderer](/docs/surface/contracts/scripty-renderer), that assembles a complete HTML document onchain via ScriptyBuilderV2: at `tokenURI` time it reads the token's seed through [ISurfaceView](/docs/surface/contracts/i-surface-view), injects the render context, emits the work's dependencies + context + code (+ a gunzip helper when anything is gzipped), and returns `tokenURI` JSON whose `animation_url` is a `data:text/html;base64,...` URI. Follow the [Injection convention](/docs/surface/reference/injection-convention) for the exact context object it injects, so an offchain preview is byte-for-byte the render.
 
-The work definition (its onchain code and dependency refs, the injection version) is fixed in the constructor, with no `setWork`, owner, or lock, so the output is a pure function of chain state. With the collection's `lockRenderer()`, the token's presentation is fixed with no post-deploy step. Deploy `ScriptyRenderer` directly with your work for the default provenance traits (`Mint Order` + `Seed`), or subclass it to customize through three fork points:
+The work definition (its onchain code and dependency refs, the injection version) is fixed in the constructor, with no `setWork`, owner, or lock, so the output is a pure function of chain state. The collection's `lockRenderer()` pins that renderer's address. Live chain inputs and an external v2 seed source can still change its output. Deploy `ScriptyRenderer` directly with your work for the default provenance traits (`Mint Order` + `Seed`), or subclass it to customize through three fork points:
 
 ```solidity
 // override in a subclass, see ExampleScriptyWork
@@ -101,10 +107,12 @@ function setRenderer(address renderer_) external; // owner or admin
 function renderer() external view returns (address); // the current slot; never zero
 ```
 
-`setRenderer` reverts `RendererIsLocked` once the owner has called `lockRenderer` (optional, off by default). The lock is one-way and pins the pointer: after locking, this renderer contract answers `tokenURI` from then on. The core does not verify what a renderer does internally: an immutable renderer behind a locked pointer fixes presentation, while a mutable renderer behind a locked pointer leaves that renderer's output changeable.
+`setRenderer` reverts `RendererIsLocked` once the owner has called `lockRenderer` (optional, off by default). The lock is one-way and pins the pointer: after locking, this renderer contract answers `tokenURI` from then on. The core does not verify what a renderer does internally. Presentation also depends on the mutability and availability of every input it reads, including v2's external seed source.
 
 ## Renderer permanence
 
-`lockRenderer` (on the collection) pins *which* renderer answers `tokenURI`; it does not verify what that renderer does internally. A generative renderer makes its *own* permanence promise: deploy it immutable (no setters at all), or give it a one-way lock over its work definition. A locked pointer at an immutable renderer fixes presentation as firmly as the collection contract itself, which is immutable from deploy.
+`lockRenderer` (on the collection) pins *which* renderer answers `tokenURI`; it does not verify what that renderer does internally. A generative renderer makes its *own* permanence promise: deploy it immutable (no setters at all), or give it a one-way lock over its work definition. A locked pointer at immutable renderer code fixes the rendering rules. Stable
+presentation additionally requires stable seeds, dependencies, and every other
+input the renderer reads; immutable code can still render live state.
 
-See [IRenderer](/docs/surface/contracts/i-renderer) and [ISurfaceView](/docs/surface/contracts/i-surface-view) for the generated interface reference, [DefaultRenderer](/docs/surface/contracts/default-renderer) for the deployed fallback singleton, and [Injection convention](/docs/surface/reference/injection-convention) for the render-context contract every offchain preview (studio, mint surface, artist-site embed) must match byte-for-byte with the onchain assembly.
+See [IRenderer](/docs/surface/contracts/i-renderer) and [ISurfaceView](/docs/surface/contracts/i-surface-view) for the generated interface reference, [DefaultRenderer](/docs/surface/contracts/default-renderer) for the optional stock renderer, and [Injection convention](/docs/surface/reference/injection-convention) for the render-context contract every offchain preview (studio, mint surface, artist-site embed) must match byte-for-byte with the onchain assembly.

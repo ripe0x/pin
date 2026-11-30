@@ -2,6 +2,13 @@
 
 # Types
 
+`SurfaceConfig` and `IdMode` are shared by v1 and v2 for renderer compatibility.
+**V2 is sequential only**, adds `seedSource` to its init parameters, and removes
+`priceStrategy` from its canonical sale configuration. See the
+[Surface v2 guide](/docs/surface/guides/surface-v2) and the
+[SurfaceFactoryV2](/docs/surface/contracts/factory-v2) reference for its full
+creation signature; the `InitParams` section below describes v1.
+
 `SurfaceTypes.sol` defines the enums and structs shared across the Surface
 System: the token core and the renderer and price-strategy interfaces. These
 types have no functions or events of their own, only fields, so they do not
@@ -32,7 +39,7 @@ the render-context contract those renderers follow.
 
 ### `SurfaceConfig`
 
-The live token configuration. Set at `initialize` and, except the two locks
+The live token configuration. Set at `initialize` and, except the two lock flags
 once set, updatable afterward through the setters (`setRenderer`,
 `setRoyalty`, `setSupplyCap`), so the struct `config()` returns is always the
 single current truth. There is no price, mint window, payout, or referral
@@ -41,8 +48,8 @@ field here: those are sale concerns and live in the minter, not the token.
 | Field | Type | Meaning |
 | --- | --- | --- |
 | `supplyCap` | `uint256` | `0` means open supply; lockable one-way via `lockSupply` |
-| `royaltyBps` | `uint16` | EIP-2981 royalty, capped at 5000 (50%) by the contract |
-| `royaltyReceiver` | `address` | `0` defers to `owner()` |
+| `royaltyBps` | `uint16` | EIP-2981 royalty, capped at 5000 (50%); v2 can additionally freeze it with `lockRoyalty` |
+| `royaltyReceiver` | `address` | `0` defers to `owner()`; v2 snapshots that owner when engaging its royalty lock |
 | `renderer` | `address` | Provides `tokenURI`; `0` at init falls back to the factory `defaultRenderer`, and init reverts `RendererRequired` when that is also `0` |
 | `rendererLocked` | `bool` | One-way; `true` pins the renderer pointer (see `lockRenderer`) |
 | `supplyLocked` | `bool` | One-way; `true` freezes the supply cap (see `lockSupply`) |
@@ -73,7 +80,17 @@ clone it wires; `createSurface` does exactly that. The mainnet factory's
 `defaultRenderer` immutable is the zero address, so a collection deployed
 through it names its own renderer in `cfg`.
 
+### `InitParamsV2`
+
+Defined in `contracts/src/surface/v2/interfaces/ISurfaceV2.sol`. It has the same
+fields as `InitParams`, plus a final `address seedSource`: `0` uses stored
+default seeds; a nonzero deployed contract supplies seeds for ids without a
+stored override. The source has no setter. There is no pooled v2 initializer.
+
+The v2 royalty and minter locks are separate state, outside `SurfaceConfig`.
+Neither has an initialize-time flag; use `lockRoyalty` / `lockMinter` afterward,
+or owner-only `seal()` to engage every remaining lock and renounce ownership.
+`permanence()` reads all four locks, renounce state, and implementation version.
+
 See [Seed and provenance](/docs/surface/concepts/mint-marks-and-entropy)
-for per-token provenance: the seed is the only per-token storage, and mint
-order and first/final standing are derived from the id, the live config, and
-the `Minted` event.
+for seed resolution and event provenance in each version.

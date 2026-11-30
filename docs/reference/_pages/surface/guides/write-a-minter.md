@@ -5,6 +5,13 @@ description: Implement a minter, get authorized via setMinter, and mint through 
 
 # Write a minter
 
+The sequential `mintTo` and `IMinter` shapes below work with v1 and v2.
+**Pooled ids and price strategies on the stock minter are v1 features**.
+V2 adds `mintToSeeded(to, seeds)` for custom seed issuance; its factory takes an
+init-only `seedSource` address. Read [Surface v2](/docs/surface/guides/surface-v2)
+and [SurfaceV2](/docs/surface/contracts/surface-v2) before integrating those
+entrypoints. Use a custom minter for dynamic pricing on v2.
+
 A minter is any contract the collection owner authorizes to mint tokens. Every
 mint goes through one: the token holds no sale logic, so the minter owns price,
 window, payment, referral, and gating. The canonical
@@ -47,8 +54,11 @@ Which one exists depends on the collection's `idMode`, fixed at deploy:
   decides which id mints next; id `0` is legal). The pooled form has no
   `mintTo`
 
-Both enforce the supply cap (`ExceedsCap`) and write a `tokenSeed` per token. Neither enforces a mint window or runs any external code: the token's
-mint path is a pure internal state transition. Your minter owns the schedule,
+Both v1 entrypoints enforce the supply cap (`ExceedsCap`) and write a seed per
+token. V2 also enforces the mints-ever cap, but can defer seed reads to its
+external source instead of storing a seed. These mint paths use `_mint`, so
+they do not invoke `onERC721Received`, and enforce no token-side mint window.
+Your minter owns the schedule,
 and the artist's control over it is `setMinter(minter, false)`.
 
 ## Value handling is entirely yours
@@ -106,6 +116,8 @@ fresh seed, fresh escrow if the minter tracks any. The prior instance's history
 stays readable in emitted events and offchain indexing.
 
 ## Minimal minter skeleton
+
+An illustrative payment flow; use the canonical minter for production sales.
 
 ```solidity
 // SPDX-License-Identifier: GPL-3.0
@@ -171,6 +183,11 @@ contract SimpleMinter {
 }
 ```
 
+This skeleton pushes payments during mint: a reverting recipient blocks the
+mint, and an owner resolved live as zero after renunciation can receive a
+payment at the zero address. It is not the canonical payout behavior; use a
+stored nonzero payout recipient and pull accounting for a production minter.
+
 The canonical `FixedPriceMinter` does the same job with the safer pull-payment
 pattern (proceeds accrue and recipients withdraw, so a reverting recipient
 cannot block minting), plus a price strategy, a window, a sale ceiling, and
@@ -184,7 +201,7 @@ per-token backing.
 
 ```bash
 cast send <COLLECTION_ADDRESS> "setMinter(address,bool)" <MINTER_ADDRESS> true \
-  --rpc-url https://ethereum-rpc.publicnode.com --private-key $PRIVATE_KEY
+  --rpc-url https://mainnet.gateway.tenderly.co --account <KEYSTORE_ACCOUNT>
 ```
 
 See [Id modes](/docs/surface/concepts/id-modes) for the sequential/pooled

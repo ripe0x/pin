@@ -18,7 +18,19 @@ Read [ABIs and the protocol manifest](/docs/offchain/abis-and-manifest) for the 
 
 ## The clone model: why there's no fixed instance list
 
-Both protocols deploy per owner. Every artist collection is its own `Surface` clone from `SurfaceFactory`; every auction house is its own `SovereignAuctionHouse` clone from `SovereignAuctionHouseFactory`. There is no registry of "all instances" beyond each factory itself. Treat every clone address as a first-class contract and read its own state directly.
+Surface and Auctions deploy per owner. Every artist collection is its own `Surface` clone from `SurfaceFactory`; every auction house is its own `SovereignAuctionHouse` clone from `SovereignAuctionHouseFactory`. There is no registry of "all instances" beyond each factory itself. Treat every clone address as a first-class contract and read its own state directly.
+
+## Surface versions
+
+The examples below use the V1 mainnet factory and ABI. V2 is a separate
+sequential art core with its own factory, minter, and ABI names. Its
+recorded deployment is Sepolia only; the mainnet manifest leaves its
+singletons null. Do not substitute the V1 factory for a missing V2 address.
+Use the [V2 guide](/docs/surface/guides/surface-v2) and
+[version comparison](/docs/surface/overview#choose-the-right-version).
+For either version, discover collections through its own `SurfaceCreated`
+events and factory registry, then read `primaryMinter()` and `isMinter`
+on the collection before choosing a mint endpoint.
 
 ## Discovering collections
 
@@ -55,9 +67,9 @@ client.watchEvent({
 For a point-in-time list, read the factory arrays:
 
 ```bash
-cast call 0xdB81d3F33EF3D84685486916E0d372E247558094 "totalSurfaces()(uint256)" --rpc-url https://ethereum-rpc.publicnode.com
-cast call 0xdB81d3F33EF3D84685486916E0d372E247558094 "allSurfaces(uint256)(address)" 0 --rpc-url https://ethereum-rpc.publicnode.com
-cast call 0xdB81d3F33EF3D84685486916E0d372E247558094 "isSurface(address)(bool)" 0xSomeAddress --rpc-url https://ethereum-rpc.publicnode.com
+cast call 0xdB81d3F33EF3D84685486916E0d372E247558094 "totalSurfaces()(uint256)" --rpc-url https://mainnet.gateway.tenderly.co
+cast call 0xdB81d3F33EF3D84685486916E0d372E247558094 "allSurfaces(uint256)(address)" 0 --rpc-url https://mainnet.gateway.tenderly.co
+cast call 0xdB81d3F33EF3D84685486916E0d372E247558094 "isSurface(address)(bool)" 0xSomeAddress --rpc-url https://mainnet.gateway.tenderly.co
 ```
 
 `isSurface(address)` is the cheap way to confirm an address is a real collection from this factory before trusting anything it returns.
@@ -71,9 +83,9 @@ event AuctionHouseCreated(address indexed owner, address indexed house, address 
 ```
 
 ```bash
-cast call 0xaE712abcA452901A74D1FBC0c3919F2cc060EF9f "totalHouses()(uint256)" --rpc-url https://ethereum-rpc.publicnode.com
-cast call 0xaE712abcA452901A74D1FBC0c3919F2cc060EF9f "houseOf(address)(address)" 0xOwner --rpc-url https://ethereum-rpc.publicnode.com
-cast call 0xaE712abcA452901A74D1FBC0c3919F2cc060EF9f "isHouse(address)(bool)" 0xSomeAddress --rpc-url https://ethereum-rpc.publicnode.com
+cast call 0xaE712abcA452901A74D1FBC0c3919F2cc060EF9f "totalHouses()(uint256)" --rpc-url https://mainnet.gateway.tenderly.co
+cast call 0xaE712abcA452901A74D1FBC0c3919F2cc060EF9f "houseOf(address)(address)" 0xOwner --rpc-url https://mainnet.gateway.tenderly.co
+cast call 0xaE712abcA452901A74D1FBC0c3919F2cc060EF9f "isHouse(address)(bool)" 0xSomeAddress --rpc-url https://mainnet.gateway.tenderly.co
 ```
 
 `predictHouseAddress(owner)` returns the deterministic clone address for an owner before they deploy.
@@ -81,9 +93,9 @@ cast call 0xaE712abcA452901A74D1FBC0c3919F2cc060EF9f "isHouse(address)(bool)" 0x
 ## Reading a clone once you have its address
 
 ```bash
-cast call <COLLECTION_ADDRESS> "totalSupply()(uint256)" --rpc-url https://ethereum-rpc.publicnode.com
-cast call <MINTER_ADDRESS> "priceOf(address,uint256)(uint256)" 0x0000000000000000000000000000000000000000 1 --rpc-url https://ethereum-rpc.publicnode.com
-cast call <AUCTION_HOUSE_ADDRESS> "getAuctionFor(address,uint256)(bool,uint256)" <COLLECTION_ADDRESS> 1 --rpc-url https://ethereum-rpc.publicnode.com
+cast call <COLLECTION_ADDRESS> "totalSupply()(uint256)" --rpc-url https://mainnet.gateway.tenderly.co
+cast call <MINTER_ADDRESS> "priceOf(address,uint256)(uint256)" 0x0000000000000000000000000000000000000000 1 --rpc-url https://mainnet.gateway.tenderly.co
+cast call <AUCTION_HOUSE_ADDRESS> "getAuctionFor(address,uint256)(bool,uint256)" <COLLECTION_ADDRESS> 1 --rpc-url https://mainnet.gateway.tenderly.co
 ```
 
 The price lives on the minter, not the token; get `<MINTER_ADDRESS>` from the
@@ -94,7 +106,7 @@ import {createPublicClient, http} from 'viem';
 import {mainnet} from 'viem/chains';
 import {surfaceAbi} from '@pin/abi';
 
-const client = createPublicClient({chain: mainnet, transport: http('https://ethereum-rpc.publicnode.com')});
+const client = createPublicClient({chain: mainnet, transport: http('https://mainnet.gateway.tenderly.co')});
 
 const [cfg, minted] = await client.readContract({
   address: '<COLLECTION_ADDRESS>',
@@ -114,4 +126,6 @@ const [cfg, minted] = await client.readContract({
 
 ## Deployment status
 
-Catalog, the auction house factory, and the Surface System are live on Ethereum mainnet, with real addresses in `/protocol-manifest.json`. Two optional Surface render modules, `DefaultRenderer` and `RenderAssets`, are not deployed yet: their addresses are `null` in the manifest and placeholders in examples. Neither is on the deploy or mint path, so an agent never needs them. New Surface deploys pass the factory's reversible pause gate, so check `paused()` on `SurfaceFactory` before submitting a `createSurface` transaction.
+Catalog, the auction house factories, and Surface V1 have mainnet deployments recorded, with real addresses in `/protocol-manifest.json`. Two optional Surface render modules, `DefaultRenderer` and `RenderAssets`, are not deployed yet: their addresses are `null` in the manifest and placeholders in examples. Neither is on the deploy or mint path, so an agent never needs them. New Surface deploys pass the factory's reversible pause gate, so check `paused()` on `SurfaceFactory` before submitting a `createSurface` transaction.
+
+Surface V2 has no mainnet deployment recorded. Its public ABI and contract reference are available even while its mainnet singleton addresses are null. A Sepolia deployment is not a mainnet availability claim.

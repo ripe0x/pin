@@ -18,10 +18,12 @@ protocol charge beyond what each contract's reference documents.
 - [Surface](/docs/surface/overview): artist-owned ERC721 collections
   built on a thin token core where every mint goes through an authorized minter,
   with a renderer slot, per-token entropy, and one-way locks over the renderer
-  pointer, the supply, and the minter set. Sale economics live in the minter;
-  presentation data lives in the renderer. Editions, generative drops, onchain
-  SVG works, and backed or redeemable works are all the same core with different
-  minters and renderers attached
+  pointer, the supply, and the minter set. V2 adds royalty locking, sealing,
+  and supplied or externally resolved seeds; it supports sequential art
+  collections only. V1 also supports pooled collections. Sale economics live in the minter;
+  presentation data lives in the renderer. Use the
+  [version comparison](/docs/surface/overview#choose-the-right-version) and
+  [V2 guide](/docs/surface/guides/surface-v2) before choosing an ABI
 - [Auctions](/docs/auctions/overview): a per-owner onchain English-auction
   house for any ERC721, including a collection token. Reserve pricing, an
   anti-snipe time-buffer extension, pull-payment refunds, and a protocol fee
@@ -32,12 +34,17 @@ protocol charge beyond what each contract's reference documents.
 
 ## Status
 
-The Surface System, Auctions, and Catalog are live on Ethereum mainnet; their
+Surface V1, Auctions, and Catalog have deployments recorded on Ethereum mainnet; their
 addresses are in [Addresses](/docs/introduction/addresses) and the
 [protocol manifest](/protocol-manifest.json). Two optional Surface render
 modules, `DefaultRenderer` and `RenderAssets`, are not deployed yet and read
 `_pending deploy_` in those tables; a collection sets its own renderer, so
 neither is required to deploy or mint.
+
+Surface V2 is the latest art core. It has a recorded Sepolia deployment,
+with no mainnet deployment recorded; its mainnet singleton addresses remain
+null in the manifest. V1 collections remain on their existing implementations.
+See [Surface deployment status](/docs/surface/overview#deployment-status).
 
 New Surface deploys pass through the factory's reversible pause gate. Read
 `paused()` on [SurfaceFactory](/docs/surface/contracts/factory) for the current

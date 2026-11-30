@@ -6,11 +6,11 @@ import "./docs.css"
 
 export const metadata: Metadata = {
   title: {
-    default: "Surface System reference",
-    template: "%s | Surface System",
+    default: "PND protocol reference",
+    template: "%s | PND protocols",
   },
   description:
-    "API reference for the PND Surface System: the artist-owned ERC721 core, its four swappable slots, and the contracts around it.",
+    "API reference for PND Surface V1 and V2 collections, Auctions, and Catalog: contracts, addresses, concepts, and integration guides.",
 }
 
 export default function DocsLayout({ children }: { children: ReactNode }) {

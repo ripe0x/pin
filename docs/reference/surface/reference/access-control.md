@@ -126,4 +126,4 @@ Every state-changing function in the Surface contracts and who may call it. Gene
 | [`setWalletCap`](/docs/surface/contracts/fixed-price-minter-v2#setwalletcap) | collection owner or admin (`onlyCollectionOwnerOrAdmin`, else `NotAuthorized`) |
 | [`setReferralShareBps`](/docs/surface/contracts/fixed-price-minter-v2#setreferralsharebps) | collection owner or admin (`onlyCollectionOwnerOrAdmin`, else `NotAuthorized`) |
 | [`rescueStrayETH`](/docs/surface/contracts/fixed-price-minter-v2#rescuestrayeth) | collection owner or admin (`onlyCollectionOwnerOrAdmin`, else `NotAuthorized`) |
-| [`initialize`](/docs/surface/contracts/fixed-price-minter-v2#initialize) | deployer one-shot (`initializer`, else `InvalidInitialization`) |
+| [`initialize`](/docs/surface/contracts/fixed-price-minter-v2#initialize) | deployer one-shot for a collection with no owner; otherwise collection owner or admin (`NotAuthorized`); `initializer` rejects repeats with `InvalidInitialization` |

@@ -5,15 +5,24 @@ description: Minting through the canonical FixedPriceMinter, price resolution, s
 
 # Mint
 
+**This guide uses the v1 factory and minter.** For v2, use
+[Surface v2](/docs/surface/guides/surface-v2),
+[SurfaceFactoryV2](/docs/surface/contracts/factory-v2), and
+[FixedPriceMinterV2](/docs/surface/contracts/fixed-price-minter-v2).
+V2 creation adds `seedSource`, its canonical `SaleConfig` has no
+`priceStrategy`, and its minter always requires exact fixed-price payment.
+Do not use a v1 ABI against a v2 address.
+
 The token holds no sale logic. Every mint goes through an authorized minter,
 and the common case is the [FixedPriceMinter](/docs/surface/contracts/fixed-price-minter)
 clone the factory wires to a sequential collection at creation. You mint by
 calling the **minter**, not the collection; the minter takes payment and calls
 the collection's non-payable `mintTo` to issue the tokens.
 
-Find a collection's minter address from the `SurfaceCreated` event the factory
-emitted at deploy (its `primaryMinter` field), or from the collection-to-minter
-binding your indexer recorded. Collections deployed with a custom minter
+Find the collection's current `primaryMinter()` first. The `SurfaceCreated`
+event's `primaryMinter` field records its original binding, which may change
+after deploy. Confirm the selected minter is still authorized with
+`isMinter(address)`. Collections deployed with a custom minter
 (`createSurfaceCustom`, or any pooled collection) expose whatever mint ABI
 that minter defines; the rest of this guide is the canonical minter.
 
@@ -50,7 +59,7 @@ Read the resolved price ahead of a mint with the minter's `priceOf`:
 ```bash
 cast call <MINTER_ADDRESS> "priceOf(address,uint256)(uint256)" \
   0xYourAddress 1 \
-  --rpc-url https://ethereum-rpc.publicnode.com
+  --rpc-url https://mainnet.gateway.tenderly.co
 ```
 
 ## Sale window
@@ -95,8 +104,8 @@ mints ever. The cap binds every minter, so no grant can exceed it, and
 cast send <MINTER_ADDRESS> "mint(address,uint256,address,bytes)" \
   0xYourAddress 1 0x0000000000000000000000000000000000000000 0x \
   --value 0.02ether \
-  --rpc-url https://ethereum-rpc.publicnode.com \
-  --private-key $PRIVATE_KEY
+  --rpc-url https://mainnet.gateway.tenderly.co \
+  --account <KEYSTORE_ACCOUNT>
 ```
 
 With a referrer, pass their address in the third argument.
@@ -112,11 +121,11 @@ const MINTER = '<MINTER_ADDRESS>';
 
 const publicClient = createPublicClient({
   chain: mainnet,
-  transport: http('https://ethereum-rpc.publicnode.com'),
+  transport: http('https://mainnet.gateway.tenderly.co'),
 });
 const walletClient = createWalletClient({
   chain: mainnet,
-  transport: http('https://ethereum-rpc.publicnode.com'),
+  transport: http('https://mainnet.gateway.tenderly.co'),
 });
 
 const price = await publicClient.readContract({
@@ -157,7 +166,7 @@ a permissionless trigger that always pays the owed address, never the caller:
 
 ```bash
 cast send <MINTER_ADDRESS> "withdraw(address)" 0xPayeeAddress \
-  --rpc-url https://ethereum-rpc.publicnode.com --private-key $PRIVATE_KEY
+  --rpc-url https://mainnet.gateway.tenderly.co --account <KEYSTORE_ACCOUNT>
 ```
 
 See [Write a minter](/docs/surface/guides/write-a-minter) for pooled

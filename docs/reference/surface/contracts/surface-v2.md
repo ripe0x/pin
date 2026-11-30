@@ -7,10 +7,11 @@ Implementation not yet deployed to Ethereum mainnet; the address lands here at l
 > Second generation of the sequential collection, deployed per artist as an EIP-1167 clone of the implementation above through the [v2 factory](/docs/surface/contracts/factory-v2). A collection has no canonical address of its own; substitute your collection address for `<COLLECTION_ADDRESS>` in the examples below. This is a separate deployment from [Surface](/docs/surface/contracts/surface); the two coexist and neither depends on the other.
 
 Second generation of the sequential-id ERC721 collection: the token core of the
-Surface v2 art protocol. It stores ownership, one seed per token, the renderer
-pointer, the EIP-2981 royalty, creator attribution, and the supply cap. It holds
-no sale logic and no ETH: it has no payable function, and every mint enters
-through an authorized minter calling one of the two non-payable mint entrypoints.
+Surface v2 art protocol. It stores ownership, optional per-token seeds, the renderer
+pointer, the EIP-2981 royalty, creator attribution, and the supply cap. It runs
+no sale logic and has no payable function; forced ETH can only be rescued.
+Every mint enters through an authorized minter calling one of the two
+non-payable mint entrypoints.
 Each collection is a separate EIP-1167 clone deployed by
 [the v2 factory](/docs/surface/contracts/factory-v2); there is no proxy admin and
 no upgrade path. This is a separate deployment from
@@ -29,8 +30,8 @@ authorization check every granted minter passes equally.
 
 Four one-way locks cover the state the token owns: `lockRenderer` pins the
 renderer pointer, `lockSupply` freezes the cap, `lockMinter` freezes the minter
-set, and `lockRoyalty` freezes the royalty. `seal` engages every remaining lock
-and renounces ownership in one call. Per-token provenance is the seed, read with
+set and primary pointer, and `lockRoyalty` freezes the royalty. `seal` engages
+every remaining lock and renounces ownership in one call. Per-token provenance is the seed, read with
 `tokenSeed`, plus the `Minted` event, which records the minter, recipient, and id
 range for each mint.
 
@@ -60,10 +61,10 @@ emits `PrimaryMinterSet`.
 
 ### Owner and admins
 
-The owner may grant admin keys with `addAdmin`. An admin can call every
-management function the owner can except managing the admin set and
-transferring ownership. A grant records the granting owner and is valid only
-while that account is the current owner, so an ownership transfer invalidates
+The owner may grant admin keys with `addAdmin`. An admin can change collection
+config, minter grants, creator listings, and individual locks. Adding admins, transferring or renouncing ownership, and
+`seal` remain owner-only; an admin may remove its own grant. A grant records
+the granting owner and is valid only while that account is the current owner, so an ownership transfer invalidates
 every grant. Companion contracts reuse this authority: the canonical minter's
 config setters check the collection's `owner()`/`isAdmin`.
 
@@ -74,8 +75,8 @@ owner lists creators with `setCreators`, an assertion. A listed creator confirms
 by claiming the collection in the [Catalog](/docs/catalog/contracts/catalog)
 from their own address. `isConfirmedCreator(who)` is the intersection: listed and
 claimed. Either side can retract, and the confirmation follows on the next read;
-nothing is stored. `owner()` counts as a creator without being listed; listing
-is for co-creators.
+no confirmation is stored. `isConfirmedCreator` requires both sides even for
+the owner; ownership alone does not make this view return true.
 
 ### One id mode
 
@@ -90,12 +91,13 @@ contiguous id range and emits one `Minted`. `burn` is owner-or-approved.
 ### Seeds
 
 Each mint resolves one `bytes32` per token, read with `tokenSeed`. `mintTo`
-derives it: `keccak256(prevrandao, collection, tokenId)`, per
-`docs/injection-convention.md`. The recipient is not in the formula, so the
+derives and stores it when no external source is configured:
+`keccak256(abi.encode(block.prevrandao, address(this), tokenId))`.
+See [the injection convention](/docs/surface/reference/injection-convention). The recipient is not in the formula, so the
 seed does not depend on the minter. `mintToSeeded` lets the calling minter
-supply each token's seed directly; a zero entry falls back to the same
-derivation. A nonzero supplied seed is stored and takes precedence over
-`seedSource` for that token. A work needing other mint-time data (the mint
+supply each token's seed directly; a zero entry uses `seedSource` when set,
+or the same derivation when no source is configured. A nonzero supplied seed
+is stored and takes precedence over `seedSource` for that token. A work needing other mint-time data (the mint
 block, pooled order) records it in its own minter; the mint block of any token
 is the `Minted` log's block.
 
@@ -115,8 +117,9 @@ wins over the source for that token.
 a renderer's internals, so a locked pointer at an immutable renderer fixes
 presentation, while a locked pointer at a mutable renderer leaves that
 renderer's output changeable. `lockSupply` freezes the supply cap, which bounds
-every mint path. `lockMinter` freezes the minter set. `lockRoyalty` freezes the
-royalty bps and receiver; if the receiver is still the zero sentinel, locking
+every mint path. `lockMinter` freezes the minter set and primary pointer, not
+the granted minters' internal sale config. `lockRoyalty` freezes the royalty
+bps and receiver; if the receiver is still the zero sentinel, locking
 snapshots the current `owner()` as the receiver first, so the locked payee is a
 fixed address rather than a live read.
 
@@ -128,8 +131,8 @@ minting, because every mint goes through an authorized minter.
 
 ### Self-custody guard
 
-`transferFrom` and both `safeTransferFrom` overloads reject sending a token to
-the collection's own address, reverting `SelfCustodyRejected`. The collection
+Both mint entrypoints, `transferFrom`, and both `safeTransferFrom` overloads
+reject sending a token to the collection's own address, reverting `SelfCustodyRejected`. The collection
 has no code path to move a token back out of itself, so a token landed there
 would be stranded permanently.
 
@@ -138,19 +141,19 @@ would be stranded permanently.
 ```bash
 # Live supply (minted minus burned)
 cast call <COLLECTION_ADDRESS> "totalSupply()(uint256)" \
-  --rpc-url https://ethereum-rpc.publicnode.com
+  --rpc-url https://mainnet.gateway.tenderly.co
 
 # The active renderer
 cast call <COLLECTION_ADDRESS> "renderer()(address)" \
-  --rpc-url https://ethereum-rpc.publicnode.com
+  --rpc-url https://mainnet.gateway.tenderly.co
 
 # Whether an address may mint
 cast call <COLLECTION_ADDRESS> "isMinter(address)(bool)" <MINTER_ADDRESS> \
-  --rpc-url https://ethereum-rpc.publicnode.com
+  --rpc-url https://mainnet.gateway.tenderly.co
 
 # Every one-way lock plus renounce state, in one call
 cast call <COLLECTION_ADDRESS> "permanence()(bool,bool,bool,bool,bool,uint256)" \
-  --rpc-url https://ethereum-rpc.publicnode.com
+  --rpc-url https://mainnet.gateway.tenderly.co
 ```
 
 A collection is a per-artist clone with no canonical address, so the examples
@@ -170,10 +173,12 @@ function mintTo(address to, uint256 quantity) external returns (uint256 firstTok
 The default mint entrypoint. Non-payable: the calling minter handles payment
 before calling. Mints `quantity` tokens to `to` with ids
 `firstTokenId .. firstTokenId + quantity - 1`, where `firstTokenId` is one past
-the mints-ever count, deriving each token's seed, and returns `firstTokenId`.
+the mints-ever count, and returns `firstTokenId`. Seeds are derived and stored
+when no `seedSource` is configured; otherwise `tokenSeed` reads the source.
 One call, one `Minted` event. Reverts `ZeroQuantity` for `quantity == 0` and
 `ExceedsCap` when the batch would cross the supply cap. Uses `_mint`, not
-`_safeMint`, so a contract recipient is not called.
+`_safeMint`, so a contract recipient is not called. The zero address is
+rejected by ERC721, and the collection's own address by `SelfCustodyRejected`.
 
 ### mintToSeeded
 
@@ -184,9 +189,9 @@ function mintToSeeded(address to, bytes32[] seeds) external returns (uint256 fir
 **Access:** minter-only (`msg.sender` must be an authorized minter, else `NotMinter`)
 
 Same id assignment as `mintTo`, but the caller supplies each token's seed:
-`seeds.length` is the quantity, and a zero entry derives the default seed for
-that token instead of taking a literal seed. A nonzero entry is stored and
-takes precedence over `seedSource` for that token. Reverts `ZeroQuantity` for
+`seeds.length` is the quantity, and a zero entry uses `seedSource` when set,
+or derives the default seed when no source is configured. A nonzero entry is
+stored and takes precedence over `seedSource` for that token. Reverts `ZeroQuantity` for
 an empty array and `ExceedsCap` when the batch would cross the supply cap.
 Emits the same `Minted` event as `mintTo`.
 
@@ -354,8 +359,9 @@ function addAdmin(address account) external
 
 **Access:** owner-only (`onlyOwner`, else `OwnableUnauthorizedAccount`)
 
-Grants an admin key. An admin can call every management function the owner can
-except managing the admin set and transferring ownership. Reverts
+Grants an admin key for config, minter grants, creator listings, and individual
+locks. Adding admins, ownership changes, and `seal` remain owner-only; an admin
+may remove its own grant. Reverts
 `ZeroAccount` for the zero address and `AlreadyAdmin` for an existing admin or
 the owner (already an admin). A grant records the granting owner and stops
 being valid once ownership transfers. Emits `AdminSet`.
@@ -417,8 +423,9 @@ nor the factory supplies a renderer, `RendererNotContract` for a renderer with
 no code, `SeedSourceNotContract` for a nonzero seed source with no code,
 `ZeroMinter` for a zero address among the initial minters, and
 `PrimaryMinterNotAuthorized` for a nonzero primary minter that is not among
-the initial minters. Locks passed true in the config apply from init. The
-implementation constructor disables initializers, so only a clone is
+the initial minters. `rendererLocked` and `supplyLocked` passed true in the
+config apply from init; minter and royalty locks require their later lock
+calls or `seal`. The implementation constructor disables initializers, so only a clone is
 initialized, once. Emits `MinterSet` per initial minter, `PrimaryMinterSet`
 when a primary is set, `CreatorListed` per listed creator, lock events for
 locks set at init, and `SurfaceConfigured`.
@@ -458,8 +465,10 @@ function renounceOwnership() external
 OpenZeppelin Ownable: sets the owner to the zero address. Every owner and
 admin gate then reverts (an admin grant is valid only while its granting owner
 is the current owner), and the config is fixed at its current values. A
-royalty receiver left at zero then reports the zero address. One-way. `seal`
-calls this as its last step.
+royalty receiver left at zero then makes `royaltyInfo` return `(address(0), 0)`.
+This does not engage any locks; `seal` engages all four locks and snapshots an
+unset royalty receiver before renouncing. `permanence().sealed_` reports
+ownerlessness for either path, so inspect the individual lock flags too.
 
 ### approve
 
@@ -726,7 +735,10 @@ function royaltyInfo(uint256, uint256 salePrice) external view returns (address 
 ```
 
 EIP-2981 royalty for a sale price: the receiver (the configured receiver, or
-`owner()` when unset) and the amount from `royaltyBps`. Advisory.
+`owner()` when unset) and the amount from `royaltyBps`. Returns
+`(address(0), 0)` when neither an explicit receiver nor an owner remains.
+`lockRoyalty` and `seal` snapshot the current owner when the receiver is
+unset. Advisory.
 
 ### seedSource
 

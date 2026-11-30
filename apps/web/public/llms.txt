@@ -1,6 +1,6 @@
 # PND onchain protocols
 
-> The onchain protocols PND ships for artists. Each is a self-contained set of contracts with an API reference below. Surface is the collection system: artist-owned ERC721 collections on a thin token core where every mint goes through an authorized minter, with a canonical fixed-price/referral minter wired by the factory. Catalog is a general onchain artist registry the Surface System reads for creator attribution. Auctions are per-owner English-auction houses for any ERC721. More protocols land here as they ship.
+> The onchain protocols PND ships for artists. Each is a self-contained set of contracts with an API reference below. Surface is the collection system: V1 supports sequential and pooled collections; V2 is a separate sequential art core with royalty locking, sealing, and configurable seed sources. Every mint goes through an authorized minter. V1 is recorded on mainnet; V2 is recorded on Sepolia only, with no mainnet address yet. Check the deployment status before integrating. Catalog is a general onchain artist registry the Surface System reads for creator attribution. Auctions are per-owner English-auction houses for any ERC721. More protocols land here as they ship.
 
 Machine-readable addresses + ABIs: https://pnd.ripe.wtf/protocol-manifest.json (ABIs under https://pnd.ripe.wtf/abis/).
 
@@ -12,7 +12,7 @@ Machine-readable addresses + ABIs: https://pnd.ripe.wtf/protocol-manifest.json (
 
 ## Surface
 
-- [Overview](https://pnd.ripe.wtf/docs/surface/overview): What the PND Surface System is, its parts, and how this reference is organized.
+- [Overview](https://pnd.ripe.wtf/docs/surface/overview): Surface V1 and V2 collections, their contracts, deployment status, and version-specific guarantees.
 - [Slots and modules](https://pnd.ripe.wtf/docs/surface/concepts/four-slots): The renderer slot and the minter set on the token, plus the price-strategy slot inside the canonical minter.
 - [Id modes](https://pnd.ripe.wtf/docs/surface/concepts/id-modes): Sequential and pooled, the two token id assignment models, fixed at init.
 - [Seed and provenance](https://pnd.ripe.wtf/docs/surface/concepts/mint-marks-and-entropy): The one stored per-token fact, the mint-time seed, and the provenance that derives from the id and the Minted event.
@@ -30,6 +30,7 @@ Machine-readable addresses + ABIs: https://pnd.ripe.wtf/protocol-manifest.json (
 - [SurfaceV2](https://pnd.ripe.wtf/docs/surface/contracts/surface-v2): Second generation of the sequential-id ERC721 collection: the token core of the Surface v2 art protocol.
 - [SurfaceFactoryV2](https://pnd.ripe.wtf/docs/surface/contracts/factory-v2): Deploys one [SurfaceV2](/docs/surface/contracts/surface-v2) collection per call as an EIP-1167 clone of a fixed implementation: no proxy admin, no upgrade path, and one collection form (sequential ids).
 - [FixedPriceMinterV2](https://pnd.ripe.wtf/docs/surface/contracts/fixed-price-minter-v2): Exact-payment fixed-price minter for a [SurfaceV2](/docs/surface/contracts/surface-v2) collection, deployed as one EIP-1167 clone per collection.
+- [Surface V2](https://pnd.ripe.wtf/docs/surface/guides/surface-v2): Use the latest sequential art core: V2 deployment and minting, seed resolution, royalty locking, and sealing.
 - [Deploy a collection](https://pnd.ripe.wtf/docs/surface/guides/deploy-a-collection): Call the factory to deploy an owned, immutable Surface clone wired to a canonical minter in one transaction.
 - [Mint](https://pnd.ripe.wtf/docs/surface/guides/mint): Minting through the canonical FixedPriceMinter, price resolution, sale windows, gates, and the reverts to handle.
 - [Write a minter](https://pnd.ripe.wtf/docs/surface/guides/write-a-minter): Implement a minter, get authorized via setMinter, and mint through the token's minter-gated mintTo or mintToId.

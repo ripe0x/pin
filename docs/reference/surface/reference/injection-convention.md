@@ -6,7 +6,8 @@ How a generative work's code receives its token context, onchain and off. The pa
 
 ## The context object
 
-Injected as a plain script, before dependencies and before the artist's code:
+Injected as a plain script before the artist's code. The Scripty template emits
+dependency tags first; those libraries must not read `tokenData`:
 
 ```js
 window.tokenData = {
@@ -43,8 +44,11 @@ Previews are also an onchain capability: renderers that can render faithfully fr
 
 ## Chain-live and external-live works
 
-
-
+A work that reads changing state must declare which chain state, provider, or
+external data its output depends on. A faithful capture needs those inputs at
+the same block or time as the reference render; the seed alone is insufficient.
+Locking renderer code does not freeze those inputs. A v2 external seed source
+is one such dependency and may revert until its reveal is available.
 
 
 ## Onchain assembly
@@ -76,28 +80,35 @@ See [Write a renderer](/docs/surface/guides/write-a-renderer) for implementing o
 
 ## Seed derivation (the protocol standard)
 
-Every token's canonical entropy is stored once, at mint, on the collection
-core, and read via `tokenSeed(tokenId)`:
+Renderers and offchain tools read `tokenSeed(tokenId)` from the collection.
+The injection object is unchanged between v1 and v2; its `version` identifies
+the work's injection convention, not the Surface contract generation.
+
+**V1** derives and stores:
 
 ```solidity
 seed = keccak256(abi.encode(block.prevrandao, collectionAddress, tokenId, mintIndex))
 ```
 
-The inputs: `prevrandao` gives block-level freshness; `collectionAddress`
-prevents cross-collection reuse; `tokenId` and `mintIndex` give per-token and
-per-instance uniqueness (the index re-rolls a pooled re-mint of the same id).
-The recipient is not mixed in: it adds no unpredictability, and including it
-would make the seed depend on the minter.
+`mintIndex` distinguishes pooled re-mints of the same id. A burned pooled id's
+seed can be replaced when that id is minted as a new instance.
 
-Properties renderers and archives can rely on:
+**V2** is sequential only. Its default stored seed drops the redundant index:
 
-- **Canonical and renderer-independent**: the seed is written once in the core
-  and not re-derived by renderers, so changing renderers does not change a
-  token's entropy
-- **Pre-mint simulatable**: like all same-block entropy (Art Blocks
-  included), the seed can be computed by simulating the mint before sending
-  it. Acceptable unpredictability for art; disqualifying for lotteries
-- **Extensible**: an algorithm wanting different seed semantics derives its own
-  value from the canonical seed (any pure function of it), or records extra
-  mint-time data (block, recipient, pooled order) through its own minter and
-  reads it in a custom renderer, so only works that opt in pay that cost
+```solidity
+seed = keccak256(abi.encode(block.prevrandao, collectionAddress, tokenId))
+```
+
+A nonzero `mintToSeeded` override is stored as supplied. With no override and a
+nonzero init-only `seedSource`, the core skips the seed write and resolves
+`ISeedSourceV2.seedOf(collection, tokenId)` on each read instead. That output
+may change or revert according to the source. A zero override selects normal
+resolution rather than a literal zero seed. See
+[Seed and provenance](/docs/surface/concepts/mint-marks-and-entropy) and
+[Surface v2](/docs/surface/guides/surface-v2).
+
+The recipient is absent from both default formulas. Same-transaction callers
+can still inspect a minted seed and revert an unwanted result, so default
+entropy is not suitable for lotteries or financial randomness guarantees.
+Renderer locking does not make external seeds immutable. Archives should
+record the resolved seed and any other changing inputs used by the artwork.

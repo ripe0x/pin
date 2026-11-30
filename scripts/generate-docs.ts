@@ -128,7 +128,7 @@ const PROTOCOLS: Protocol[] = [
     {
         id: 'surface',
         title: 'Surface',
-        blurb: 'The PND Surface System: artist-owned ERC721 collections on a thin token core (ownership, per-token seed, renderer, royalty, supply cap, three one-way locks) where every mint goes through an authorized minter, with a canonical fixed-price/referral minter wired by the factory.',
+        blurb: 'The PND Surface System: artist-owned ERC721 collections on a thin token core (ownership, per-token seed, renderer, royalty, supply cap, version-specific one-way locks) where every mint goes through an authorized minter, with a canonical fixed-price/referral minter wired by the factory.',
         overview: 'surface/overview.md',
         concepts: [
             {section: 'concepts', slug: 'four-slots', file: 'surface/concepts/four-slots.md'},
@@ -210,6 +210,7 @@ const PROTOCOLS: Protocol[] = [
             },
         ],
         guides: [
+            {section: 'guides', slug: 'surface-v2', file: 'surface/guides/surface-v2.md'},
             {section: 'guides', slug: 'deploy-a-collection', file: 'surface/guides/deploy-a-collection.md'},
             {section: 'guides', slug: 'mint', file: 'surface/guides/mint.md'},
             {section: 'guides', slug: 'write-a-minter', file: 'surface/guides/write-a-minter.md'},
@@ -1060,7 +1061,7 @@ async function main() {
     llms.push('# PND onchain protocols');
     llms.push('');
     llms.push(
-        '> The onchain protocols PND ships for artists. Each is a self-contained set of contracts with an API reference below. Surface is the collection system: artist-owned ERC721 collections on a thin token core where every mint goes through an authorized minter, with a canonical fixed-price/referral minter wired by the factory. Catalog is a general onchain artist registry the Surface System reads for creator attribution. Auctions are per-owner English-auction houses for any ERC721. More protocols land here as they ship.',
+        '> The onchain protocols PND ships for artists. Each is a self-contained set of contracts with an API reference below. Surface is the collection system: V1 supports sequential and pooled collections; V2 is a separate sequential art core with royalty locking, sealing, and configurable seed sources. Every mint goes through an authorized minter. V1 is recorded on mainnet; V2 is recorded on Sepolia only, with no mainnet address yet. Check the deployment status before integrating. Catalog is a general onchain artist registry the Surface System reads for creator attribution. Auctions are per-owner English-auction houses for any ERC721. More protocols land here as they ship.',
     );
     llms.push('');
     llms.push(`Machine-readable addresses + ABIs: ${SITE_ORIGIN}/protocol-manifest.json (ABIs under ${SITE_ORIGIN}/abis/).`);

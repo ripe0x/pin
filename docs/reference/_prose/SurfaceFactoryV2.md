@@ -31,7 +31,10 @@ factory. `deprecate` is a one-way stop for this factory's deploy paths;
 initializes it bound to the token with the caller's `SaleConfig`, then
 initializes the token with the minter as its sole initial minter. Clone order
 matters because the minter's `initialize` requires the collection address to
-have code, which an EIP-1167 clone has after `Clones.clone`.
+have code, which an EIP-1167 clone has after `Clones.clone`. Its owner is
+still zero during minter initialization, satisfying the minter's
+unowned-collection initialization path; initializing against a live owned
+collection instead requires its owner or admin.
 `createSurfaceCustom` skips the minter clone and initializes the token with
 the caller's `initialMinters`.
 
@@ -173,7 +176,7 @@ but confirms none.
 
 ```bash
 cast call {{addr:surfaceFactoryV2}} "catalog()(address)" \
-  --rpc-url https://ethereum-rpc.publicnode.com
+  --rpc-url https://mainnet.gateway.tenderly.co
 ```
 
 ## function deployer
@@ -203,8 +206,9 @@ primary on `createSurfaceCustom`, or `address(0)` when none was designated.
 This mirrors the collection's own `primaryMinter()` at creation time, the
 collection-to-minter binding an indexer reads first, but the collection's
 `PrimaryMinterSet` event is what keeps it current after a repoint or
-revoke-clear. `idMode` always reports Sequential. It fires in the transaction
-that initializes the collection, so an indexer reading it can treat the
+revoke-clear. `idMode` always reports Sequential. `name` and `symbol` carry
+the collection's ERC721 identity, fixed at initialization with no setters.
+The event fires in the transaction that initializes the collection, so an indexer reading it can treat the
 collection and any wired minter as fully configured.
 
 ## event Deprecated

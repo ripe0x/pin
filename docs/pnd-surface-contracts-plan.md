@@ -1,5 +1,7 @@
 # PND Surface System: contracts implementation plan
 
+> **Historical V1 design document.** The plan and dated status below are retained as design history, not the current contract or deployment reference. Start at [the current Surface overview](reference/surface/overview.md) and [V2 integration guide](reference/surface/guides/surface-v2.md). V1 is recorded on mainnet; V2 is recorded on Sepolia only. Current code is in `contracts/src/surface/` (V1) and `contracts/src/surface/v2/` (V2). See the [V2 implementation spec](pnd-surface-v2-plan.md) for its design details.
+
 > **Scope: contracts only.** Studio flow, mint surface, capture worker,
 > and all other UI/offchain work is explicitly deferred. Companion to
 > `docs/pnd-surface-system.md` (the design overview); this document

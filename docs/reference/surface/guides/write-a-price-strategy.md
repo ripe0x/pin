@@ -2,6 +2,12 @@
 
 # Write a price strategy
 
+**V1 only.** [FixedPriceMinterV2](/docs/surface/contracts/fixed-price-minter-v2)
+has no `priceStrategy` field or `setPriceStrategy`. On v2, implement dynamic
+pricing inside a custom authorized minter; see
+[Write a minter](/docs/surface/guides/write-a-minter) and
+[Surface v2](/docs/surface/guides/surface-v2).
+
 A price strategy is a swappable module that quotes the price for a mint. It is
 the optional price slot inside the canonical
 [FixedPriceMinter](/docs/surface/contracts/fixed-price-minter), the one
@@ -37,9 +43,9 @@ selector belongs in a dedicated minter.
 `priceOf` is a `view` function: it cannot write state, hold funds, or make an
 external call that changes anything. The minter reads the quote once per mint
 and keeps custody of the funds itself (it calls `priceOf` a single time and
-reuses that value for both the payment check and the settlement split), so a
-price strategy can never introduce a theft or reentrancy path, no matter how it
-is written. A work whose economics need to hold or move funds (per-token
+reuses that value for both the payment check and the settlement split), so the strategy does not receive custody of the mint payment. A malicious or
+broken strategy can still quote an unwanted price, consume gas, or revert; its
+selection is a collection-owner/admin trust decision. A work whose economics need to hold or move funds (per-token
 backing, an ERC20 swap) uses a custom minter instead of a strategy; see
 [Write a minter](/docs/surface/guides/write-a-minter).
 
@@ -167,7 +173,7 @@ payment-resolution rule.
 ```bash
 cast call <MINTER_ADDRESS> "priceOf(address,uint256)(uint256)" \
   0xRecipientAddress 1 \
-  --rpc-url https://ethereum-rpc.publicnode.com
+  --rpc-url https://mainnet.gateway.tenderly.co
 ```
 
 The minter's `priceOf` resolves through whichever strategy is set (or the

@@ -18,7 +18,7 @@ Four entry points, all served as static JSON:
 
 ## The protocol manifest
 
-`/protocol-manifest.json` is the single machine-readable root. It groups every contract under its protocol (`collections`, `auctions`, and more as they ship), and for each carries the address, ABI path, docs link, and the contract "kind" (a `singleton` factory or shared module, a per-owner `clone` template, or an ABI-only `interface`). Per-owner clones (an artist collection, an auction house) aren't individually listed, since there is no fixed set of them; discover them through the relevant factory instead (see [AI agents](/docs/offchain/ai-agents)).
+`/protocol-manifest.json` is the single machine-readable root. It groups every contract under its protocol (`surface`, `auctions`, and more as they ship), and for each carries the address, ABI path, docs link, and the contract "kind" (a `singleton` factory or shared module, a per-owner `clone` template, or an ABI-only `interface`). Per-owner clones (an artist collection, an auction house) aren't individually listed, since there is no fixed set of them; discover them through the relevant factory instead (see [AI agents](/docs/offchain/ai-agents)).
 
 ```json
 {
@@ -108,6 +108,7 @@ Every ABI is also shipped as a typed TypeScript export in the `@pin/abi` workspa
 
 ```ts
 import {surfaceAbi, surfaceFactoryAbi, fixedPriceMinterAbi} from '@pin/abi';
+import {surfaceV2Abi, surfaceFactoryV2Abi, fixedPriceMinterV2Abi} from '@pin/abi';
 import {defaultRendererAbi, renderAssetsAbi, scriptyRendererAbi} from '@pin/abi';
 import {iPriceStrategyAbi, iRendererAbi, iSurfaceViewAbi, iPreviewRendererAbi} from '@pin/abi';
 import {sovereignAuctionHouseAbi, sovereignAuctionHouseFactoryAbi} from '@pin/abi';
@@ -124,12 +125,12 @@ import {mainnet} from 'viem/chains';
 const ORIGIN = 'https://pnd.ripe.wtf';
 
 const manifest = await fetch(`${ORIGIN}/protocol-manifest.json`).then((r) => r.json());
-const entry = manifest.protocols.collections.contracts.SurfaceFactory;
+const entry = manifest.protocols.surface.contracts.SurfaceFactory;
 const abi = await fetch(`${ORIGIN}${entry.abi}`).then((r) => r.json());
 
 const client = createPublicClient({
   chain: mainnet,
-  transport: http('https://ethereum-rpc.publicnode.com'),
+  transport: http('https://mainnet.gateway.tenderly.co'),
 });
 
 const factory = getContract({address: entry.address, abi, client});
@@ -138,6 +139,6 @@ const total = await factory.read.totalSurfaces();
 
 ## Deployment status
 
-Catalog, the auction house factory, and the Surface System are deployed on Ethereum mainnet; their addresses are populated in `/protocol-manifest.json` and resolved in every `{{addr:...}}` placeholder. Two optional Surface render modules, `DefaultRenderer` and `RenderAssets`, are not deployed yet: their `address` is `null` in the manifest and they stay placeholders until deploy, at which point they populate automatically. A `null` address never means a missing ABI, every entry carries its ABI either way.
+The manifest describes Ethereum mainnet (chain 1). Catalog, the auction house factories, and Surface V1 have recorded mainnet addresses. Surface V2 has a recorded Sepolia deployment only; its mainnet singleton addresses remain null. A null clone address instead means an instance must be discovered through its factory. See [Surface deployment status](/docs/surface/overview#deployment-status). Two optional Surface render modules, `DefaultRenderer` and `RenderAssets`, are not deployed yet: their `address` is `null` in the manifest and they stay placeholders until deploy, at which point they populate automatically. A `null` address never means a missing ABI, every entry carries its ABI either way.
 
 See [AI agents](/docs/offchain/ai-agents) for task-oriented recipes using these surfaces.

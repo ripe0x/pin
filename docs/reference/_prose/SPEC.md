@@ -8,7 +8,7 @@ lists, event topics, and error lists always come from the ABI; these files carry
 only the prose.
 
 One file per generated contract page: `docs/reference/_prose/<ContractName>.md`.
-The page list, slugs, and deployment keys live in `CONTRACT_PAGES` inside the
+The page list, slugs, and deployment keys live in `PROTOCOLS` inside the
 generator, not here.
 
 ## File shape
@@ -94,9 +94,7 @@ the local specifics.
 - Describe current state only. No history ("was Editions", "replaced X"), no
   PR/audit/issue references.
 - Numbers, splits, and addresses come from code, the ABI, or
-  `deployments.mainnet.json`, never from memory of other docs. The referral share
-  (`referralShareBps`) starts at its cap, `MAX_REFERRAL_SHARE_BPS = 1000` (10%);
-  state both as read from the contract.
+  `deployments.mainnet.json`, never from memory of other docs. State the version: V1 `referralShareBps` starts at its 1000 bps (10%) cap; V2 starts at 0 bps. Both cap it at `MAX_REFERRAL_SHARE_BPS = 1000`. Read the relevant implementation before documenting a default.
 - No em-dashes and no en-dashes. Hyphens in compound words are fine. Bullets
   don't end with periods. Contractions are fine.
 - Write "onchain" as one word, never hyphenated. The currency label is "ETH",
@@ -105,7 +103,7 @@ the local specifics.
   `https://evm.now/address/<addr>?chainId=1`, `https://evm.now/tx/<hash>?chainId=1`.
 - Live-read examples use `cast` against a free public RPC. A per-owner clone has
   no canonical address, so use a placeholder:
-  `cast call <COLLECTION_ADDRESS> "totalSupply()(uint256)" --rpc-url https://ethereum-rpc.publicnode.com`.
+  `cast call <COLLECTION_ADDRESS> "totalSupply()(uint256)" --rpc-url https://mainnet.gateway.tenderly.co`.
   For a shared singleton, reference it with `{{addr:surfaceFactory}}` so the
   real address substitutes automatically.
 - TypeScript examples use viem and import ABIs from `@pin/abi`
@@ -115,6 +113,10 @@ the local specifics.
 
 Write-function blocks render in the order they appear in this file, so put the
 main entry points first (for `Surface`: the mint paths, then config
-setters, then the graph/path and withdrawal surface, then the inherited ERC721
+setters, then attribution and stray-ETH recovery, then the inherited ERC721
 transfer/approval functions last). Read functions, events, and errors render
 alphabetically regardless of file order.
+
+## Refreshing the published docs
+
+Edit `_pages/` for guides and concepts or `_prose/` for contract behavior; do not edit the generated Markdown or JSON. After changes to these inputs, checked-in ABIs, the page plan, or deployment records, run `pnpm generate:docs` from the repository root. Commit the regenerated reference, sidebar/content JSON, search index, manifest, public ABIs, and `llms.txt` with the source changes. The web app serves these checked-in outputs; editing a Solidity file or design plan alone does not refresh `/docs`. Check version-specific deployment status and internal links before committing.

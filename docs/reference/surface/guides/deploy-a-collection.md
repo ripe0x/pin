@@ -2,6 +2,14 @@
 
 # Deploy a collection
 
+**This guide uses the v1 factory and minter.** For v2, use
+[Surface v2](/docs/surface/guides/surface-v2),
+[SurfaceFactoryV2](/docs/surface/contracts/factory-v2), and
+[FixedPriceMinterV2](/docs/surface/contracts/fixed-price-minter-v2).
+V2 creation adds `seedSource`, its canonical `SaleConfig` has no
+`priceStrategy`, and its minter always requires exact fixed-price payment.
+Do not use a v1 ABI against a v2 address.
+
 `SurfaceFactory.createSurface` deploys a sequential collection and its
 canonical minter together in one transaction: it clones the `Surface`
 implementation via EIP-1167, clones a
@@ -125,11 +133,11 @@ const ZERO = '0x0000000000000000000000000000000000000000';
 
 const publicClient = createPublicClient({
   chain: mainnet,
-  transport: http('https://ethereum-rpc.publicnode.com'),
+  transport: http('https://mainnet.gateway.tenderly.co'),
 });
 const walletClient = createWalletClient({
   chain: mainnet,
-  transport: http('https://ethereum-rpc.publicnode.com'),
+  transport: http('https://mainnet.gateway.tenderly.co'),
 });
 
 const cfg = {

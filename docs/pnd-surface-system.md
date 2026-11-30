@@ -1,5 +1,7 @@
 # PND Surface System
 
+> **Historical V1 design document.** The plan and dated status below are retained as design history, not the current contract or deployment reference. Start at [the current Surface overview](reference/surface/overview.md) and [V2 integration guide](reference/surface/guides/surface-v2.md). V1 is recorded on mainnet; V2 is recorded on Sepolia only. Current code is in `contracts/src/surface/` (V1) and `contracts/src/surface/v2/` (V2). See the [V2 implementation spec](pnd-surface-v2-plan.md) for its design details.
+
 > **Status: built, pre-deploy; SVG-first launch prep (updated 2026-07-14).**
 > The core is one OZ ERC721, `Surface` + `SurfaceFactory` (renamed
 > `SovereignCollection` → `Collection` → **Surface**), audited at the `43f4ae7`

@@ -24,7 +24,8 @@ nonzero, the rest to `payoutRecipient`. Proceeds accrue as pull-payment
 balances withdrawn through `withdraw`; no ETH is transferred during a mint,
 so a reverting recipient does not block minting. `price = 0` is valid config;
 there is no separate free-mint or owner-mint entrypoint. An owner mint is
-done by granting a minter on the collection, calling `mintTo`, and revoking.
+done by granting a separate minter on the collection, calling `mintTo`, and
+revoking it before locking the minter set.
 
 The minter has no owner. Config setters check the collection's
 `owner()`/`isAdmin`, so a collection ownership transfer also invalidates
@@ -54,7 +55,9 @@ Two optional gates, both checked in `mint` and both evaluating the recipient
 
 Both are live config. `maxMints` is a separate ceiling on this clone's own
 total sales, distinct from the collection's supply cap, which bounds every
-minter.
+minter. `mintedBy` counts every successful mint, including those made while
+`walletCap` was zero; lowering a cap does not reset prior sales or restore
+capacity after a burn or transfer.
 
 ### Pull payments
 
@@ -64,13 +67,18 @@ than transferring during the call; `withdraw(account)` sends a balance out.
 `initialize` and `setPayoutRecipient`, so it is never resolved from the
 collection's live `owner()`; a renounced collection keeps paying it. A
 balance credited on this clone stays withdrawable after the collection
-revokes the minter.
+revokes the minter. Changing `payoutRecipient` affects only later accruals.
+For example, a 1 ETH sale at 1000 bps credits 0.1 ETH to a nonzero referrer
+and 0.9 ETH to the payout address; with no referrer all 1 ETH accrues to
+the payout address. Each account withdraws its credited amount separately.
 
 ### Minting from a frontend
 
 The two mint entrypoints share the same guarded path (`_executeMint`
 internally), so settlement, gates, and reentrancy protection are identical;
-only the caller-facing shape differs.
+only the caller-facing shape differs. On an allowlisted sale, the one-argument
+overload reverts `NotAllowlisted` because it passes empty data; use the full
+form with the recipient's encoded proof.
 
 ```ts
 import {fixedPriceMinterV2Abi} from '@pin/abi';
@@ -249,15 +257,17 @@ reverts. Emits `StrayETHRescued`.
 function initialize(FixedPriceMinterV2InitParams p) external
 ```
 
-**Access:** deployer one-shot (`initializer`, else `InvalidInitialization`)
+**Access:** deployer one-shot for a collection with no owner; otherwise collection owner or admin (`NotAuthorized`); `initializer` rejects repeats with `InvalidInitialization`
 
 Sets the collection binding and the sale config once; the collection binding
 has no setter. Reverts `CollectionRequired` for a zero collection,
 `NotAContract` for a collection with no code, `BadMintWindow` for a nonzero
 `mintEnd` not after `mintStart`, and `PayoutRecipientRequired` for a zero
 payout recipient. `createSurface` calls this in the transaction that clones
-the token. The implementation constructor disables initializers, so only a
-clone is initialized, once. Emits `MinterConfigured`.
+the token, before its owner is initialized. For a live collection with a
+nonzero owner, the caller must be that owner or an admin, else `NotAuthorized`.
+The implementation constructor disables initializers, so only a clone is
+initialized, once. Emits `MinterConfigured`.
 
 ## Read functions
 
@@ -301,7 +311,8 @@ function mintedBy(address) external view returns (uint256)
 ```
 
 Tokens minted to a recipient through this clone, the counter behind
-`walletCap`. Incremented after a successful mint.
+`walletCap`. Incremented after every successful mint, including when the cap
+is zero. Burns and transfers do not decrement it.
 
 ### mintEnd
 
@@ -561,7 +572,8 @@ the list. Pass the recipient's proof as an ABI-encoded `bytes32[]`.
 **`NotAuthorized()`**
 
 A config setter or `rescueStrayETH` was called by an address that is neither
-the collection's owner nor one of its admins.
+the collection's owner nor one of its admins, or `initialize` was called
+without that authority against a collection with a nonzero owner.
 
 **`NothingToWithdraw()`**
 

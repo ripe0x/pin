@@ -1,7 +1,7 @@
 /**
  * Global site footer. Renders on every route.
  *
- * Top row carries the tagline + About / Sites / GitHub / Created-by
+ * Top row carries the tagline + About / Docs / Guides / Sites / Log / GitHub / Created-by
  * links. These previously lived inline on the home page (`app/page.tsx`)
  * and the archived index-prev landing; promoting them here gives every
  * route the same chrome and removes the link drift between the two
@@ -60,6 +60,9 @@ export function Footer() {
           <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-xs font-mono text-gray-400">
             <a href="/about" className="hover:text-fg transition-colors">
               About
+            </a>
+            <a href="/docs" className="hover:text-fg transition-colors">
+              Docs
             </a>
             <a href="/guides" className="hover:text-fg transition-colors">
               Guides

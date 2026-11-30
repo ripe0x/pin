@@ -2,130 +2,109 @@
 
 # Overview
 
-The PND Surface System is a modular collection protocol for artists. One artist
-collection is one ERC721 core, `Surface`: it holds ownership, one seed per
-token, the renderer pointer, the royalty, the supply cap, and the minter
-authorization, and no sale logic and no ETH. Every collection is deployed by a
-shared factory as an immutable EIP-1167 clone, so what deploys is what runs.
-There is no proxy admin and no upgrade path.
+Surface is PND's artist-owned ERC721 collection protocol. Each collection is
+an immutable EIP-1167 clone: no proxy admin and no implementation upgrade.
+The token handles ownership, supply, seeds, royalties, renderer selection,
+and minter authorization. An authorized minter handles the sale and holds
+its proceeds; a renderer supplies the artwork and metadata.
 
-Sale economics live outside the token, in a **minter**: price, mint window,
-payment, referral, and gating. The common case is the canonical
-`FixedPriceMinter` clone the factory wires to a collection at creation; bespoke
-projects grant their own minter contract. An edition, a long-form generative
-drop, an onchain SVG work, and a live-reading backed work are the same token
-core with different minters and renderers attached. See
-[Slots and modules](/docs/surface/concepts/four-slots) for the detail.
+**There are two separate contract generations.** V1 is recorded on Ethereum
+mainnet. V2 is the latest sequential art core, recorded on Sepolia only;
+no V2 mainnet deployment is recorded. These are separate factories and
+implementations. Existing V1 collections do not upgrade to V2.
 
-## The parts
+## Choose the right version
 
-**Shared singletons** (deployed once, used by every collection):
+| Behavior | V1 | V2 |
+| --- | --- | --- |
+| Token | [Surface](/docs/surface/contracts/surface), or `PooledSurface` | [SurfaceV2](/docs/surface/contracts/surface-v2) |
+| Factory | [SurfaceFactory](/docs/surface/contracts/factory) | [SurfaceFactoryV2](/docs/surface/contracts/factory-v2) |
+| Canonical sale | [FixedPriceMinter](/docs/surface/contracts/fixed-price-minter) | [FixedPriceMinterV2](/docs/surface/contracts/fixed-price-minter-v2) |
+| Ids | Sequential or pooled | Sequential only; burned ids are never reused |
+| Pricing | Fixed price or a price strategy | Exact-payment fixed price; other pricing needs a custom minter |
+| Referral default / maximum | 10% / 10% | 0% / 10% |
+| Seeds | Derived and stored at mint | Derived, minter-supplied, or read from an init-only external source |
+| One-way locks | Renderer pointer, supply cap, minter set | Those three plus royalty bps and recipient |
+| Seal | No `seal()` entrypoint | Owner-only `seal()` engages all four locks and renounces ownership |
 
-| Contract | Role |
-| --- | --- |
-| `SurfaceFactory` | Clones the token and its canonical minter and wires them in one transaction |
-| `DefaultRenderer` | A stock `IRenderer` serving one static image per token, for collections that want no bespoke renderer. Not deployed yet |
-| `RenderAssets` | Shared registry of static display assets (covers + captures), written under each collection's own owner/admin authority. Algorithm-driven (Art Blocks-style) works ship as their own bring-your-own renderer, not a shared assembler. Not deployed yet |
+Start with [Surface V2](/docs/surface/guides/surface-v2) for the current
+art core. The [V1 deployment guide](/docs/surface/guides/deploy-a-collection)
+and [V1 mint guide](/docs/surface/guides/mint) retain examples for existing
+V1 integrations. V2 has a different factory signature and sale struct;
+use its ABI rather than sending a V1 factory call to a V2 address.
 
-**Per-collection clones** (deployed per collection):
+## Deployment status
 
-`Surface` (or `PooledSurface`), the thin token, owned by the artist, plus a
-minter that drives it. The token holds the ERC721 logic and every read a
-renderer or indexer needs: `tokenSeed`, `config`. The canonical
-`FixedPriceMinter` is a clone per collection too, holding that collection's sale
-config and proceeds. Nothing about a specific work's rendering, pricing, or
-gating lives in the token; those are the renderer and the minter.
+These values come from the repository's deployment records, not a fresh
+onchain check. Read the factory's live `paused()` and `deprecated()` before
+preparing a deployment. A pause or deprecation stops new collections;
+it does not change existing clones.
 
-## Slots and modules
+| Network | V1 factory | V2 factory |
+| --- | --- | --- |
+| Ethereum mainnet, chain 1 | [`0xdB81d3F33EF3D84685486916E0d372E247558094`](https://evm.now/address/0xdB81d3F33EF3D84685486916E0d372E247558094?chainId=1) | No deployment recorded |
+| Sepolia, chain 11155111 | [`0xAB8F7b96e6c8f850B6089447F903dbC4aE6e4ac0`](https://sepolia.etherscan.io/address/0xAB8F7b96e6c8f850B6089447F903dbC4aE6e4ac0) | [`0x48Fa2D562650F962acad67C5dE9C7a1ED6ed61DE`](https://sepolia.etherscan.io/address/0x48Fa2D562650F962acad67C5dE9C7a1ED6ed61DE) |
 
-The token has one swappable slot and a minter set; the canonical minter adds a
-third slot:
+The [addresses page](/docs/introduction/addresses) and
+[protocol manifest](/protocol-manifest.json) list **mainnet** deployments.
+A null V2 singleton address means no mainnet deployment is recorded, even
+though a Sepolia rehearsal deployment exists. A clone's null address means
+you must discover its per-collection address through the factory.
 
-- **Renderer** (`IRenderer`) on the token: builds `tokenURI`; resolved once at
-  init, from the config or the factory's `defaultRenderer`, and never zero after;
-  pinnable one-way with `lockRenderer`
-- **Minter** on the token: an address the artist authorizes via `setMinter` to
-  call the non-payable `mintTo`/`mintToId`. All sale economics live in the
-  minter. Freezable one-way with `lockMinter`
-- **Price strategy** (`IPriceStrategy`) inside the canonical minter: a
-  view-only pricing module; falls back to the minter's fixed price when unset
+`DefaultRenderer` and `RenderAssets` have no mainnet deployment recorded.
+They are optional shared modules. A collection can use its own deployed
+[`IRenderer`](/docs/surface/contracts/i-renderer); a zero renderer only works
+when the factory provides a nonzero default.
 
-Full detail: [Slots and modules](/docs/surface/concepts/four-slots).
+## Modules and authority
 
-## Provenance and identity
+Both versions have a renderer pointer and a set of authorized minters.
+`primaryMinter()` is the frontend's default endpoint, not the full set of
+addresses allowed to mint. Each authorized minter remains independently
+callable, subject to the token's supply cap.
 
-Every mint stamps exactly one piece of per-token state: the token's **seed**
-(`tokenSeed`), a `bytes32` stable across transfers, the value a generative
-renderer draws from and the one fact that can never be reconstructed later. The
-rest of a token's provenance is derived or event-recorded: in Sequential mode
-the token id IS the mint order (with first/final derived from the cap), and
-every `Minted` event permanently records the issuing minter, the recipient, the
-id range, and the global mint index. The token stores nothing derivable; works
-needing more mint-time data record it through their own minter. See
-[Seed and provenance](/docs/surface/concepts/mint-marks-and-entropy).
+Owners and their admins manage unlocked settings. Admin grants are tied to
+the owner that granted them, so ownership transfer or renunciation
+invalidates those grants. Creator attribution is a two-sided handshake:
+the collection lists a creator, and that creator claims the collection
+in [Catalog](/docs/catalog/overview).
 
-## Live settings and the locks
+A renderer pointer lock does not freeze a mutable renderer's internal state.
+A minter-set lock does not freeze sale configuration or stop existing minters.
+Locking an uncapped supply preserves an uncapped supply. In V2, `seal()`
+also removes collection owner/admin control, but cannot freeze independent
+renderer or seed-source state. Check the modules as well as the lock flags.
 
-On the token, the artist (or an admin they grant) can change the renderer
-(`setRenderer`), the EIP-2981 royalty (`setRoyalty`), and the supply cap
-(`setSupplyCap`), and manage minters (`setMinter`). On the minter, they can
-change the price, window, payout, sale ceiling, allowlist, and per-wallet cap.
-The token has no mint window and no lifecycle status; the sale phase is the
-minter's `mintStart`/`mintEnd`.
+## Seeds and provenance
 
-Against that flexibility stand one-way locks, each converting a setting into a
-permanent promise. On the token: `lockRenderer` (the renderer pointer can never
-change), `lockSupply` (the supply can never grow, and the cap binds every
-minter, so it holds no matter what is granted later), and `lockMinter` (the
-minter set can never change). For a generative work, the artist's own renderer
-supplies the algorithm's permanence (deployed immutable, or with its own
-one-way lock); `lockRenderer` pins the pointer to it, so pointer lock plus an
-immutable renderer is full presentation permanence. The token stores no
-presentation data: a work's algorithm lives in the artist's renderer, and
-static images live in [RenderAssets](/docs/surface/contracts/render-assets).
+V1 stores a derived seed for each minted token. V2 can store a derived or
+minter-supplied seed, or defer to an external `seedSource` fixed at init.
+A fixed source address can still have changing behavior or revert, so seed
+stability depends on that source's implementation. Neither default seed
+formula is a secure randomness oracle.
 
-## Id modes
+Sequential token ids are the mint order. `Minted` events carry the issuing
+minter, recipient, id range, and mint index. Burns do not restore sequential
+mint capacity. See [Seed and provenance](/docs/surface/concepts/mint-marks-and-entropy)
+and [Id modes](/docs/surface/concepts/id-modes).
 
-A collection is either **sequential** (the core assigns ids, `mintTo` mints the
-next ones, ids are never reused) or **pooled** (the minter supplies every id
-through `mintToId`, a burned id can be re-minted as a new instance). Fixed at
-init, not changeable after. See
-[Id modes](/docs/surface/concepts/id-modes).
+## Payments and referrals
 
-## Pricing and the referral share
+The canonical minters hold sale proceeds as pull-payment balances. Anyone
+can call `withdraw(account)`; the ETH always goes to that account. With no
+referrer, the full sale price accrues to the configured payout recipient.
+There is no protocol fee in either canonical Surface minter. A custom minter
+sets its own terms.
 
-On the canonical minter, the required payment is the resolved price: the stored
-fixed price, or the price strategy's quote. Out of that price, the referral
-share (`referralShareBps`, initialized to its 10% cap and settable by the
-collection owner or admin) goes to the **referrer** passed to `mint`. A mint with no
-referrer directs the full price to the payout. There is no protocol fee in the
-token or the canonical minter. A custom minter sets its own terms.
-
-## Status
-
-The Surface System is live on Ethereum mainnet. `SurfaceFactory` and the three
-implementations it clones (sequential, pooled, `FixedPriceMinter`) are deployed;
-their addresses are in [Addresses](/docs/introduction/addresses).
-
-`DefaultRenderer` and `RenderAssets` are not deployed yet. They are optional: a
-collection points its renderer slot at whatever contract implements
-[`IRenderer`](/docs/surface/contracts/i-renderer), and nothing in the deploy or
-mint path reads either module.
-
-New deploys pass through the factory's reversible pause gate. Read `paused()` on
-[SurfaceFactory](/docs/surface/contracts/factory) for the current setting.
+For example, a V2 mint priced at 0.1 ETH credits 0.1 ETH to payout at the
+default 0% referral share. If the owner or admin sets 1000 bps and a nonzero
+referrer is supplied, it credits 0.01 ETH to that referrer and 0.09 ETH to
+payout. These are example sale amounts, excluding transaction gas.
 
 ## Where to go next
 
-- [Conventions](/docs/introduction/conventions): how to read the rest of this
-  reference: address links, cast/viem examples, glossary
-- [Slots and modules](/docs/surface/concepts/four-slots),
-  [Id modes](/docs/surface/concepts/id-modes),
-  [Seed and provenance](/docs/surface/concepts/mint-marks-and-entropy),
-  [Types](/docs/surface/concepts/types): the concept pages
-- [Surface](/docs/surface/contracts/surface),
-  [SurfaceFactory](/docs/surface/contracts/factory),
-  [FixedPriceMinter](/docs/surface/contracts/fixed-price-minter): the
-  contract references, generated from the ABI
-- [Deploy a collection](/docs/surface/guides/deploy-a-collection),
-  [Mint](/docs/surface/guides/mint): task-oriented guides
+- [Surface V2](/docs/surface/guides/surface-v2): deployment, minting, seeds, and permanence
+- [Slots and modules](/docs/surface/concepts/four-slots) and [Types](/docs/surface/concepts/types): shared concepts and version differences
+- [SurfaceV2 API](/docs/surface/contracts/surface-v2), [V2 factory API](/docs/surface/contracts/factory-v2), and [V2 minter API](/docs/surface/contracts/fixed-price-minter-v2): exact signatures, access control, events, and errors
+- [Write a minter](/docs/surface/guides/write-a-minter) and [Write a renderer](/docs/surface/guides/write-a-renderer): custom modules
+- [ABIs and the protocol manifest](/docs/offchain/abis-and-manifest): machine-readable integration data

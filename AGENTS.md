@@ -214,47 +214,30 @@ WIP stashes attached — leave those alone.)
 
 ## PND Surface System (native protocol)
 
-PND's own onchain collection protocol (artist-owned contracts, honest
-pricing with no protocol fee, per-token Mint Marks). This is distinct from
-the external platforms above (Foundation/Manifold/Mint/etc.) that PND
-*indexes* for catalogs, the Surface system is a protocol PND *ships*. A
-single OZ ERC721 core with four swappable slots (minter, price, renderer,
-hooks) and per-token id modes; Editions is now one preset of this general
-core, not a separate contract. Lives in `contracts/src/surface/`
-(`src/editions/` was removed). **Start at `docs/pnd-surface-system.md`
-and `docs/pnd-surface-contracts-plan.md`**, with
-`docs/injection-convention.md` for the onchain-render data contract.
+PND's artist-owned ERC721 protocol is distinct from the external platforms
+PND indexes. **Start at `docs/reference/_pages/surface/overview.md` and
+`docs/reference/_pages/surface/guides/surface-v2.md`** for current behavior.
+`docs/pnd-surface-system.md` and `docs/pnd-surface-contracts-plan.md` are
+historical V1 design plans, not current architecture or deployment status.
 
-**2026-07 surface reduction:** the Collection Graph, Token Path, and
-CollectionKind were REMOVED from the core contract (they were write-only —
-no onchain reader — and the implementation was over the EIP-170 size limit;
-a size-gate test now enforces headroom). The Release Graph / Token Path
-*product* is planned as a companion registry singleton (Attribution-style,
-authority borrowed from each collection), not core storage. Per-token storage
-is the SEED ONLY (2026-07-10 follow-up: the MintRecord — mintBlock+mintIndex
-— was also cut, ~22k gas/mint): sequential mint order IS the token id,
-first/final derive live, and order/referrer/status are event-only provenance
-on `Minted` (which no longer carries a mintBlock field — the log's block is
-implicit). `mintMarkOf`/`MintMark`/`IMintMarks` are gone; renderers derive
-traits via `config()`; works needing mint-time data (block, pooled order)
-record it themselves via a mint hook (see the MiniTBAM `MintClock`
-reference). Follow-up (c): `Liveness` (write-only WorkConfig enum) and
-`_nextId` (== `_mintedEver + 1`) also cut. Follow-up (d): ALL presentation
-data moved to renderer-land — WorkConfig lives in GenerativeRenderer's
-per-collection registry (setWork/lockWork/workOf, auth borrowed from the
-collection's owner/isAdmin), covers + captures in the new RenderAssets
-singleton; core locks are now `lockRenderer()` (optional pointer pin,
-replaces freezeMetadata) + `lockSupply()`; seed formula drops the recipient
-(keccak(prevrandao, collection, tokenId, mintIndex), spec'd in
-docs/injection-convention.md); factory gains one-way deployer-only
-deprecate(successor) halting new clones only. Follow-up (e): Attribution.sol
-CUT — attribution is now a two-sided onchain handshake on the collection
-(owner setCreators/isListedCreator + creator claims in the Catalog public good;
-isConfirmedCreator = live intersection via Catalog.isContractRegistered). Core:
-18,939 bytes. Lifecycle status is derived (`Scheduled`/`Open`/`Closed`), and
-the window/price/royalty/cap are live-settable with `lockSupply()` as the
-scarcity promise beside `lockWork`/`freezeMetadata`. Design-doc sections
-describing graph/path as core fields predate this and are historical.
+- **V1**, `contracts/src/surface/`: immutable mainnet clones, sequential or
+  pooled. The thin token owns renderer/minter authorization, supply, royalty,
+  and seeds; economics live in minters, presentation in renderers. No core
+  graph/path, MintRecord/MintMark, work config, or hook slot remains
+- **V2**, `contracts/src/surface/v2/`: separate sequential art core and factory,
+  no pooled mode or canonical price strategy. Adds `mintToSeeded`, an init-only
+  external `seedSource`, `lockRoyalty`, `seal`, `permanence`, and self-custody
+  rejection. Canonical referral starts at 0% (V1: 10%), capped at 10% in both
+- `contracts/deployments.mainnet.json` and `contracts/deployments.sepolia.json`
+  are the network deployment records. V1 has mainnet addresses; V2 is recorded
+  on Sepolia only. Do not infer a V2 mainnet deployment from source or ABIs
+- Current rendering convention: `docs/reference/_pages/surface/reference/injection-convention.md`.
+  The injection-format version is independent of the collection version
+- Public docs are generated from `docs/reference/_pages/`, `_prose/`,
+  checked-in `packages/abi` exports, and deployment records. After updating
+  these inputs, run `pnpm generate:docs` and commit the generated reference,
+  web content/sidebar, search, public ABIs, manifest, and `llms.txt` together.
+  Editing Solidity or an internal design plan alone does not update `/docs`
 
 ## See also
 

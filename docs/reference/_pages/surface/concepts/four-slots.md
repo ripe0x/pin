@@ -5,10 +5,18 @@ description: The renderer slot and the minter set on the token, plus the price-s
 
 # Slots and modules
 
+The shared model is a renderer slot plus an authorized minter set. The
+price-strategy slot described below belongs to **v1 `FixedPriceMinter` only**.
+[Surface v2](/docs/surface/guides/surface-v2) keeps the renderer/minter split,
+but its canonical [FixedPriceMinterV2](/docs/surface/contracts/fixed-price-minter-v2)
+is fixed-price only. Dynamic pricing on v2 belongs in a custom minter.
+
 `Surface` is one ERC721 core used across forms of work: editions, generative
 drops, onchain SVG works, participatory works, backed pooled works. The core
 holds ownership, one seed per token, the renderer pointer, the royalty, the
-supply cap, and the minter authorization, and no sale logic. What varies between
+supply cap, and the minter authorization, and no sale logic. The v1 core
+stores a seed per token; v2 can instead read an external seed source. What
+varies between
 works is which modules are attached and what the minter does. The core has no
 work-specific code; it calls its renderer and authorizes its minters.
 
@@ -69,7 +77,7 @@ See [IRenderer](/docs/surface/contracts/i-renderer),
   `mapping(address => bool)`. The token trusts a minter for one thing:
   permission to call its non-payable mint entrypoint. The value-facing shape
   a minter presents to frontends is [IMinter](/docs/surface/guides/write-a-minter),
-  but the token does not enforce it
+  but the token does not enforce that interface
 - **Set by**: `setMinter(address minter, bool allowed)`, owner or admin (owner
   only on the pooled form). Not a single-slot swap like the renderer: any
   number of minters can be authorized at once, granted and revoked
@@ -77,8 +85,9 @@ See [IRenderer](/docs/surface/contracts/i-renderer),
   `lockMinter` freezes the set permanently, one-way
 - **What it does**: an authorized minter calls `mintTo(to, quantity)` (the
   sequential form) or `mintToId(to, tokenId)` (the pooled form) on the
-  collection. Both are non-payable: the minter handles all economics; the
-  token assigns the id and writes the seed
+  collection. Both are non-payable: the minter handles all economics.
+  `SurfaceV2` also accepts `mintToSeeded(to, seeds)` for sequential ids with
+  minter-supplied seeds; pooled ids remain a v1 feature
 - **What it can and cannot do**: a minter fully owns its own economics (its
   own price, payment token, window, referral, gates, escrow) and its own
   schedule. It cannot bypass the id-mode rule (each form exposes only its own

@@ -215,7 +215,7 @@ An allowlist root is set and the proof in `data` does not prove `to` is on the l
 A config setter or `rescueStrayETH` was called by an address that is neither the collection's owner nor one of its admins.
 
 **`NotAuthorized`** · [FixedPriceMinterV2](/docs/surface/contracts/fixed-price-minter-v2#errors)\
-A config setter or `rescueStrayETH` was called by an address that is neither the collection's owner nor one of its admins.
+A config setter or `rescueStrayETH` was called by an address that is neither the collection's owner nor one of its admins, or `initialize` was called without that authority against a collection with a nonzero owner.
 
 **`NotAuthorized`** · [Surface](/docs/surface/contracts/surface#errors)\
 An `onlyOwnerOrAdmin` function was called by neither the owner nor an admin; a pooled minter-set change was attempted by a non-owner; `removeAdmin` was called by someone other than the owner or the admin itself; `notifyMetadataUpdate` was called by neither the renderer nor an owner/admin; or `burn` was called without…
