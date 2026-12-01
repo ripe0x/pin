@@ -844,48 +844,58 @@ export async function getErc1155TokenStats(
  */
 export async function discoverFoundationPinnedTokens(
   refs: readonly TokenRef[],
-): Promise<Array<{
-  contract: string
-  tokenId: string
-  name: string | null
-  imageUrl: string | null
-  animationUrl: string | null
-  rawUri: string | null
-}>> {
+): Promise<DiscoveredToken[]> {
   const fnd = refs.filter(
     (r) => r.platform === "fnd-shared" || r.platform === "fnd-collection",
   )
   if (!sql || fnd.length === 0) return []
 
   const rows = (await sql`
-    WITH refs (contract, token_id) AS (
+    WITH wanted (contract, token_id) AS (
       SELECT DISTINCT * FROM unnest(
         ${fnd.map((r) => r.contract.toLowerCase())}::text[],
         ${fnd.map((r) => String(r.tokenId))}::text[]
       ) AS t(contract, token_id)
     )
-    SELECT r.contract, r.token_id,
-           m.name, m.image_url, m.animation_url, m.raw_uri
-    FROM refs r
-    LEFT JOIN token_metadata m
-      ON m.contract = r.contract AND m.token_id = r.token_id
+    SELECT w.contract, w.token_id,
+           m.name, m.description, m.image_url, m.animation_url, m.raw_uri
+    FROM wanted w
+    JOIN token_metadata m
+      ON m.contract = w.contract AND m.token_id = w.token_id
   `) as Array<{
     contract: string
     token_id: string
     name: string | null
+    description: string | null
     image_url: string | null
     animation_url: string | null
     raw_uri: string | null
   }>
+  const byKey = new Map(rows.map((r) => [`${r.contract}:${r.token_id}`, r]))
 
-  return rows.map((r) => ({
-    contract: r.contract,
-    tokenId: r.token_id,
-    name: r.name,
-    imageUrl: r.image_url,
-    animationUrl: r.animation_url,
-    rawUri: r.raw_uri,
-  }))
+  const { ipfsToHttp, extractCid } = await import("@pin/shared")
+
+  // Same shape enrichTokens returns (the page renders and pins from it),
+  // plus metadataCid from the stored tokenURI: the CID /preserve pins for
+  // the metadata JSON.
+  return fnd.map((ref) => {
+    const r = byKey.get(`${ref.contract.toLowerCase()}:${ref.tokenId}`)
+    const image = r?.image_url ?? null
+    return {
+      ...ref,
+      metadata: r
+        ? {
+            name: r.name,
+            description: r.description,
+            image,
+            animation_url: r.animation_url,
+          }
+        : null,
+      mediaHttpUrl: image ? ipfsToHttp(image) : null,
+      mediaCid: image ? extractCid(image) : null,
+      metadataCid: r?.raw_uri ? extractCid(r.raw_uri) : null,
+    }
+  })
 }
 
 /**
