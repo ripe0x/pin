@@ -832,16 +832,18 @@ export async function getErc1155TokenStats(
 }
 
 /**
- * Foundation-pinned tokens for the /preserve flow. Returns one row per
- * token the artist minted on Foundation (shared 1/1 + their per-artist
- * collections), with the raw tokenURI for IPFS pinning.
+ * Foundation-pinned tokens for the /preserve flow. Takes the artist's
+ * token refs (`getCachedTokenRefs`, the same list the artist page shows)
+ * and keeps the Foundation ones: shared 1/1 + their per-artist
+ * collections, with the raw tokenURI for IPFS pinning.
  *
- * Worker writes to `token_metadata.raw_uri` so this is a Postgres-only
- * read. v1 ran a scan-on-miss; v2 trusts the worker has resolved by
- * the time the user opens /preserve.
+ * The refs must come from the artist page's discovery, not the indexed
+ * tables alone: unadmitted artists have no indexed rows and their works
+ * exist only through the FND seed fallback, so an index-only read showed
+ * them "Found 0 works" while their page listed every work.
  */
 export async function discoverFoundationPinnedTokens(
-  artistAddress: string,
+  refs: readonly TokenRef[],
 ): Promise<Array<{
   contract: string
   tokenId: string
@@ -850,26 +852,24 @@ export async function discoverFoundationPinnedTokens(
   animationUrl: string | null
   rawUri: string | null
 }>> {
-  if (!sql) return []
-  const lower = artistAddress.toLowerCase()
+  const fnd = refs.filter(
+    (r) => r.platform === "fnd-shared" || r.platform === "fnd-collection",
+  )
+  if (!sql || fnd.length === 0) return []
 
-  const rows = (await sql.unsafe(
-    `WITH refs AS (
-       SELECT lower(contract) AS contract, token_id::text AS token_id
-       FROM ${INDEXER_SCHEMA}.fnd_artist_tokens
-       WHERE lower(creator) = $1
-       UNION
-       SELECT lower(contract), token_id
-       FROM artist_tokens
-       WHERE artist = $1 AND platform = 'fnd-collection'
-     )
-     SELECT r.contract, r.token_id,
-            m.name, m.image_url, m.animation_url, m.raw_uri
-     FROM refs r
-     LEFT JOIN token_metadata m
-       ON m.contract = r.contract AND m.token_id = r.token_id`,
-    [lower],
-  )) as Array<{
+  const rows = (await sql`
+    WITH refs (contract, token_id) AS (
+      SELECT DISTINCT * FROM unnest(
+        ${fnd.map((r) => r.contract.toLowerCase())}::text[],
+        ${fnd.map((r) => String(r.tokenId))}::text[]
+      ) AS t(contract, token_id)
+    )
+    SELECT r.contract, r.token_id,
+           m.name, m.image_url, m.animation_url, m.raw_uri
+    FROM refs r
+    LEFT JOIN token_metadata m
+      ON m.contract = r.contract AND m.token_id = r.token_id
+  `) as Array<{
     contract: string
     token_id: string
     name: string | null
