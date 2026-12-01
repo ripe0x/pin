@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server"
 import { discoverFoundationPinnedTokens } from "@/lib/onchain-discovery"
+import { getCachedTokenRefs } from "@/lib/artist-cache"
 import { withRouteContext } from "@/lib/rpc-log"
 
 export async function GET(
@@ -18,7 +19,10 @@ export async function GET(
   try {
     const tokens = await withRouteContext(
       "/api/artist/[address]/preserve-tokens",
-      () => discoverFoundationPinnedTokens(address),
+      async () =>
+        discoverFoundationPinnedTokens(
+          await getCachedTokenRefs(address.toLowerCase()),
+        ),
     )
 
     return NextResponse.json(
