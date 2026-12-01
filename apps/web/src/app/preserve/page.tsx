@@ -525,6 +525,15 @@ export default function PreservePage() {
           <div className="flex justify-center">
             <ConnectButton />
           </div>
+          <button
+            onClick={() => {
+              setUseCustomAddress(true)
+              setStep("discover")
+            }}
+            className="text-xs text-gray-400 hover:text-gray-600 transition-colors"
+          >
+            Or look up an address
+          </button>
         </div>
       )}
 
@@ -533,9 +542,7 @@ export default function PreservePage() {
           <div className="space-y-2">
             <h3 className="text-lg font-medium">Discover your works</h3>
             <p className="text-sm text-gray-500">
-              We&apos;ll scan the Foundation contract to find all the works
-              minted from this address. This reads directly from the Ethereum
-              blockchain — no indexer or database needed.
+              Find all the works minted on Foundation from this address.
             </p>
           </div>
 
@@ -575,6 +582,7 @@ export default function PreservePage() {
                     placeholder="0x..."
                     className="w-full border border-gray-200 rounded-lg px-4 py-3 text-sm font-mono focus:outline-none focus:border-fg transition-colors"
                   />
+                  {isConnected && (
                   <button
                     onClick={() => {
                       setUseCustomAddress(false)
@@ -585,6 +593,7 @@ export default function PreservePage() {
                   >
                     Use connected wallet instead
                   </button>
+                  )}
                 </div>
               )}
             </div>
