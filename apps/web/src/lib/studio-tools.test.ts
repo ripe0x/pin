@@ -8,7 +8,7 @@
 import { test } from "node:test"
 import assert from "node:assert/strict"
 import { BASE_CHAIN_ID, MAINNET_CHAIN_ID } from "@pin/addresses"
-import { anySurfaceFactoryLive, STUDIO_TOOLS, studioTools } from "./studio-tools.ts"
+import { anySurfaceFactoryLive, STUDIO_TOOLS, studioTools, studioToolHref } from "./studio-tools.ts"
 
 const ENV_V1 = "NEXT_PUBLIC_SURFACE_FACTORY"
 const ENV_V2 = "NEXT_PUBLIC_SURFACE_FACTORY_V2"
@@ -67,7 +67,7 @@ test("mainnet default (v1 already deployed) keeps create/mint-gate/sale/collecti
 
 test("STUDIO_TOOLS still lists every always-on tool untouched", () => {
   const ids = STUDIO_TOOLS.map((t) => t.id)
-  assert.deepEqual(ids, ["create", "listings", "auctions", "catalog", "site", "mint-gate", "sale", "collections"])
+  assert.deepEqual(ids, ["artist-page", "create", "listings", "auctions", "catalog", "site", "mint-gate", "sale", "collections"])
 })
 
 test("collections is gated by the exact same function as mint-gate/sale (any v1 or v2 factory)", () => {
@@ -77,4 +77,9 @@ test("collections is gated by the exact same function as mint-gate/sale (any v1 
   assert.equal(collections?.available, anySurfaceFactoryLive)
   assert.equal(collections?.available, mintGate?.available)
   assert.equal(collections?.available, sale?.available)
+})
+
+test("wallet editor uses a canonical artist parameter on the full-width editor", () => {
+  assert.equal(studioToolHref(DEV_ADDR, "artist-page"), "/studio/page-editor?artist=" + DEV_ADDR)
+  assert.equal(studioToolHref(DEV_ADDR, "auctions"), "/studio/" + DEV_ADDR + "/auctions")
 })

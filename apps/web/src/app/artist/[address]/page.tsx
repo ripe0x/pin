@@ -2,20 +2,19 @@ import type { Metadata } from "next"
 import { Suspense } from "react"
 import { redirect } from "next/navigation"
 import type { Address } from "viem"
-import {
-  getArtistGalleryPage,
-  getArtistIdentity,
-  resolveEnsAddress,
-} from "@/lib/artist-queries"
+import { getArtistGalleryPage, getArtistIdentity, resolveEnsAddress } from "@/lib/artist-queries"
 import { getActiveAuctionCount } from "@/lib/auctions"
 import { getSovereignHouseOf } from "@/lib/sovereign-house"
 import { getCachedTokenRefs } from "@/lib/artist-cache"
 import { isCrawler } from "@/lib/crawler"
 import { withSingleFlight } from "@/lib/single-flight"
-import { PLATFORMS } from "@/lib/platforms"
 import { ArtistHeader } from "@/components/artist/ArtistHeader"
 import { ArtistGallery } from "@/components/artist/ArtistGallery"
 import { CatalogSection } from "@/components/artist/CatalogSection"
+import { sql } from "@/lib/db"
+import { editorialPage, presentation } from "@/lib/artist-presentation"
+import { readArtistPage } from "@/lib/artist-page-store"
+import { Folio } from "@/components/artist-page/Folio"
 import { StudioBar } from "@/components/artist/StudioBar"
 
 const INITIAL_PAGE_SIZE = 24
@@ -33,12 +32,10 @@ async function resolveParam(raw: string): Promise<string | null> {
   return resolved ?? null
 }
 
-export async function generateMetadata({
-  params,
-}: {
-  params: Params
-}): Promise<Metadata> {
+export async function generateMetadata({ params }: { params: Params }): Promise<Metadata> {
   const { address: raw } = await params
+  const fallback = (!sql || raw === "anton-dubrovin") && editorialPage(raw)
+  if (fallback && fallback.items.length) return { title: fallback.name }
   const address = await resolveParam(raw)
 
   if (!address) {
@@ -46,24 +43,27 @@ export async function generateMetadata({
   }
 
   try {
-    const [identity, refs] = await Promise.all([
+    const [identity, refs, stored] = await Promise.all([
       getArtistIdentity(address),
       getCachedTokenRefs(address),
+      readArtistPage(address),
     ])
     const totalWorks = refs.length
 
-    const description = `${totalWorks} ${totalWorks === 1 ? "work" : "works"} by ${identity.displayName}`
+    const name = stored.selection?.name || identity.displayName
+    const description =
+      stored.selection?.statement || `${totalWorks} ${totalWorks === 1 ? "work" : "works"} by ${name}`
     return {
-      title: identity.displayName,
+      title: name,
       description,
       openGraph: {
-        title: identity.displayName,
+        title: name,
         description,
         type: "profile",
       },
       twitter: {
         card: "summary_large_image",
-        title: identity.displayName,
+        title: name,
         description,
       },
       ...(totalWorks === 0 && {
@@ -75,13 +75,13 @@ export async function generateMetadata({
   }
 }
 
-export default async function ArtistPage({
-  params,
-}: {
-  params: Params
-}) {
+export default async function ArtistPage({ params }: { params: Params }) {
   const { address: raw } = await params
   const decoded = decodeURIComponent(raw)
+  if (!sql || decoded === "anton-dubrovin") {
+    const page = editorialPage(decoded)
+    if (page.items.length) return <Folio page={page} editorial />
+  }
   const address = await resolveParam(raw)
 
   if (!address) {
@@ -119,30 +119,6 @@ async function ArtistPageBody({ address }: { address: string }) {
     return <ArtistCrawlerShell />
   }
 
-  // Per-artist auction discovery — fire each adapter's
-  // `discoverArtistAuctions` so this artist's `lazy_*_active_auctions`
-  // rows are populated/refreshed for the home grid. Self-cooled to
-  // 2 min per (artist, platform) so repeated artist-page hits no-op.
-  // Awaited up to 3s so first-time visits commonly resolve before
-  // SSR returns; longer-running scans keep running and finalize on a
-  // subsequent visit (the next render reads whatever's in the table).
-  const auctionDiscovery = Promise.allSettled(
-    PLATFORMS.map(() =>
-      // TODO(rpc-rollback): re-enable once the per-artist scanner is
-      // cursor-bounded — `discoverArtistAuctions` currently fires
-      // wide `getLogs` from each marketplace's deploy block, which
-      // slams Alchemy on every cold artist-page visit.
-      Promise.resolve(),
-    ),
-  )
-  const auctionDiscoveryDeadline = new Promise<void>((resolve) =>
-    setTimeout(resolve, 3000),
-  )
-  const auctionDiscoveryGate = Promise.race([
-    auctionDiscovery.then(() => undefined),
-    auctionDiscoveryDeadline,
-  ])
-
   // SSR only the first page: identity + first 24 tokens + active-auction
   // count (null when the artist has no sovereign house). Subsequent gallery
   // pages load client-side via /api/artist/[address]/tokens?page=N.
@@ -153,51 +129,51 @@ async function ArtistPageBody({ address }: { address: string }) {
   // one cold-cache fetch followed by N-1 cache hits, instead of N
   // parallel RPC fan-outs racing each other to populate the same caches.
   // `getArtistIdentity` is already cached and cheap, so it's left bare.
-  const [identity, firstPage, activeAuctionCount, sovereignHouse] =
-    await Promise.all([
-      getArtistIdentity(address),
-      withSingleFlight(`artist-gallery:${address.toLowerCase()}:0:${INITIAL_PAGE_SIZE}`, () =>
-        getArtistGalleryPage(address, 0, INITIAL_PAGE_SIZE),
-      ),
-      withSingleFlight(`artist-auctions:${address.toLowerCase()}`, () =>
-        getActiveAuctionCount(address),
-      ).catch(() => null),
-      getSovereignHouseOf(address).catch(() => null),
-      auctionDiscoveryGate,
-    ])
+  const [identity, firstPage, activeAuctionCount, sovereignHouse] = await Promise.all([
+    getArtistIdentity(address),
+    withSingleFlight(`artist-gallery:${address.toLowerCase()}:0:${INITIAL_PAGE_SIZE}`, () =>
+      getArtistGalleryPage(address, 0, INITIAL_PAGE_SIZE),
+    ),
+    withSingleFlight(`artist-auctions:${address.toLowerCase()}`, () =>
+      getActiveAuctionCount(address),
+    ).catch(() => null),
+    getSovereignHouseOf(address).catch(() => null),
+  ])
 
   // Only surface the auction count when the artist has actually deployed a
   // sovereign auction house — otherwise the indexer's "0 active auctions" is
   // noise. null hides the element in ArtistHeader.
   const activeAuctions = sovereignHouse ? activeAuctionCount : null
-
-  // This page is the artist's public face — gallery first, no admin
-  // chrome. Management lives in /studio/[address]; the only owner
-  // affordance here is the slim StudioBar ribbon (which renders null
-  // for everyone else).
-  return (
-    <div className="mx-auto max-w-[2000px] px-6 py-12">
-      <ArtistHeader
-        identity={identity}
-        totalWorks={firstPage.total}
-        activeAuctions={activeAuctions}
-      />
-
-      <div className="mt-8">
-        <StudioBar artistAddress={address} />
-      </div>
+  const { page } = await presentation(address, identity.displayName, firstPage.tokens)
+  const featured = page.items.length > 0
+  const records = (
+    <div className="py-10">
+      <ArtistHeader identity={identity} totalWorks={firstPage.total} activeAuctions={activeAuctions} />
 
       <div className="mt-12">
-        <ArtistGallery
-          artistAddress={address}
-          initialPage={firstPage}
-        />
+        <ArtistGallery artistAddress={address} initialPage={firstPage} />
       </div>
 
       <div className="mt-12">
         <CatalogSection address={address as `0x${string}`} />
       </div>
     </div>
+  )
+  return (
+    <>
+      {featured && <Folio page={page} />}
+      <section className="pnd-records">
+        <StudioBar artistAddress={address} />
+        {featured ? (
+          <details>
+            <summary>All indexed works ({firstPage.total})</summary>
+            {records}
+          </details>
+        ) : (
+          records
+        )}
+      </section>
+    </>
   )
 }
 
@@ -231,9 +207,7 @@ function ArtistFetchFallback() {
       </div>
 
       <div className="mt-12 text-center">
-        <p className="text-sm text-gray-600 animate-pulse">
-          Loading artist.
-        </p>
+        <p className="text-sm text-gray-600 animate-pulse">Loading artist.</p>
       </div>
 
       <div className="mt-8 grid grid-cols-1 gap-8 sm:grid-cols-2 lg:grid-cols-3">

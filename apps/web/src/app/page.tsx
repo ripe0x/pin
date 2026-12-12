@@ -1,214 +1,116 @@
 import type { Metadata } from "next"
 import Link from "next/link"
 import { Suspense } from "react"
-import { formatEther } from "viem"
-import { AvailableNow } from "@/components/home/landing-v2/AvailableNow"
-import { LatestActivity } from "@/components/home/landing-v2/LatestActivity"
-import { LandingProfileSearch } from "@/components/home/landing-v2/ProfileSearch"
-import { ReleaseVenue } from "@/components/home/landing-v2/ReleaseVenue"
-import { getPlatformStats } from "@/lib/indexer-queries"
+import { Arrow, WorkCard } from "@/components/discovery/Artwork"
+import { Hosting, Notes, Solitude, Homage } from "@/components/discovery/Features"
+import { Gallery } from "@/components/discovery/Gallery"
+import { ActivityFeed } from "@/components/home/v2/ActivityFeed"
+import { discovery, hasIndex } from "@/lib/discovery-data"
+import { getVenueModel } from "@/lib/landing-venue"
+import s from "@/components/discovery/discovery.module.css"
 
 export const metadata: Metadata = {
-  title: "Artist-owned releases",
-  description:
-    "PND is a venue for artist-owned releases, portable release infrastructure, and a durable public record on Ethereum.",
+  title: "Tools for independent artists",
+  description: "Explore art, auctions and collections. Publish an artist page, run auctions and release generative art with your own contracts.",
 }
 
-// Availability and activity read live production data; keep the shell
-// dynamic so a stale build artifact never freezes them.
 export const dynamic = "force-dynamic"
 
-export default function HomePage() {
+const questions = [
+  ["What happens if PND goes offline?", "Your contracts stay on Ethereum. A gallery you host yourself can stay online. Keep copies of your files and check which services your artwork uses.", "/backups", "Back up your artwork"],
+  ["Do I need a website?", "No. Connect your wallet to publish indexed works on PND. You can also download your gallery and host it on your own domain.", "/studio/page-editor", "Edit artist page"],
+  ["How do I run my own auction?", "Create an auction house with your wallet, choose a work and set the reserve and duration. Collectors can bid on PND. To accept bids on your own site, fork and deploy the open-source template.", "/studio/plan/auction", "Plan an auction"],
+  ["Can I release generative art?", "Yes. A generative collection needs a renderer, the program that draws each work. Deploy a compatible renderer, then connect it in the studio.", "/studio/plan/collection", "Plan a collection"],
+  ["What should I save for a generative work?", "Save the source code, the libraries it uses, the seed for each work and a reference image. Include instructions for running it.", "/backups", "Back up your artwork"],
+  ["Can I use the auction template for a mint?", "The auction template supports bidding. A collection mint needs its own sale contract and mint page.", "/sites", "Compare hosting options"],
+]
+
+async function RecentReleases() {
+  const model = await getVenueModel().catch(() => null)
+  if (!model?.recent.length) return null
   return (
-    <div className="mx-auto max-w-6xl space-y-20 px-6 py-10 md:py-16">
-      <header className="border-b border-gray-200 pb-14">
-        <div className="max-w-4xl space-y-7">
-          <div className="space-y-4">
-            <h1 className="max-w-3xl text-4xl font-semibold leading-[1.05] tracking-[-0.035em] sm:text-5xl lg:text-6xl">
-              Artist-owned releases
-            </h1>
-            <p className="max-w-2xl text-base leading-relaxed text-fg-muted sm:text-lg">
-              Artists can launch here, operate independently, or use the same
-              tools on their own sites. Collect directly, follow each body of
-              work, and keep the public record legible beyond one interface.
-            </p>
-          </div>
-
-          <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap">
-            <Link
-              href="#available-now"
-              className="rounded-md bg-fg px-5 py-3 text-center text-xs font-mono font-medium uppercase tracking-wider text-bg transition-opacity hover:opacity-80"
-            >
-              See what is available
-            </Link>
-            <Link
-              href="/collections"
-              className="rounded-md border border-gray-300 px-5 py-3 text-center text-xs font-mono font-medium uppercase tracking-wider transition-colors hover:border-gray-600"
-            >
-              Browse releases
-            </Link>
-            <Link
-              href="/studio"
-              className="px-2 py-3 text-center text-xs font-mono font-medium uppercase tracking-wider text-gray-600 underline underline-offset-4 hover:text-fg"
-            >
-              For artists: open Studio
-            </Link>
-          </div>
-
-          <Suspense fallback={null}>
-            <PlatformSignals />
-          </Suspense>
-        </div>
-      </header>
-
-      <Suspense fallback={<VenueSkeleton />}>
-        <ReleaseVenue part="featured" />
-      </Suspense>
-
-      <Suspense fallback={<ShelfSkeleton label="Loading auctions" />}>
-        <AvailableNow />
-      </Suspense>
-
-      <Suspense fallback={null}>
-        <ReleaseVenue part="recent" />
-      </Suspense>
-
-      <div className="grid gap-14 lg:grid-cols-[minmax(0,1.45fr)_minmax(260px,0.55fr)] lg:items-start">
-        <Suspense fallback={<ActivitySkeleton />}>
-          <LatestActivity />
-        </Suspense>
-
-        <aside className="space-y-8 lg:sticky lg:top-24">
-          <div className="space-y-3">
-            <p className="text-[11px] font-mono font-medium uppercase tracking-wider text-gray-500">
-              A durable public record
-            </p>
-            <h2 className="text-xl font-semibold tracking-tight">The work remains connected</h2>
-            <p className="text-sm leading-relaxed text-fg-muted">
-              Profiles keep available, created, sold, and collected work distinct,
-              without forcing people who are both artists and collectors into one role.
-            </p>
-          </div>
-          <div className="space-y-3 border-t border-gray-200 pt-7">
-            <p className="text-[11px] font-mono font-medium uppercase tracking-wider text-gray-500">
-              Collectors, artists, curators
-            </p>
-            <p className="text-sm leading-relaxed text-fg-muted">
-              Follow what is available, understand what an artist has already made,
-              and trace how work moves between people without turning those roles
-              into separate identities.
-            </p>
-            <Link href="/auctions" className="inline-block text-xs font-mono underline underline-offset-4">
-              Open auctions
-            </Link>
-          </div>
-        </aside>
-      </div>
-
-      <section aria-labelledby="why-pnd" className="grid gap-10 border-y border-gray-200 py-12 lg:grid-cols-[minmax(0,1.35fr)_minmax(280px,0.65fr)]">
-        <div className="space-y-6">
-          <div className="max-w-2xl space-y-2">
-            <p className="text-[11px] font-mono font-medium uppercase tracking-wider text-gray-500">
-              Portable by design
-            </p>
-            <h2 id="why-pnd" className="text-2xl font-semibold tracking-tight sm:text-3xl">
-              The release does not depend on PND remaining its primary interface.
-            </h2>
-          </div>
-          <div className="grid gap-8 md:grid-cols-3">
-            <Proof
-              number="01"
-              title="Artist-owned contracts"
-              body="Artists control the contracts, sale terms, and payout paths around their work."
-            />
-            <Proof
-              number="02"
-              title="A shared release system"
-              body="PND and artist-run interfaces can use the same release, mint, and rendering tools."
-            />
-            <Proof
-              number="03"
-              title="An exit door, not a badge"
-              body="Artists may export or self-host without PND pretending to monitor or certify what happens next."
-            />
-          </div>
-          <div className="flex flex-wrap gap-x-5 gap-y-2 text-xs font-mono">
-            <Link href="/about" className="underline underline-offset-4">How PND works</Link>
-            <Link href="/sites" className="underline underline-offset-4">Site tools</Link>
-          </div>
-        </div>
-
-        <aside className="rounded-md border border-gray-200 bg-gray-50 p-5 sm:p-6">
-          <LandingProfileSearch />
-          <p className="mt-6 border-t border-gray-200 pt-5 text-xs leading-relaxed text-gray-600">
-            Find the permanent record for an artist, collector, or address.
-            Created work and collected work stay distinct on the same profile.
-          </p>
-        </aside>
-      </section>
-    </div>
-  )
-}
-
-async function PlatformSignals() {
-  const stats = await getPlatformStats().catch(() => null)
-  if (!stats) return null
-  const eth = Number(formatEther(stats.ethToArtistsWei))
-  const values = [
-    { value: stats.housesDeployed.toLocaleString("en-US"), label: "artist-owned auction houses" },
-    { value: stats.collectionsDeployed.toLocaleString("en-US"), label: "PND Surface collections" },
-    { value: `${eth.toLocaleString("en-US", { maximumFractionDigits: 3 })} ETH`, label: "paid directly to artists" },
-    { value: "0%", label: "PND platform fee on auctions" },
-  ]
-  return (
-    <dl className="grid max-w-3xl grid-cols-2 gap-x-6 gap-y-4 pt-2 sm:grid-cols-4">
-      {values.map((item) => (
-        <div key={item.label}>
-          <dt className="text-xs leading-snug text-gray-500">{item.label}</dt>
-          <dd className="mb-1 text-lg font-medium tabular-nums sm:order-first">{item.value}</dd>
-        </div>
-      ))}
-    </dl>
-  )
-}
-
-function Proof({ number, title, body }: { number: string; title: string; body: string }) {
-  return (
-    <article className="space-y-3">
-      <p className="text-[10px] font-mono text-gray-500">{number}</p>
-      <h3 className="text-base font-medium">{title}</h3>
-      <p className="text-sm leading-relaxed text-fg-muted">{body}</p>
-    </article>
-  )
-}
-
-function VenueSkeleton() {
-  return (
-    <section className="space-y-5" aria-label="Loading releases">
-      <div className="h-8 w-56 skeleton rounded-sm" />
-      <div className="aspect-[16/9] skeleton rounded-md md:aspect-[2/1]" />
-    </section>
-  )
-}
-
-function ShelfSkeleton({ label }: { label: string }) {
-  return (
-    <section className="space-y-5" aria-label={label}>
-      <div className="h-8 w-56 skeleton rounded-sm" />
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        <div className="aspect-square skeleton rounded-md" />
-        <div className="aspect-square skeleton rounded-md" />
-        <div className="aspect-square skeleton rounded-md" />
+    <section className={s.releases}>
+      <h3>Recent releases</h3>
+      <div>
+        {model.recent.map(release => (
+          <Link key={release.address} href={release.href} prefetch={false}>
+            <span>{release.name}</span><Arrow />
+          </Link>
+        ))}
+        <Link href="/collections">All collections <Arrow /></Link>
       </div>
     </section>
   )
 }
 
-function ActivitySkeleton() {
+export default async function HomePage() {
+  const { works, auctions } = await discovery()
+  const gallery = works.filter(work => work.artist)
+  const notes = gallery.filter(work => work.note).sort((a, b) => Number(b.href.endsWith("/75709")) - Number(a.href.endsWith("/75709")))
+  const solitude = gallery.find(work => work.href === "/mint/form-of-solitude")
+  const homage = gallery.find(work => work.href === "/collections/homage")
   return (
-    <section className="space-y-4" aria-label="Loading activity">
-      <div className="h-8 w-56 skeleton rounded-sm" />
-      <div className="h-72 skeleton rounded-md" />
-    </section>
+    <>
+      <Gallery works={gallery} />
+      <div className={s.landing}>
+        <section id="artist-tools" className={s.tools}>
+          <div>
+            <h1>Own your contracts.<br /><i>Choose your host.</i></h1>
+            <p>Use PND to back up your artwork, release collections and run auctions. Publish your artist page on PND or download a gallery for your own site.</p>
+            <div className={s.explain}>
+              <strong>One auction on two sites</strong>
+              <p>Collectors can bid on PND and on a site you host. Both sites use the same auction contract.</p>
+            </div>
+            <div className={s.actions}>
+              <Link href="/studio/page-editor">Edit artist page <Arrow /></Link>
+              <Link href="/sites">Auction hosting <Arrow /></Link>
+            </div>
+          </div>
+          <Hosting work={gallery[0]} />
+        </section>
+        <Notes works={notes} />
+        {solitude ? <Solitude work={solitude} /> : homage && <Homage work={homage} />}
+        <section className={s.section} id="available-now">
+          <div className={s.head}>
+            <h2>{auctions?.length ? "Selected auctions" : "Auctions"}</h2>
+            <Link href="/auctions">All auctions <Arrow /></Link>
+          </div>
+          {auctions?.length ? (
+            <div className={s.auctions}>
+              {auctions.slice(0, 4).map(work => <WorkCard work={work} key={work.href} />)}
+            </div>
+          ) : (
+            <div className={s.noAuctions}>
+              <p>{auctions ? "No auctions are open right now." : "Live auction data is unavailable."}</p>
+              <Link href="/collections">Browse collections <Arrow /></Link>
+            </div>
+          )}
+          {hasIndex && <Suspense fallback={null}><RecentReleases /></Suspense>}
+          {hasIndex && (
+            <details className={s.feed}>
+              <summary>Latest activity</summary>
+              <Suspense fallback={<p>Loading activity…</p>}><ActivityFeed /></Suspense>
+            </details>
+          )}
+        </section>
+        <section className={s.faq}>
+          <div>
+            <h2>Artist <i>FAQ</i></h2>
+            <p>Hosting, backups, contracts and generative art.</p>
+            <Link href="/studio">Open artist studio <Arrow /></Link>
+            <Link href="/about">About PND <Arrow /></Link>
+          </div>
+          <div>
+            {questions.map(([title, answer, href, action]) => (
+              <details key={title}>
+                <summary>{title}</summary>
+                <p>{answer}</p>
+                <Link href={href}>{action} <Arrow /></Link>
+              </details>
+            ))}
+          </div>
+        </section>
+      </div>
+    </>
   )
 }

@@ -1,0 +1,59 @@
+import { test } from "node:test"
+import { strict as assert } from "node:assert"
+import { arrangeGallery, artistDirectory, distinctWorks } from "./discovery.ts"
+import { editorialWorks } from "./discovery-editorial.ts"
+
+test("the central work keeps its proportions and position for mixed formats", () => {
+  const formats = [0.15, 0.5, 2 / 3, 1, 3 / 2, 2, 2378 / 530]
+  for (const center of formats) {
+    for (const left of formats) {
+      for (const right of formats) {
+        const [before, main, after] = arrangeGallery(1440, 617, 45, center, left, right)
+        assert.equal(main.x, 0)
+        assert.ok(Math.abs(main.width / main.height - center) < 1e-10)
+        assert.ok(main.height <= 617 && main.width <= 1350)
+        if (before && after) {
+          assert.ok(before.x + before.width / 2 < -main.width / 2)
+          assert.ok(after.x - after.width / 2 > main.width / 2)
+          assert.ok(before.x - before.width / 2 >= -675.00001)
+          assert.ok(after.x + after.width / 2 <= 675.00001)
+          assert.ok(Math.abs(before.width * before.height - after.width * after.height) < 1e-8)
+        } else {
+          assert.equal(before, null)
+          assert.equal(after, null)
+        }
+      }
+    }
+  }
+})
+
+test("phones, panoramas and short windows show just the selected work", () => {
+  for (const [width, height, ratio] of [[390, 519, 2 / 3], [1440, 617, 2378 / 530], [960, 204, 1]]) {
+    const [left, main, right] = arrangeGallery(width, height, 20, ratio, 1, 1)
+    assert.equal(left, null)
+    assert.equal(right, null)
+    assert.ok(main.width <= width - 40)
+    assert.ok(main.height <= height)
+  }
+})
+
+test("gallery shows both sides with mixed orientation on wide screens", () => {
+  const [left, middle, right] = arrangeGallery(1440, 617, 45, 2 / 3, 1.5, 0.7)
+  assert.ok(left && right)
+  assert.ok(left.width > left.height && right.width < right.height)
+  assert.ok(middle.height > left.height && middle.height > right.height)
+})
+
+test("editorial selections link to real work pages with distinct creator links", () => {
+  const works = editorialWorks()
+  assert.equal(distinctWorks([...works, ...works]).length, works.length)
+  for (const work of works) {
+    assert.ok(work.artist)
+    assert.match(work.image, /^(https:\/\/|\/)/)
+    assert.match(work.href, /^\/(0x[\da-f]{40}\/\d+|collections\/homage|archive\/singularity|mint\/form-of-solitude)$/)
+    assert.equal(work.auction, undefined)
+  }
+  const artists = artistDirectory(works)
+  assert.equal(artists.filter(work => work.artist.name === "b888b.eth").length, 1)
+  assert.equal(artists.find(work => work.artist.name === "b888b.eth")?.title, "Departure")
+})

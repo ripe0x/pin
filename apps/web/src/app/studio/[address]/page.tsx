@@ -43,6 +43,12 @@ export default async function StudioOverviewPage({
   return (
     <div className="space-y-8">
       <StudioActionQueue address={address} />
+      <div className="flex flex-wrap gap-5 text-sm underline underline-offset-4">
+        <Link href={`/studio/files?artist=${address}`}>Files and hosting</Link>
+        <Link href="/backups">Backups</Link>
+        <Link href="/studio/plan/auction">Plan an auction</Link>
+        <Link href="/studio/plan/collection">Plan a collection</Link>
+      </div>
 
       <section className="space-y-3">
         <h2 className="text-[11px] font-mono font-medium uppercase tracking-wider text-gray-500">

@@ -7,6 +7,7 @@ import { Navbar } from "@/components/Navbar"
 import { Footer } from "@/components/Footer"
 import { MainShell, FooterGate } from "@/components/SiteChromeShell"
 import "./globals.css"
+import "../components/artist-page/shell.css"
 
 // Display face for curated immersive pages (only .homage-terminal .display*
 // references the variable — the rest of the site stays on Switzer).

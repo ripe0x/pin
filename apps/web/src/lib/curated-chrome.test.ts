@@ -24,7 +24,26 @@ const HOMAGE_COLLECTION = "0x2222222222222222222222222222222222222222"
 process.env.NEXT_PUBLIC_HOMAGE_MINTER_ADDRESS = HOMAGE
 process.env.NEXT_PUBLIC_HOMAGE_COLLECTION_ADDRESS = HOMAGE_COLLECTION
 
-const DEFAULT = chromeForPath("/")
+const DEFAULT = chromeForPath("/studio/0xabc/catalog")
+
+test("gallery navigation covers discovery, artist pages and public Studio tools", () => {
+  for (const path of [
+    "/",
+    "/artists",
+    "/works",
+    "/artist/0xabc",
+    "/sites",
+    "/backups",
+    "/guides",
+    "/studio/files",
+    "/studio/plan/auction",
+    "/studio/plan/collection",
+    "/studio",
+    "/studio/page-editor",
+    "/studio/0xabc/artist-page",
+  ])
+    assert.deepEqual(chromeForPath(path), { navbar: "gallery", footer: false, padTop: false }, path)
+})
 
 test("default chrome is the standard shell", () => {
   assert.deepEqual(DEFAULT, { navbar: "solid", footer: true, padTop: true })
@@ -49,16 +68,13 @@ test("token pages keep standard chrome", () => {
 })
 
 test("other routes keep standard chrome", () => {
-  for (const p of ["/", "/mint", "/mint/vouch", "/mint/vouch/12", "/artist/0xabc", "/homage"]) {
+  for (const p of ["/mint", "/mint/vouch", "/mint/vouch/12", "/artist/0xabc/log", "/homage"]) {
     assert.deepEqual(chromeForPath(p), DEFAULT, p)
   }
 })
 
 test("homage's own /collections/<address> page is immersive, any case, with trailing slash", () => {
-  for (const seg of [
-    HOMAGE_COLLECTION,
-    HOMAGE_COLLECTION.toUpperCase().replace("0X", "0x"),
-  ]) {
+  for (const seg of [HOMAGE_COLLECTION, HOMAGE_COLLECTION.toUpperCase().replace("0X", "0x")]) {
     const chrome = chromeForPath(`/collections/${seg}`)
     assert.equal(chrome.navbar, "overlay-dark", `/collections/${seg}`)
     assert.equal(chrome.footer, false)
@@ -88,10 +104,7 @@ test("homage token detail + redeem sub-pages are immersive (one segment deep)", 
 })
 
 test("other /collections/<address> pages keep standard chrome", () => {
-  assert.deepEqual(
-    chromeForPath("/collections/0x3333333333333333333333333333333333333333"),
-    DEFAULT,
-  )
+  assert.deepEqual(chromeForPath("/collections/0x3333333333333333333333333333333333333333"), DEFAULT)
   // Token sub-pages under a NON-homage collection stay standard.
   assert.deepEqual(chromeForPath("/collections/0x3333333333333333333333333333333333333333/7"), DEFAULT)
 })

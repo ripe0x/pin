@@ -1,0 +1,327 @@
+@font-face {
+  font-family: DM Sans;
+  src: url("/fonts/dm-sans.woff2");
+  font-weight: 100 1000;
+  font-display: swap;
+}
+@font-face {
+  font-family: Newsreader;
+  src: url("/fonts/newsreader.woff2");
+  font-weight: 200 800;
+  font-display: swap;
+}
+@font-face {
+  font-family: Newsreader;
+  src: url("/fonts/newsreader-italic.woff2");
+  font-style: italic;
+  font-weight: 200 800;
+  font-display: swap;
+}
+.pnd-shell {
+  --ink: #181916;
+  --paper: #f9f9f7;
+  --rule: #dedfd9;
+  --soft: #eeeee9;
+  --quiet: #63645e;
+  --sub: #656660;
+  --pad: clamp(20px, 3.1vw, 90px);
+  --gap: clamp(19px, 1.7vw, 32px);
+  --block: clamp(38px, 4.05vw, 88px);
+  --space: clamp(62px, 7.2vw, 168px);
+  --half: repeat(2, minmax(0, 1fr));
+  --head: clamp(75px, 10svh, 114px);
+  --strip: clamp(54px, 6.9svh, 80px);
+  --sans: "DM Sans", Arial, sans-serif;
+  --serif: Newsreader, Georgia, serif;
+  background: var(--paper);
+  color: var(--ink);
+  font: 440 clamp(14px, 1.04vw, 21px)/1.34 var(--sans);
+  letter-spacing: -0.012em;
+}
+main.pnd-shell {
+  flex: 1;
+}
+.pnd-shell button:enabled {
+  cursor: pointer;
+}
+.pnd-shell button:disabled {
+  cursor: default;
+  opacity: 0.38;
+}
+.pnd-top,
+.pnd-top nav,
+.pnd-mark,
+.pnd-actions,
+.pnd-actions > *,
+.pnd-strip,
+.pnd-footer,
+.pnd-footer nav,
+.panel-head {
+  display: flex;
+  align-items: center;
+}
+.pnd-top,
+.pnd-strip,
+.pnd-footer {
+  padding-inline: var(--pad);
+}
+.pnd-top {
+  height: var(--head);
+  justify-content: space-between;
+  border-bottom: 1px solid var(--rule);
+  position: relative;
+}
+.pnd-mark {
+  gap: 1.4em;
+}
+.pnd-mark svg {
+  height: clamp(23px, 1.85vw, 46px);
+}
+.pnd-mark span {
+  font-size: 0.82em;
+  color: #474844;
+}
+.pnd-top nav {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  gap: 2.4em;
+}
+.pnd-head nav a {
+  white-space: nowrap;
+  padding-block: 0.7em;
+}
+.pnd-head [aria-current],
+.pnd-head nav a:hover,
+.pnd-footer nav a:hover {
+  text-decoration: underline;
+  text-underline-offset: 0.55em;
+}
+.pnd-actions {
+  gap: 0.42em;
+}
+.pnd-actions > button {
+  width: 2.75em;
+  height: 2.8em;
+  justify-content: center;
+}
+.pnd-actions .i {
+  width: 1.42em;
+  height: 1.42em;
+}
+.pnd-actions .pnd-studio {
+  gap: 1.3em;
+  border: 1px solid #c9cac4;
+  border-radius: 2em;
+  font-size: 0.94em;
+  margin-left: 1.22em;
+  min-height: 3.1em;
+  padding: 0 1.33em;
+  white-space: nowrap;
+}
+.pnd-studio .i {
+  width: 1.26em;
+}
+.in-studio .pnd-studio,
+.pnd-studio:hover {
+  background: var(--ink);
+  color: var(--paper);
+  border-color: var(--ink);
+}
+.pnd-strip {
+  gap: 2.5em;
+  min-height: var(--strip);
+  font-size: 0.95em;
+  border-bottom: 1px solid var(--rule);
+  overflow: auto;
+}
+.pnd-strip a {
+  color: var(--sub);
+}
+.pnd-strip a[aria-current] {
+  color: var(--ink);
+}
+.pnd-strip > div {
+  margin-left: auto;
+}
+.pnd-footer {
+  gap: 3em;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  padding-block: var(--block);
+  border-top: 1px solid var(--rule);
+}
+.pnd-footer svg {
+  height: 1.6em;
+}
+.pnd-footer nav {
+  gap: 1em 2em;
+  flex-wrap: wrap;
+}
+.pnd-panel {
+  margin: auto;
+  width: min(500px, 96vw);
+  max-height: 94svh;
+  background: var(--paper);
+  color: var(--ink);
+  overscroll-behavior: contain;
+  overflow: auto;
+}
+.pnd-panel::backdrop {
+  background: #15171170;
+}
+html:has(.pnd-panel[open]) {
+  overflow: hidden;
+}
+.pnd-panel > div {
+  padding: clamp(20px, 3vw, 38px);
+}
+.panel-head {
+  justify-content: space-between;
+  gap: 1em;
+  margin-bottom: 1.75em;
+}
+.panel-head h2 {
+  font: 440 2.42em/1 var(--serif);
+  letter-spacing: -0.04em;
+  overflow-wrap: anywhere;
+}
+.panel-head button {
+  padding: 0.6em;
+}
+.pnd-panel.pnd-wide {
+  width: 100vw;
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+}
+.pnd-wide > div > .panel-head {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  background: var(--paper);
+  padding: 0.6em var(--pad);
+  border-bottom: 1px solid var(--rule);
+  margin: 0;
+}
+.pnd-wide > div > .panel-head h2 {
+  font: 500 1em var(--sans);
+  letter-spacing: 0;
+}
+.pnd-wide > div {
+  padding: 0;
+  min-height: 100%;
+}
+.pnd-shell :is(.pnd-panel, .editPanel) label {
+  display: block;
+  margin: 1.3em 0;
+}
+.pnd-shell :is(.pnd-panel, .editPanel) :is(input:not([type="checkbox"], [hidden]), textarea) {
+  display: block;
+  width: 100%;
+  font: inherit;
+  border: 1px solid #c5c5be;
+  background: white;
+  padding: 0.83em 0.95em;
+  border-radius: 3px;
+  margin-top: 0.55em;
+}
+.pnd-shell :is(.pnd-panel, .editPanel) input[type="file"] {
+  font-size: 0.9em;
+}
+.pnd-shell :is(.pnd-panel, .pageDesk, .artistInfo) .row,
+.pnd-shell :is(.pnd-panel, .pageDesk) .prime {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1em;
+  width: 100%;
+  padding-block: 1em;
+  border-top: 1px solid var(--rule);
+  overflow-wrap: anywhere;
+}
+.pnd-shell :is(.pnd-panel, .pageDesk) .prime {
+  background: var(--ink);
+  color: var(--paper);
+  padding: 0.95em 1.25em;
+  border: 0;
+  min-height: 3.35em;
+  border-radius: 4px;
+}
+@media (max-width: 1050px) {
+  .pnd-mark span {
+    display: none;
+  }
+  .pnd-top nav {
+    left: 40%;
+    gap: 1.6em;
+  }
+  .pnd-actions .pnd-studio {
+    margin-left: 0.5em;
+  }
+}
+@media (max-width: 760px) {
+  .pnd-shell {
+    --pad: clamp(16px, 5vw, 30px);
+    --head: 110px;
+    --strip: 55px;
+    font-size: 14px;
+  }
+  .pnd-top {
+    height: var(--head);
+    flex-wrap: wrap;
+    padding-top: 4px;
+  }
+  .pnd-top nav {
+    order: 3;
+    position: static;
+    transform: none;
+    width: 100%;
+    gap: 0.8em;
+    justify-content: space-between;
+    font-size: 0.96em;
+  }
+  .in-studio .pnd-top nav {
+    display: none;
+  }
+  .in-studio,
+  .in-studio + main.pnd-shell {
+    --head: 63px;
+  }
+  .pnd-strip {
+    gap: 1.35em;
+    scrollbar-width: thin;
+  }
+  .pnd-actions {
+    gap: 0;
+  }
+  .pnd-actions .pnd-studio {
+    min-height: 2.88em;
+    padding-inline: 0.95em;
+    gap: 0.58em;
+  }
+  .pnd-actions .i {
+    height: 1.28em;
+  }
+  .pnd-footer {
+    gap: 1.9em;
+  }
+  .pnd-footer nav {
+    order: 3;
+  }
+  .pnd-panel input,
+  .pnd-panel textarea {
+    font-size: 16px !important;
+  }
+}
+@media (max-width: 440px) {
+  .pnd-strip {
+    flex-wrap: wrap;
+    gap: 0 1.5em;
+    font-size: 13px;
+    padding-block: 0.4em;
+  }
+  .pnd-strip > a {
+    width: calc(33.33% - 1em);
+  }
+}
