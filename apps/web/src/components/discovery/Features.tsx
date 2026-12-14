@@ -2,7 +2,6 @@
 
 import { useEffect, useState } from "react"
 import Link from "next/link"
-import { Logo } from "@/components/Logo"
 import { useGeneratedArt } from "@/components/collections/homage/synthetic-punk"
 import type { GalleryWork } from "@/lib/discovery"
 import { galleryDocument } from "@/lib/gallery-export-program"
@@ -15,49 +14,48 @@ import s from "./discovery.module.css"
  * views differ in address and in who leads the page, not in color. The own
  * site address is a placeholder: PND does not set up domains.
  */
-export function Hosting({ work, others }: { work: GalleryWork; others: GalleryWork[] }) {
-  const [own, setOwn] = useState(true)
-  const name = work.artist?.name ?? "Artist"
-  const pndPath = work.artist
-    ? `pnd.fyi/artist/${name.endsWith(".eth") ? name : work.artist.address ?? name}`
-    : "pnd.fyi"
+const parts = ["Your page", "Bidding", "Your address", "File pins"]
+
+export function Ownership() {
+  const [offline, setOffline] = useState(false)
   return (
-    <div className={s.hosting}>
-      <div className={s.example} data-own={own} aria-label={own ? "Preview on your own site" : "Preview on PND"} role="group">
-        <div className={s.address}><span aria-hidden="true" /><bdi>{own ? "yourname.com" : pndPath}</bdi></div>
-        {own ? (
-          <div className={s.siteBar}><b>{name}</b><span>Index</span><span>About</span></div>
-        ) : (
-          <div className={s.siteBar}><Logo /><span>All works</span><span>Artists</span></div>
-        )}
-        <Link href={work.href} prefetch={false} className={s.exampleArt}><Artwork work={work} /></Link>
-        <div className={s.exampleCaption}>
-          <span><i>{work.title}</i>{!own && <small>{name}</small>}</span>
-          <Link href={work.href} prefetch={false}>
-            {own ? (work.auction ? "View auction on PND" : "Work details") : "View work"} <Arrow />
-          </Link>
-        </div>
-        {!own && others.length > 0 && (
-          <div className={s.exampleMore}>
-            <span>More artists</span>
-            {others.map(other => (
-              <Link key={other.href} href={other.href} prefetch={false} aria-label={other.title}>
-                <Artwork work={other} />
-              </Link>
-            ))}
-          </div>
-        )}
-      </div>
-      <div className={s.exampleActions}>
+    <>
+      <div className={s.toolsIntro}>
+        <h1>Every platform can close.<br /><i>PND included.</i></h1>
         <div>
-          <button type="button" aria-pressed={!own} onClick={() => setOwn(false)}>On PND</button>
-          <button type="button" aria-pressed={own} onClick={() => setOwn(true)}>Your site</button>
+          <p>Your contracts stay onchain either way. What closes is everything around them: your page, the bidding, the address collectors know and the pins that keep your files online. PND helps you own those too.</p>
+          <label className={s.offline}>
+            <input type="checkbox" checked={offline} onChange={event => setOffline(event.target.checked)} />
+            Take the platform offline
+          </label>
         </div>
-        <Link href={own ? "/sites" : "/studio/page-editor"}>
-          {own ? "Set up your site" : "Edit artist page"} <Arrow />
-        </Link>
       </div>
-    </div>
+      <div className={s.layers} data-offline={offline}>
+        <div>
+          <h2>On a platform <small>PND included</small></h2>
+          <p className={s.layerLabel}>The platform <span aria-live="polite">{offline ? "Offline" : ""}</span></p>
+          <ul className={s.borrowed}>{parts.map(part => <li key={part}>{part}</li>)}</ul>
+        </div>
+        <div>
+          <h2><i>Artist owned</i></h2>
+          <p className={s.layerLabel}>You</p>
+          <ul className={s.owned}>{parts.map(part => <li key={part}>{part}</li>)}</ul>
+        </div>
+        <p className={s.base}><b>Your contracts</b><span>Onchain either way</span></p>
+        <div className={s.terms}>
+          <dl><dt>Setup</dt><dd>Sign in</dd><dt>Upkeep</dt><dd>The platform</dd><dt>Found by</dt><dd>The platform&rsquo;s collectors</dd></dl>
+          <Link href="/studio/page-editor">Start on PND <Arrow /></Link>
+        </div>
+        <div className={s.terms}>
+          <dl><dt>Setup</dt><dd>Deploy the template</dd><dt>Upkeep</dt><dd>You</dd><dt>Found by</dt><dd>People you send there</dd></dl>
+          <Link href="/sites">Set up your site <Arrow /></Link>
+        </div>
+      </div>
+      <div className={s.toolsClose}>
+        <p>Start on PND. <i>Own the rest when you&rsquo;re ready.</i></p>
+        <p>PND started after Foundation announced it was closing. <Link href="/about">Why PND exists</Link></p>
+      </div>
+    </>
   )
 }
 
