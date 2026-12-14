@@ -30,6 +30,7 @@ import { isCrawler } from "@/lib/crawler"
 import { readArtistPage } from "@/lib/artist-page-store"
 import { tokenKey } from "@/lib/artist-page"
 import { Icon } from "@/components/artist-page/PageChrome"
+import { workMedia } from "@/lib/work-media"
 import { WorkRecord } from "@/components/discovery/WorkRecord"
 import { PlayButton, WorkArt } from "@/components/discovery/PieceView"
 import s from "@/components/discovery/pages.module.css"
@@ -127,23 +128,7 @@ const getTokenPageData = cache(async (handle: string, tokenId: string) => {
       getMuriToken(contract, tokenId).catch(() => null),
     ])
 
-  // Onchain works carry their media inline. Large inline images and every
-  // inline HTML program are served by URL from the token_metadata row that
-  // resolveTokenMetadataDirect writes through to, so the page never ships
-  // them in its HTML, and a program loads only when the visitor presses Play.
-  const ref = `${contract.toLowerCase()}/${tokenId}`
-  const inlineImage = meta?.image?.startsWith("data:") ? `/api/media/token/${ref}` : null
-  const programUrl = /^data:text\/html[;,]/i.test(meta?.animation_url ?? "")
-    ? `/api/artwork-program/${ref}`
-    : null
-  const imageUrl = meta?.image
-    ? inlineImage && meta.image.length > 32_768
-      ? inlineImage
-      : ipfsToHttp(meta.image)
-    : "https://placehold.co/1200x1500/F2F2F2/999999?text=Artwork"
-  const animationUrl = meta?.animation_url && !programUrl
-    ? ipfsToHttp(meta.animation_url)
-    : null
+  const { imageUrl, animationUrl, programUrl, artworkSourceUrl } = workMedia(contract, tokenId, meta)
 
   // Verification links: the canonical metadata source (tokenURI) and the
   // artwork, resolved to an HTTP gateway. `data:` URIs are inline JSON with
@@ -152,10 +137,6 @@ const getTokenPageData = cache(async (handle: string, tokenId: string) => {
     meta?.rawUri && !meta.rawUri.startsWith("data:")
       ? ipfsToHttp(meta.rawUri)
       : null
-  const artworkSourceUrl = programUrl
-    ?? (meta?.animation_url ? ipfsToHttp(meta.animation_url) : null)
-    ?? inlineImage
-    ?? (meta?.image ? ipfsToHttp(meta.image) : null)
 
   // A token is ERC1155 if the indexer has 1155 stats for it. The old check
   // also required `transfers.length > 0`, but the v2 stats reader always
@@ -477,24 +458,26 @@ export default async function TokenPage({
               <SettledAuctionSummary auction={settledAuction} auctionHref={headlineSaleHref} />
             </div>
           )}
-          {/* Renders only for the current owner with a deployed house. */}
-          {!auction && (
-            <StartAuctionCTA
-              nftContract={data.contract as `0x${string}`}
-              tokenId={tokenId}
-              tokenTitle={data.title}
-              tokenStandard={data.isErc1155 ? "erc1155" : "erc721"}
-            />
-          )}
-          {/* Live mint: Mint protocol (mint.vv.xyz) editions, while the 24h
-              window is open. The contract enforces the real close. */}
-          {data.isMint && data.mintTime != null && (
-            <MintEditionCTA
-              contract={data.contract as `0x${string}`}
-              tokenId={tokenId}
-              mintTime={data.mintTime}
-            />
-          )}
+          <div className={s.market}>
+            {/* Renders only for the current owner with a deployed house. */}
+            {!auction && (
+              <StartAuctionCTA
+                nftContract={data.contract as `0x${string}`}
+                tokenId={tokenId}
+                tokenTitle={data.title}
+                tokenStandard={data.isErc1155 ? "erc1155" : "erc721"}
+              />
+            )}
+            {/* Live mint: Mint protocol (mint.vv.xyz) editions, while the 24h
+                window is open. The contract enforces the real close. */}
+            {data.isMint && data.mintTime != null && (
+              <MintEditionCTA
+                contract={data.contract as `0x${string}`}
+                tokenId={tokenId}
+                mintTime={data.mintTime}
+              />
+            )}
+          </div>
 
           <div className={s.rows}>
             {/* ERC1155 has no single owner. */}

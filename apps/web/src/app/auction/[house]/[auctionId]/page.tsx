@@ -3,6 +3,9 @@ import { notFound } from "next/navigation"
 import { cache } from "react"
 import Link from "next/link"
 import { ipfsToHttp } from "@pin/shared"
+import { Icon } from "@/components/artist-page/PageChrome"
+import { PlayButton, WorkArt } from "@/components/discovery/PieceView"
+import s from "@/components/discovery/pages.module.css"
 import { AuctionPanel } from "@/components/auction/AuctionPanel"
 import { DeferredLotCard } from "@/components/auction/DeferredLotCard"
 import { PendingRefundCard } from "@/components/auction/PendingRefundCard"
@@ -11,6 +14,7 @@ import { TokenMedia } from "@/components/token/TokenMedia"
 import { getAuctionDetail } from "@/lib/auctions"
 import { resolveTokenMetadataDirect } from "@/lib/onchain-discovery"
 import { formatEthAmount } from "@/lib/format-eth"
+import { workMedia } from "@/lib/work-media"
 import { isCrawler } from "@/lib/crawler"
 
 export const revalidate = 60
@@ -89,9 +93,7 @@ export default async function AuctionPage({ params }: { params: Params }) {
   // reads the body performs.
   if (await isCrawler()) {
     return (
-      <div className="mx-auto max-w-[2000px] px-6 py-12">
-        <p className="text-sm text-gray-500">Loading auction…</p>
-      </div>
+      <p className={s.copy}>Loading auction…</p>
     )
   }
 
@@ -99,10 +101,7 @@ export default async function AuctionPage({ params }: { params: Params }) {
   if (!data) notFound()
 
   const { detail, meta } = data
-  const imageUrl = meta?.image
-    ? ipfsToHttp(meta.image)
-    : "https://placehold.co/1200x1500/F2F2F2/999999?text=Artwork"
-  const animationUrl = meta?.animation_url ? ipfsToHttp(meta.animation_url) : null
+  const { imageUrl, animationUrl, programUrl } = workMedia(detail.nftContract, detail.tokenId, meta)
   const title = meta?.name ?? `#${detail.tokenId}`
   const tokenHref = `/${detail.nftContract}/${detail.tokenId}`
   const platformLabel =
@@ -111,135 +110,83 @@ export default async function AuctionPage({ params }: { params: Params }) {
       : `${detail.sellerDisplay}’s auction house`
 
   return (
-    <div>
-      <div className="grid grid-cols-1 lg:grid-cols-[2fr_1fr] min-h-[calc(100vh-64px)]">
-        {/* Left: sticky artwork */}
-        <div className="lg:sticky lg:top-16 lg:h-[calc(100vh-64px)] flex items-center justify-center bg-gray-100 dark:bg-bg p-8 lg:p-12">
-          <TokenMedia imageUrl={imageUrl} animationUrl={animationUrl} title={title} />
+    <section className={s.split}>
+      <div className={s.showpiece}>
+        <div className={s.display}>
+          {programUrl ? (
+            <WorkArt
+              work={{ id: `${detail.nftContract}:${detail.tokenId}`, title, img: imageUrl, text: "", url: tokenHref, visible: true, programUrl }}
+            />
+          ) : (
+            <TokenMedia imageUrl={imageUrl} animationUrl={animationUrl} title={title} />
+          )}
+        </div>
+      </div>
+
+      <div className={s.copy}>
+        <Link href="/auctions" className={s.back}><Icon name="arrow" angle={180} /> Auctions</Link>
+        <h1>{title}</h1>
+        <Link href={`/artist/${detail.seller}`} className={s.credit}>
+          Auctioned by <bdi>{detail.sellerDisplay}</bdi> <Icon name="arrow" />
+        </Link>
+        {programUrl && (
+          <div className={s.playing}>
+            <span>Onchain program</span>
+            <PlayButton />
+          </div>
+        )}
+
+        <div className={s.market}>
+          {detail.status === "active" && detail.live ? (
+            <AuctionPanel auction={detail.live} />
+          ) : detail.status === "settled" ? (
+            <SettledAuctionSummary
+              auction={{
+                seller: detail.seller,
+                sellerDisplay: detail.sellerDisplay,
+                winner: detail.winner ?? "",
+                winnerDisplay: detail.winnerDisplay,
+                amount: detail.finalPriceWei ?? 0n,
+                settledAtTime: detail.settledAtTime ?? 0,
+                bids: detail.bids,
+                tokenStandard: detail.tokenStandard,
+                quantity: detail.quantity,
+              }}
+            />
+          ) : detail.status === "deferred" ||
+            detail.status === "unwound" ||
+            detail.status === "unwound_return_pending" ? (
+            <DeferredLotCard
+              houseAddress={detail.marketAddress}
+              auctionId={detail.auctionId}
+              status={detail.status}
+              winner={detail.winner}
+              winnerDisplay={detail.winnerDisplay || "the winner"}
+              sellerDisplay={detail.sellerDisplay}
+              deferredAtTime={detail.deferredAtTime}
+              refundAmount={detail.refundAmount}
+            />
+          ) : (
+            <p className={s.row}><span>Auction cancelled</span><span>No sale</span></p>
+          )}
+          {/* A refund owed to the connected wallet on this house. Renders
+              nothing when disconnected or the balance is zero. */}
+          {detail.source === "sovereign" && (
+            <PendingRefundCard houseAddress={detail.marketAddress} houseVersion={detail.houseVersion} />
+          )}
         </div>
 
-        {/* Right: scrolling sidebar */}
-        <aside className="lg:border-l border-gray-200 dark:bg-gray-100 px-6 py-8 lg:px-8 lg:py-10">
-          {/* Title + seller + back-to-token */}
-          <section className="pb-5 border-b border-gray-100 space-y-2">
-            <Link
-              href={`/artist/${detail.seller}`}
-              className="inline-block text-[11px] font-mono uppercase tracking-wider text-gray-600 hover:text-fg transition-colors"
-            >
-              Auctioned by {detail.sellerDisplay}
-            </Link>
-            <h1 className="text-base font-mono font-medium tracking-tight">
-              <Link href={tokenHref} className="hover:underline">
-                {title}
-              </Link>
-            </h1>
-            <p className="text-[11px] font-mono text-gray-400">via {platformLabel}</p>
-          </section>
-
-          {/* Auction state */}
-          <section className="py-5 border-b border-gray-100">
-            {detail.status === "active" && detail.live ? (
-              <AuctionPanel auction={detail.live} />
-            ) : detail.status === "settled" ? (
-              <SettledAuctionSummary
-                auction={{
-                  seller: detail.seller,
-                  sellerDisplay: detail.sellerDisplay,
-                  winner: detail.winner ?? "",
-                  winnerDisplay: detail.winnerDisplay,
-                  amount: detail.finalPriceWei ?? 0n,
-                  settledAtTime: detail.settledAtTime ?? 0,
-                  bids: detail.bids,
-                  tokenStandard: detail.tokenStandard,
-                  quantity: detail.quantity,
-                }}
-              />
-            ) : detail.status === "deferred" ||
-              detail.status === "unwound" ||
-              detail.status === "unwound_return_pending" ? (
-              <DeferredLotCard
-                houseAddress={detail.marketAddress}
-                auctionId={detail.auctionId}
-                status={detail.status}
-                winner={detail.winner}
-                winnerDisplay={detail.winnerDisplay || "the winner"}
-                sellerDisplay={detail.sellerDisplay}
-                deferredAtTime={detail.deferredAtTime}
-                refundAmount={detail.refundAmount}
-              />
-            ) : (
-              <div className="rounded-lg border border-gray-200 bg-surface p-5 space-y-2">
-                <div className="flex items-center gap-2">
-                  <span className="inline-block h-1.5 w-1.5 rounded-full bg-gray-400" />
-                  <span className="text-[10px] font-mono uppercase tracking-wider text-gray-500">
-                    Auction cancelled
-                  </span>
-                </div>
-                <p className="text-xs font-mono text-gray-500">
-                  This auction was cancelled with no sale.
-                </p>
-              </div>
-            )}
-          </section>
-
-          {/* Any refund owed to the connected wallet on this house. Renders
-              nothing when disconnected or the balance is zero, so no wrapping
-              section/border here, avoids an empty bordered gap. */}
-          {detail.source === "sovereign" && (
-            <div className="pt-5">
-              <PendingRefundCard
-                houseAddress={detail.marketAddress}
-                houseVersion={detail.houseVersion}
-              />
-            </div>
-          )}
-
-          {/* Link back to the token's full history */}
-          <section className="py-5 border-b border-gray-100">
-            <Link
-              href={tokenHref}
-              className="text-xs font-mono text-gray-600 hover:text-fg hover:underline transition-colors"
-            >
-              ← View token &amp; full provenance
-            </Link>
-          </section>
-
-          {/* Contract + auction identity */}
-          <section className="pt-5">
-            <h3 className="text-[10px] font-mono font-medium uppercase tracking-wider text-gray-400 mb-3">
-              Auction
-            </h3>
-            <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2">
-              <dt className="text-[10px] font-mono uppercase tracking-wider text-gray-400">
-                Token
-              </dt>
-              <dd className="text-[10px] font-mono truncate">
-                <Link href={tokenHref} className="hover:underline">
-                  {detail.nftContract.slice(0, 6)}…{detail.nftContract.slice(-4)} #
-                  {detail.tokenId}
-                </Link>
-              </dd>
-              <dt className="text-[10px] font-mono uppercase tracking-wider text-gray-400">
-                {detail.source === "foundation" ? "Market" : "House"}
-              </dt>
-              <dd className="text-[10px] font-mono truncate">
-                <a
-                  href={`https://evm.now/address/${detail.marketAddress}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="hover:underline"
-                >
-                  {detail.marketAddress.slice(0, 6)}…{detail.marketAddress.slice(-4)} ↗
-                </a>
-              </dd>
-              <dt className="text-[10px] font-mono uppercase tracking-wider text-gray-400">
-                Auction ID
-              </dt>
-              <dd className="text-[10px] font-mono">{detail.auctionId}</dd>
-            </dl>
-          </section>
-        </aside>
+        <div className={s.rows}>
+          <Link href={tokenHref} className={s.row}>
+            <span>Work and provenance</span>
+            <span>Token #{detail.tokenId} <Icon name="arrow" /></span>
+          </Link>
+          <a href={`https://evm.now/address/${detail.marketAddress}`} target="_blank" rel="noopener noreferrer" className={s.row}>
+            <span>{platformLabel}</span>
+            <span>Auction #{detail.auctionId} <Icon name="open" /></span>
+          </a>
+        </div>
       </div>
-    </div>
+    </section>
   )
 }

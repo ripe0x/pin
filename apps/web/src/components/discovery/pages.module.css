@@ -160,16 +160,38 @@
   margin-top: calc(.7 * var(--space));
 }
 
-/* Legacy controls (bidding, minting, settings) keep their own styling on paper. */
-.legacy {
-  background: #f9f9f7;
-  color: #181916;
-  border-radius: 6px;
-  padding: 1.1em;
-  margin: 1.5em 0;
-  font-size: 15px;
-  letter-spacing: normal;
+/* Shared transaction panels (bidding, settlement, minting, provenance) are
+   also used on pages outside the gallery shell, so they are restyled here by
+   their utility classes, only inside these wrappers. Presentation only: no
+   panel markup or logic changes. */
+.legacy { margin: 1.5em 0; font-size: 15px; letter-spacing: normal; }
+:is(.market, .legacy, .mint) { color: var(--ink); }
+:is(.market, .legacy, .mint) :global(.font-mono) { font-family: var(--sans); }
+:is(.market, .legacy, .mint) :global(.uppercase) { text-transform: none; }
+:is(.market, .legacy, .mint) :is(:global(.tracking-wider), :global(.tracking-tight)) { letter-spacing: normal; }
+:is(.market, .legacy, .mint) :is(:global(.text-\[10px\]), :global(.text-\[11px\]), :global(.text-xs)) { font-size: 13px; }
+:is(.market, .legacy, .mint) :is(:global(.text-gray-400), :global(.text-gray-500), :global(.text-fg-muted), :global(.text-fg-subtle)) { color: var(--sub); }
+:is(.market, .legacy, .mint) :is(:global(.text-fg), :global(.text-gray-700)) { color: var(--ink); }
+:is(.market, .legacy, .mint) :is(:global(.border-gray-100), :global(.border-gray-200), :global(.border-gray-300)) { border-color: var(--rule); }
+:is(.market, .legacy, .mint) :is(:global(.bg-surface), :global(.bg-surface-muted), :global(.bg-white)) { background: transparent; }
+:is(.market, .legacy, .mint) :global(.bg-gray-100) { background: var(--rule); }
+:is(.market, .legacy, .mint) :global(.text-2xl) { font-family: var(--sans); font-weight: 475; font-size: 1.6em; }
+/* The panel card becomes a ruled section of the page. */
+:is(.market, .legacy, .mint) :global(.rounded-lg.border) { border-width: 1px 0 0; border-radius: 0; }
+:is(.market, .legacy, .mint) :is(:global(.p-5), :global(.px-5)) { padding-inline: 0; }
+/* One solid button per action, as in the design. */
+:is(.market, .legacy, .mint) :global(.bg-fg) {
+  background: var(--ink);
+  color: var(--paper);
+  border-radius: 5px;
+  font-weight: 520;
+  font-size: 14px;
 }
+:is(.market, .legacy, .mint) :global(.text-bg) { color: var(--paper); }
+:is(.market, .legacy, .mint) :global(.bg-fg):hover:not(:disabled) { opacity: .86; }
+:is(.market, .legacy, .mint) :global(.focus-within\:border-gray-400) { border-radius: 5px; }
+:is(.market, .legacy, .mint) :global(.focus-within\:border-gray-400):focus-within { border-color: var(--sub); }
+:is(.market, .legacy, .mint) input { font-size: 16px; background: transparent; color: var(--ink); }
 .legacy:empty { display: none; }
 
 /* Work and piece pages: art left, words right */

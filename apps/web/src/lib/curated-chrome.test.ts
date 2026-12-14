@@ -119,6 +119,8 @@ test("public listing, collection and work pages use the gallery shell", () => {
     "/mint/form-of-solitude/3",
     "/0x5f7a68f0549464dd524ab5670f6d83c26f2d48a0/79",
     "/somefoundationhandle/12",
+    "/auction/0x710ca1cfb6a82f192f41ab567678c263e3f22453/5",
+    "/auction/0xcda72070e455bb31c7690a170224ce43623d0b6f/fnd-7",
   ]) {
     assert.deepEqual(chromeForPath(path), GALLERY_SHELL, path)
   }
