@@ -23,7 +23,7 @@ import {
   type TokenAuctionSale,
 } from "@/lib/indexer-queries"
 import { SettledAuctionSummary } from "@/components/auction/SettledAuctionSummary"
-import { getArtistIdentity, resolveDisplayNames } from "@/lib/artist-queries"
+import { getArtistIdentity, resolveDisplayName, resolveDisplayNames } from "@/lib/artist-queries"
 import { getMuriToken } from "@/lib/reads"
 import { MuriPreservationSection } from "@/components/token/MuriBadge"
 import { isCrawler } from "@/lib/crawler"
@@ -244,12 +244,14 @@ export async function generateMetadata({
   if (data.notFound) {
     return { title: `Token not found | ${SITE_TITLE}` }
   }
-  const ogTitle = `${data.title} by ${data.creatorHandle || "Unknown"} | ${SITE_TITLE}`
-  const description =
-    data.description ||
-    `${data.title} by ${data.creatorHandle || "Unknown"}`
+  // ENS name where one is indexed; falls back to the shortened address.
+  const creator = data.creator
+    ? await resolveDisplayName(data.creator).catch(() => data.creatorHandle)
+    : "Unknown"
+  const ogTitle = `${data.title} by ${creator} | ${SITE_TITLE}`
+  const description = data.description || `${data.title} by ${creator}`
   return {
-    title: `${data.title} by ${data.creatorHandle || "Unknown"}`,
+    title: `${data.title} by ${creator}`,
     description,
     openGraph: {
       title: ogTitle,
