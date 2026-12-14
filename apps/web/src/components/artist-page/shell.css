@@ -119,6 +119,23 @@ main.pnd-shell {
   padding: 0 1.33em;
   white-space: nowrap;
 }
+/* Wallet button inside the shell: an outlined pill like the studio link. */
+.pnd-wallet {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6em;
+  border: 1px solid #c9cac4;
+  border-radius: 2em;
+  min-height: 3.1em;
+  padding: 0 1.33em;
+  font-size: 0.94em;
+  white-space: nowrap;
+}
+.pnd-wallet:hover {
+  background: var(--ink);
+  color: var(--paper);
+  border-color: var(--ink);
+}
 .pnd-studio .i {
   width: 1.26em;
 }

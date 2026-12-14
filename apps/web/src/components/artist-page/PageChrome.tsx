@@ -201,7 +201,7 @@ export function PageHeader() {
               {label}
             </Link>
           ))}
-          {address && <WalletButton />}
+          {address && <WalletButton className="pnd-wallet" />}
         </nav>
       )}
       {panel && (
@@ -259,7 +259,7 @@ export function PageFooter() {
           </Link>
         ))}
       </nav>
-      <WalletButton />
+      <WalletButton className="pnd-wallet" />
     </footer>
   )
 }

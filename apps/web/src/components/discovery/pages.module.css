@@ -138,6 +138,20 @@
   --ink: #faf9f5;
   --paper: #131312;
 }
+/* The shell's header and footer sit outside the page, so they follow a dark
+   page through :has() rather than inheriting its colors. */
+:global(body):has(.dark) :is(:global(.pnd-head), :global(.pnd-footer)) {
+  --ink: #faf9f5;
+  --paper: #131312;
+  --rule: #ffffff32;
+  --soft: #ffffff14;
+  --quiet: #bab9b4;
+  --sub: #bab9b4;
+}
+:global(body):has(.dark) :is(:global(.pnd-mark) span, :global(.pnd-studio), :global(.pnd-wallet)):not(:hover) {
+  color: var(--sub);
+  border-color: #ffffff40;
+}
 .back { display: inline-flex; gap: .45em; align-items: center; color: var(--sub); font-size: .9em; margin-bottom: 1.8em; }
 .back:hover { color: var(--ink); }
 .dark .head { align-items: end; padding-bottom: var(--block); }
