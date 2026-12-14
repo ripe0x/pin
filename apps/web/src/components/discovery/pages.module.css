@@ -261,7 +261,7 @@ a.row:hover, summary.row:hover { text-decoration: underline; text-underline-offs
 .row > span:last-child { color: var(--sub); text-align: right; white-space: nowrap; display: inline-flex; align-items: center; gap: .4em; }
 .details summary { cursor: pointer; list-style: none; }
 .details summary::-webkit-details-marker { display: none; }
-.details[open] summary svg { transform: rotate(45deg); }
+.details[open] summary svg { rotate: 45deg; }
 .details > div { padding-bottom: 1em; }
 .playing { display: flex; justify-content: space-between; align-items: center; gap: 1em; margin: 1.7em 0; padding-top: 1.35em; border-top: var(--line); }
 .playing button {

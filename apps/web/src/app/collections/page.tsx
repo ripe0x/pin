@@ -4,6 +4,7 @@ import { ipfsToHttp } from "@pin/shared"
 import { Icon } from "@/components/artist-page/PageChrome"
 import { resolveDisplayNames } from "@/lib/artist-queries"
 import { getContractMetadata, getRecentCollections } from "@/lib/collection-onchain"
+import { getContractThumbnails } from "@/lib/catalog-thumbs"
 import {
   SurfaceStatus,
   lifecycleStatus,
@@ -63,9 +64,11 @@ export default async function CollectionsHome() {
 
   const listed = new Set(curated.flatMap((d) => [d.address, d.tokenContract?.address].filter(Boolean).map((a) => a!.toLowerCase())))
   const surfaces = recent.filter((c) => !listed.has(c.address.toLowerCase()))
-  const [names, metas] = await Promise.all([
+  const [names, metas, thumbs] = await Promise.all([
     resolveDisplayNames(surfaces.map((c) => c.owner)).catch(() => new Map<string, string>()),
     Promise.all(surfaces.map((c) => getContractMetadata(c.address, c.renderer).catch(() => null))),
+    // First indexed piece per collection, for those whose metadata has no image.
+    getContractThumbnails(surfaces.map((c) => c.address)).catch(() => ({} as Record<string, string>)),
   ])
   const rows: Row[] = [
     ...releases,
@@ -78,7 +81,9 @@ export default async function CollectionsHome() {
         : cap > 0n && c.minted >= cap ? "Minted out"
         : "Mint closed"
       const owner = c.owner.toLowerCase()
-      const image = metas[i]?.image
+      const thumb = thumbs[c.address.toLowerCase()]
+      // An inline onchain image is sent twice (HTML and RSC payload); skip large ones.
+      const image = metas[i]?.image || (thumb && !(thumb.startsWith("data:") && thumb.length > 65_536) ? thumb : undefined)
       return {
         key: c.address,
         href: `/collections/${c.address}`,
