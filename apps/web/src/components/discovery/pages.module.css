@@ -289,7 +289,7 @@ a.row:hover, summary.row:hover { text-decoration: underline; text-underline-offs
   .recordHead { display: none; }
   .record {
     grid-template-columns: minmax(58px, 17vw) minmax(0, 1fr) auto;
-    grid-template-areas: "thumb title price" "thumb artist price";
+    grid-template-areas: "thumb title price" "thumb artist price" "thumb when price";
     gap: .32em .85em;
     padding: 1.3em 0;
   }
@@ -297,7 +297,8 @@ a.row:hover, summary.row:hover { text-decoration: underline; text-underline-offs
   .thumb { grid-area: thumb; height: 20vw; }
   .title > span:last-child { grid-area: title; font-size: clamp(19px, 4.95vw, 28px); align-self: end; }
   .record .credit { grid-area: artist; color: var(--sub); font-size: 12px; align-self: start; }
-  .lot, .round { display: none; }
+  .round { display: none; }
+  .lot { grid-area: when; font-size: 12px; align-self: start; }
   .price { grid-area: price; font-size: 12.5px; white-space: nowrap; }
   .series { display: flex; flex-direction: column-reverse; gap: 2em; align-items: stretch; }
   .series > div:first-child { padding: 0; }

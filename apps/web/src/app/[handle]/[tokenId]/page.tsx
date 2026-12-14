@@ -31,6 +31,7 @@ import { readArtistPage } from "@/lib/artist-page-store"
 import { tokenKey } from "@/lib/artist-page"
 import { Icon } from "@/components/artist-page/PageChrome"
 import { WorkRecord } from "@/components/discovery/WorkRecord"
+import { PlayButton, WorkArt } from "@/components/discovery/PieceView"
 import s from "@/components/discovery/pages.module.css"
 import Link from "next/link"
 
@@ -126,10 +127,21 @@ const getTokenPageData = cache(async (handle: string, tokenId: string) => {
       getMuriToken(contract, tokenId).catch(() => null),
     ])
 
+  // Onchain works carry their media inline. Large inline images and every
+  // inline HTML program are served by URL from the token_metadata row that
+  // resolveTokenMetadataDirect writes through to, so the page never ships
+  // them in its HTML, and a program loads only when the visitor presses Play.
+  const ref = `${contract.toLowerCase()}/${tokenId}`
+  const inlineImage = meta?.image?.startsWith("data:") ? `/api/media/token/${ref}` : null
+  const programUrl = /^data:text\/html[;,]/i.test(meta?.animation_url ?? "")
+    ? `/api/artwork-program/${ref}`
+    : null
   const imageUrl = meta?.image
-    ? ipfsToHttp(meta.image)
+    ? inlineImage && meta.image.length > 32_768
+      ? inlineImage
+      : ipfsToHttp(meta.image)
     : "https://placehold.co/1200x1500/F2F2F2/999999?text=Artwork"
-  const animationUrl = meta?.animation_url
+  const animationUrl = meta?.animation_url && !programUrl
     ? ipfsToHttp(meta.animation_url)
     : null
 
@@ -140,11 +152,10 @@ const getTokenPageData = cache(async (handle: string, tokenId: string) => {
     meta?.rawUri && !meta.rawUri.startsWith("data:")
       ? ipfsToHttp(meta.rawUri)
       : null
-  const artworkSourceUrl = meta?.animation_url
-    ? ipfsToHttp(meta.animation_url)
-    : meta?.image
-      ? ipfsToHttp(meta.image)
-      : null
+  const artworkSourceUrl = programUrl
+    ?? (meta?.animation_url ? ipfsToHttp(meta.animation_url) : null)
+    ?? inlineImage
+    ?? (meta?.image ? ipfsToHttp(meta.image) : null)
 
   // A token is ERC1155 if the indexer has 1155 stats for it. The old check
   // also required `transfers.length > 0`, but the v2 stats reader always
@@ -219,6 +230,7 @@ const getTokenPageData = cache(async (handle: string, tokenId: string) => {
     tokenId,
     imageUrl,
     animationUrl,
+    programUrl,
     metadataSourceUrl,
     artworkSourceUrl,
     muri,
@@ -411,7 +423,21 @@ export default async function TokenPage({
       <section className={s.split}>
         <div className={s.showpiece}>
           <div className={s.display}>
-            <TokenMedia imageUrl={data.imageUrl} animationUrl={data.animationUrl} title={data.title} />
+            {data.programUrl ? (
+              <WorkArt
+                work={{
+                  id: `${data.contract}:${data.tokenId}`,
+                  title: data.title,
+                  img: data.imageUrl,
+                  text: "",
+                  url: `/${data.contract}/${data.tokenId}`,
+                  visible: true,
+                  programUrl: data.programUrl,
+                }}
+              />
+            ) : (
+              <TokenMedia imageUrl={data.imageUrl} animationUrl={data.animationUrl} title={data.title} />
+            )}
           </div>
         </div>
 
@@ -431,6 +457,12 @@ export default async function TokenPage({
             <p className={s.about} data-long={data.description.length > 600 || undefined}>
               {data.description}
             </p>
+          )}
+          {data.programUrl && (
+            <div className={s.playing}>
+              <span>Onchain program</span>
+              <PlayButton />
+            </div>
           )}
 
           {/* Live auction (Foundation NFTMarket or a sovereign auction
@@ -478,8 +510,7 @@ export default async function TokenPage({
             ))}
             <details className={s.details}>
               <summary className={s.row}>
-                Provenance · Token #{data.tokenId}
-                {auction ? ` · Lot #${auction.auctionId}` : ""} <Icon name="plus" />
+                Provenance · Token #{data.tokenId} <Icon name="plus" />
               </summary>
               <div>
                 {provenance.length > 0 && <div className={s.legacy}><Provenance entries={provenance} /></div>}

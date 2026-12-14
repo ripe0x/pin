@@ -2,6 +2,8 @@
 
 import { useEffect, useSyncExternalStore } from "react"
 import { OnchainArt } from "@/components/mint/OnchainArt"
+import { Art } from "@/components/artist-page/Art"
+import type { PageWork } from "@/lib/artist-page"
 import s from "./pages.module.css"
 
 // One piece page at a time, so one shared flag links the button to the art.
@@ -33,6 +35,17 @@ export function PieceArt({ image, program, title }: { image: string; program: st
         // eslint-disable-next-line @next/next/no-img-element
         <img src={image} alt={title} />
       )}
+    </div>
+  )
+}
+
+/** A work's onchain program, fetched only once the visitor presses Play. */
+export function WorkArt({ work }: { work: PageWork }) {
+  const on = usePlaying()
+  useEffect(() => () => setPlaying(false), [])
+  return (
+    <div className={s.piece}>
+      <Art work={work} play={on} />
     </div>
   )
 }

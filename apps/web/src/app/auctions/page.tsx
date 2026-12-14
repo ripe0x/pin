@@ -33,7 +33,7 @@ type Lot = {
   media: DisplayMedia
   artist?: GalleryArtist
   seller: string
-  lot: string
+  when: string
   priceWei: string
   status: string
 }
@@ -79,7 +79,7 @@ export default async function AuctionsPage({ searchParams }: { searchParams: Sea
           <div className={s.recordHead} aria-hidden="true">
             <span>Work</span>
             <span>Artist</span>
-            <span>Lot</span>
+            <span>{settled ? "Settled" : "Ends"}</span>
             <span>{settled ? "Winning bid" : "Price"}</span>
           </div>
           {lots.map((lot) => (
@@ -97,7 +97,7 @@ export default async function AuctionsPage({ searchParams }: { searchParams: Sea
               ) : (
                 <span className={s.credit}>Listed by {lot.seller}</span>
               )}
-              <span className={s.lot}>#{lot.lot}</span>
+              <span className={s.lot}>{lot.when}</span>
               <Link href={lot.href} prefetch={false} className={s.price} aria-label={`Open ${lot.title}`}>
                 <span>
                   {formatEth(lot.priceWei)}
@@ -346,13 +346,10 @@ async function openLots(): Promise<Lot[] | null> {
     media: c.artwork,
     artist: credits.get(`${c.tokenContract.toLowerCase()}:${c.tokenId}`),
     seller: c.sellerLabel,
-    lot: c.auctionId,
+    // Reserve auctions start their clock with the first bid.
+    when: !c.hasBid ? "Starts at first bid" : c.endTime > now ? `Ends in ${endsIn(c.endTime - now)}` : "Ended",
     priceWei: c.priceWei,
-    status: !c.hasBid
-      ? "Reserve"
-      : c.endTime > now
-        ? `Current bid · Ends in ${endsIn(c.endTime - now)}`
-        : "Ended · Awaiting settlement",
+    status: !c.hasBid ? "Reserve" : c.endTime > now ? "Current bid" : "Awaiting settlement",
   }))
 }
 
@@ -374,13 +371,13 @@ async function settledLots(): Promise<Lot[] | null> {
       media: media.get(key) ?? { kind: "none" },
       artist: credits.get(key),
       seller: names.get(r.seller) ?? `${r.seller.slice(0, 6)}…${r.seller.slice(-4)}`,
-      lot: r.auctionId,
-      priceWei: r.amountWei,
-      status: new Date(r.settledAt * 1000).toLocaleDateString("en-US", {
+      when: new Date(r.settledAt * 1000).toLocaleDateString("en-US", {
         month: "short",
         day: "numeric",
         year: "numeric",
       }),
+      priceWei: r.amountWei,
+      status: "Sold",
     }
   })
 }
