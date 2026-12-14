@@ -6,6 +6,7 @@ import { Hosting, Notes, Solitude, Homage } from "@/components/discovery/Feature
 import { Gallery } from "@/components/discovery/Gallery"
 import { ActivityFeed } from "@/components/home/v2/ActivityFeed"
 import { discovery, hasIndex } from "@/lib/discovery-data"
+import { artistDirectory } from "@/lib/discovery"
 import { getVenueModel } from "@/lib/landing-venue"
 import s from "@/components/discovery/discovery.module.css"
 
@@ -58,15 +59,18 @@ export default async function HomePage() {
             <h1>Own your contracts.<br /><i>Choose your host.</i></h1>
             <p>Use PND to back up your artwork, release collections and run auctions. Publish your artist page on PND or download a gallery for your own site.</p>
             <div className={s.explain}>
-              <strong>One auction on two sites</strong>
-              <p>Collectors can bid on PND and on a site you host. Both sites use the same auction contract.</p>
+              <strong>Your contracts don&rsquo;t change.</strong>
+              <p>Host your page on PND, on your own site, or both. Bids go to the same auction contract.</p>
             </div>
             <div className={s.actions}>
               <Link href="/studio/page-editor">Edit artist page <Arrow /></Link>
               <Link href="/sites">Auction hosting <Arrow /></Link>
             </div>
           </div>
-          <Hosting work={gallery[0]} />
+          <Hosting
+            work={gallery[0]}
+            others={artistDirectory(gallery).filter(w => w.artist.href !== gallery[0]?.artist?.href).slice(0, 3)}
+          />
         </section>
         <Notes works={notes} />
         {solitude ? <Solitude work={solitude} /> : homage && <Homage work={homage} />}

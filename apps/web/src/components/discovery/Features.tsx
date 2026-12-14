@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react"
 import Link from "next/link"
+import { Logo } from "@/components/Logo"
 import { useGeneratedArt } from "@/components/collections/homage/synthetic-punk"
 import type { GalleryWork } from "@/lib/discovery"
 import { galleryDocument } from "@/lib/gallery-export-program"
@@ -9,17 +10,43 @@ import { images } from "@/lib/solitude-gallery"
 import { Arrow, Artwork, Credit, Stepper } from "./Artwork"
 import s from "./discovery.module.css"
 
-export function Hosting({ work }: { work: GalleryWork }) {
+/**
+ * The same work shown as it appears on PND and on the artist's own site. The
+ * views differ in address and in who leads the page, not in color. The own
+ * site address is a placeholder: PND does not set up domains.
+ */
+export function Hosting({ work, others }: { work: GalleryWork; others: GalleryWork[] }) {
   const [own, setOwn] = useState(true)
+  const name = work.artist?.name ?? "Artist"
+  const pndPath = work.artist
+    ? `pnd.fyi/artist/${name.endsWith(".eth") ? name : work.artist.address ?? name}`
+    : "pnd.fyi"
   return (
     <div className={s.hosting}>
-      <div className={s.example} data-own={own}>
-        <div><bdi>{own ? work.artist?.name : "PND"}</bdi><span>Gallery preview</span></div>
-        <Link href={work.href} prefetch={false}><Artwork work={work} /></Link>
-        <div>
-          <i>{work.title}</i>
-          <Link href={work.href} prefetch={false}>View work <Arrow /></Link>
+      <div className={s.example} data-own={own} aria-label={own ? "Preview on your own site" : "Preview on PND"} role="group">
+        <div className={s.address}><span aria-hidden="true" /><bdi>{own ? "yourname.com" : pndPath}</bdi></div>
+        {own ? (
+          <div className={s.siteBar}><b>{name}</b><span>Index</span><span>About</span></div>
+        ) : (
+          <div className={s.siteBar}><Logo /><span>All works</span><span>Artists</span></div>
+        )}
+        <Link href={work.href} prefetch={false} className={s.exampleArt}><Artwork work={work} /></Link>
+        <div className={s.exampleCaption}>
+          <span><i>{work.title}</i>{!own && <small>{name}</small>}</span>
+          <Link href={work.href} prefetch={false}>
+            {own ? (work.auction ? "View auction on PND" : "Work details") : "View work"} <Arrow />
+          </Link>
         </div>
+        {!own && others.length > 0 && (
+          <div className={s.exampleMore}>
+            <span>More artists</span>
+            {others.map(other => (
+              <Link key={other.href} href={other.href} prefetch={false} aria-label={other.title}>
+                <Artwork work={other} />
+              </Link>
+            ))}
+          </div>
+        )}
       </div>
       <div className={s.exampleActions}>
         <div>

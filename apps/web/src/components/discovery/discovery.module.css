@@ -313,7 +313,7 @@
 .explain { max-width: 34em; padding-top: 1.25em; border-top: var(--line); margin-top: 2em; }
 .explain strong { font-weight: 600; }
 .explain p, .faq p { margin-top: .55em; color: var(--muted); line-height: 1.5; text-wrap: pretty; }
-.actions, .actions a, .example > div, .example a, .exampleActions, .exampleActions > *,
+.actions, .actions a, .exampleActions, .exampleActions > *,
 .head, .head > a, .noAuctions, .noAuctions a, .piece, .play, .faq a {
   display: flex;
   align-items: center;
@@ -327,26 +327,37 @@
   text-underline-offset: .2em;
 }
 
+/* Hosting preview: a small browser window. The two views differ in address
+   and in who leads the page. */
 .example {
   display: grid;
-  grid-template-rows: auto minmax(0, 1fr) auto;
-  gap: .85em;
-  padding: 1.75em;
+  grid-template-rows: auto auto minmax(0, 1fr) auto auto;
   background: #fff;
-  aspect-ratio: 1.22;
   color: #171714;
-  transition: color .3s, background .3s;
+  border: 1px solid #d9d9d4;
+  border-radius: 8px;
+  overflow: hidden;
+  aspect-ratio: 1.22;
   font-size: clamp(12px, .86vw, 17px);
 }
-
-.example[data-own="true"] { color: white; background: #171714; }
-.example > div, .exampleActions, .head, .noAuctions { justify-content: space-between; }
-.example > div { min-width: 0; overflow-wrap: anywhere; }
-.example > div > span { flex: none; }
-.example > div bdi { text-overflow: ellipsis; overflow: hidden; white-space: nowrap; }
-.example > a { justify-content: center; min-height: 0; }
-.example div i { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: italic 400 clamp(21px, 2.05vw, 54px)/1.1 var(--serif); letter-spacing: -.045em; }
-.example div a { flex: none; }
+.example a, .address, .siteBar, .exampleCaption, .exampleCaption > span, .exampleMore { display: flex; align-items: center; gap: .55em; min-width: 0; }
+.address { padding: .6em .9em; background: #efefeb; border-bottom: 1px solid #e2e2dd; font-size: .9em; color: #55564f; }
+.address > span { flex: none; width: 2.6em; height: .6em; background: radial-gradient(circle, #c9c9c3 .3em, transparent .32em) 0 50% / .95em .6em repeat-x; }
+.address bdi { flex: 1; text-align: center; padding: .2em .8em; background: #fff; border-radius: 99px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-right: 2.6em; }
+.siteBar { gap: 1.4em; padding: .9em 1.4em; border-bottom: 1px solid #ececE8; font-size: .9em; color: #6c6d66; }
+.siteBar svg { height: 1.05em; width: auto; color: #171714; margin-right: auto; }
+.siteBar b { margin-right: auto; color: #171714; font: italic 400 1.45em/1 var(--serif); letter-spacing: -.03em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.exampleArt { justify-content: center; min-height: 0; padding: 1em 1.4em 0; }
+.exampleCaption { justify-content: space-between; padding: .8em 1.4em 1em; }
+.exampleCaption > span { align-items: baseline; gap: .7em; }
+.exampleCaption i { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: italic 400 clamp(19px, 1.7vw, 44px)/1.1 var(--serif); letter-spacing: -.045em; }
+.exampleCaption small { color: #6c6d66; font-size: .9em; white-space: nowrap; }
+.exampleCaption > a { flex: none; }
+.exampleMore { gap: .7em; padding: .7em 1.4em; border-top: 1px solid #ececE8; font-size: .85em; color: #6c6d66; }
+.exampleMore span { margin-right: auto; }
+.exampleMore a { width: 2.6em; height: 2.6em; overflow: hidden; }
+.exampleMore a :is(img, video, span) { width: 100%; height: 100%; object-fit: cover; font-size: 0; }
+.exampleActions, .head, .noAuctions { justify-content: space-between; }
 .exampleActions { margin-top: 1.4em; font-size: clamp(12px, .89vw, 18px); }
 .exampleActions > div { padding: 4px; background: #e6e6e2; border-radius: 99px; gap: 0; }
 .exampleActions button { padding: .75em 1.3em; border-radius: 99px; }
@@ -472,7 +483,9 @@
   .tools > div:first-child > p, .seriesText p { font-size: 16px; }
   .explain { margin-top: 1.45em; }
   .actions { margin-top: 1.75em; }
-  .example { padding: 1.1em; gap: .5em; }
+  .example { aspect-ratio: auto; }
+  .exampleArt { height: 62vw; }
+  .siteBar, .exampleCaption, .exampleMore { padding-inline: .9em; }
   .exampleActions button { padding: .75em .95em; }
   .head { gap: 15px; flex-wrap: wrap; }
   .head > a { font-size: 13px; }
