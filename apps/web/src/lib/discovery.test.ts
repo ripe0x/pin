@@ -1,6 +1,6 @@
 import { test } from "node:test"
 import { strict as assert } from "node:assert"
-import { arrangeGallery, artistDirectory, distinctWorks } from "./discovery.ts"
+import { arrangeGallery, artistDirectory, distinctWorks, mintLine } from "./discovery.ts"
 import { editorialWorks } from "./discovery-editorial.ts"
 
 test("the central work keeps its proportions and position for mixed formats", () => {
@@ -56,4 +56,14 @@ test("editorial selections link to real work pages with distinct creator links",
   const artists = artistDirectory(works)
   assert.equal(artists.filter(work => work.artist.name === "b888b.eth").length, 1)
   assert.equal(artists.find(work => work.artist.name === "b888b.eth")?.title, "Departure")
+})
+
+test("mint line names the state a collector can act on", () => {
+  const snap = { minted: "17", cap: "256", mintStart: "100", mintEnd: "200" }
+  assert.deepEqual(mintLine(snap, 50), { state: "Mint upcoming", count: "17 of 256 minted", open: true })
+  assert.deepEqual(mintLine(snap, 150), { state: "Minting now", count: "17 of 256 minted", open: true })
+  assert.deepEqual(mintLine(snap, 200), { state: "Mint closed", count: "17 of 256 minted", open: false })
+  assert.equal(mintLine({ ...snap, minted: "256" }, 150).state, "Minted out")
+  assert.deepEqual(mintLine({ minted: "3", cap: "0", mintStart: "0", mintEnd: "0" }, 150),
+    { state: "Minting now", count: "3 minted", open: true })
 })

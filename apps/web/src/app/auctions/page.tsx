@@ -1,9 +1,17 @@
 import type { Metadata } from "next"
-import { Suspense } from "react"
-import { AuctionCard } from "@/components/auction/AuctionCard"
+import Link from "next/link"
+import { formatEther } from "viem"
+import { Icon } from "@/components/artist-page/PageChrome"
+import { Artwork } from "@/components/media/Artwork"
+import { resolveDisplayNames } from "@/lib/artist-queries"
+import { artistCredits } from "@/lib/discovery-data"
+import type { GalleryArtist } from "@/lib/discovery"
+import { getDisplayMedia, type DisplayMedia } from "@/lib/display-media"
+import { getRecentSettledAuctions } from "@/lib/indexer-queries"
 import { getOpenAuctions } from "@/lib/landing-auctions"
+import s from "@/components/discovery/pages.module.css"
 
-const TITLE = "Open auctions"
+const TITLE = "Auctions"
 const DESCRIPTION =
   "Every open auction across PND's artist-owned houses, plus how the contracts work: who deploys them, who owns them, and what happens if PND disappears."
 
@@ -18,48 +26,106 @@ export const metadata: Metadata = {
 // build artifact never freezes them.
 export const dynamic = "force-dynamic"
 
-export default function AuctionsPage() {
-  return (
-    <div className="px-6 py-12">
-      <section aria-labelledby="open-auctions" className="mx-auto max-w-6xl space-y-6">
-        <header className="space-y-3">
-          <p className="text-[11px] font-mono font-medium uppercase tracking-wider text-status-available">
-            Live availability
-          </p>
-          <h1 id="open-auctions" className="text-3xl font-semibold tracking-tight">
-            Open auctions
-          </h1>
-          <p className="max-w-2xl text-base text-fg-muted leading-relaxed">
-            Every auction currently open across PND&rsquo;s artist-owned
-            houses, soonest to end first.
-          </p>
-        </header>
-        <Suspense fallback={<ListingSkeleton />}>
-          <OpenAuctionsList />
-        </Suspense>
-      </section>
+type Lot = {
+  key: string
+  href: string
+  title: string
+  media: DisplayMedia
+  artist?: GalleryArtist
+  seller: string
+  lot: string
+  priceWei: string
+  status: string
+}
 
-      <div className="mx-auto mt-20 max-w-2xl space-y-8 border-t border-gray-200 pt-12">
-      <header className="space-y-5">
-        <h2 className="text-2xl sm:text-3xl font-semibold tracking-tight">
-          How artist-owned auctions work
-        </h2>
-        <p className="text-base text-fg-muted leading-relaxed">
+type Search = Promise<{ view?: string; sort?: string }>
+
+export default async function AuctionsPage({ searchParams }: { searchParams: Search }) {
+  const { view, sort } = await searchParams
+  const settled = view === "settled"
+  const byPrice = sort === "price"
+  const lots = await (settled ? settledLots() : openLots())
+  if (lots && byPrice) lots.sort((a, b) => Number(BigInt(a.priceWei) - BigInt(b.priceWei)))
+  const href = (next: { view?: string; sort?: string }) => {
+    const params = new URLSearchParams()
+    if (next.view) params.set("view", next.view)
+    if (next.sort) params.set("sort", next.sort)
+    return params.size ? `/auctions?${params}` : "/auctions"
+  }
+
+  return (
+    <div className={s.page}>
+      <header className={s.head}>
+        <h1>Auctions</h1>
+        <nav className={s.options} aria-label="Auctions">
+          <div>
+            <Link href={href({ sort })} aria-current={settled ? undefined : "page"}>Open</Link>
+            <Link href={href({ view: "settled", sort })} aria-current={settled ? "page" : undefined}>Settled</Link>
+          </div>
+          {lots && lots.length > 1 && (
+            <Link className={s.sort} href={href({ view, sort: byPrice ? undefined : "price" })}>
+              {byPrice ? (settled ? "Newest first" : "Ending soonest") : "Sort by price"}
+            </Link>
+          )}
+        </nav>
+      </header>
+
+      {lots === null ? (
+        <p className={s.empty}>Live availability is temporarily unavailable. Try again shortly.</p>
+      ) : lots.length === 0 ? (
+        <p className={s.empty}>{settled ? "No settled auctions yet." : "No auctions are open right now."}</p>
+      ) : (
+        <div className={s.records}>
+          <div className={s.recordHead} aria-hidden="true">
+            <span>Work</span>
+            <span>Artist</span>
+            <span>Lot</span>
+            <span>{settled ? "Winning bid" : "Price"}</span>
+          </div>
+          {lots.map((lot) => (
+            <div className={s.record} key={lot.key}>
+              <Link href={lot.href} prefetch={false} className={s.title}>
+                <span className={s.thumb}>
+                  <Artwork media={lot.media} alt={lot.title} className="h-full w-full object-contain object-left" />
+                </span>
+                <span>{lot.title}</span>
+              </Link>
+              {lot.artist ? (
+                <Link href={lot.artist.href} prefetch={false} className={s.credit}>
+                  <bdi>{lot.artist.name}</bdi> <Icon name="arrow" />
+                </Link>
+              ) : (
+                <span className={s.credit}>Listed by {lot.seller}</span>
+              )}
+              <span className={s.lot}>#{lot.lot}</span>
+              <Link href={lot.href} prefetch={false} className={s.price} aria-label={`Open ${lot.title}`}>
+                <span>
+                  {formatEth(lot.priceWei)}
+                  <small>{lot.status}</small>
+                </span>
+                <span className={s.round}><Icon name="arrow" /></span>
+              </Link>
+            </div>
+          ))}
+        </div>
+      )}
+
+      <section className={s.guide} aria-labelledby="auction-guide">
+              <h2 id="auction-guide">How artist-owned auctions work</h2>
+        <p>
           PND lets an artist deploy and run their own onchain auction
           contract. This is a plain-language guide to how that works.
         </p>
-        <p className="text-base text-fg-muted leading-relaxed">
+        <p>
           The mechanics here are not exotic. They are an ERC-721 reserve
           auction with anti-snipe protection. The difference is who owns
           the contract.
         </p>
-      </header>
-
-      <section className="space-y-4">
-        <h2 className="text-xl sm:text-2xl font-semibold tracking-tight pt-4">
+      
+              <h3>
           What the contract does
-        </h2>
-        <p className="text-base text-fg-muted leading-relaxed">
+        </h3>
+        <p>
           An auction house contract holds NFTs you list, accepts ETH
           bids, enforces the reserve price and the 5% minimum bid
           increment, extends the auction by 15 minutes when a bid lands
@@ -67,106 +133,96 @@ export default function AuctionsPage() {
           the NFT to the winning bidder and the ETH to you, minus any
           protocol fee that was set when the contract was deployed.
         </p>
-        <p className="text-base text-fg-muted leading-relaxed">
+        <p>
           One contract per owner. One auction per token at a time.
           ETH-only. ERC-721 today, plus ERC-1155 on the newer V2 contract.
         </p>
-      </section>
-
-      <section className="space-y-4">
-        <h2 className="text-xl sm:text-2xl font-semibold tracking-tight pt-4">
+      
+              <h3>
           Who deploys it
-        </h2>
-        <p className="text-base text-fg-muted leading-relaxed">
+        </h3>
+        <p>
           You do. A factory contract handles the deployment. You sign one
           transaction and you get back an auction house contract that is
           yours. The transaction is cheap because the factory uses a
           minimal-proxy clone, so the per-deploy cost is closer to a
           token transfer than to deploying a full contract.
         </p>
-        <p className="text-base text-fg-muted leading-relaxed">
+        <p>
           The factory only lets one auction house exist per wallet. If
           you already have one, the factory will point you to it instead
           of deploying a second.
         </p>
-      </section>
-
-      <section className="space-y-4">
-        <h2 className="text-xl sm:text-2xl font-semibold tracking-tight pt-4">
+      
+              <h3>
           Who owns it
-        </h2>
-        <p className="text-base text-fg-muted leading-relaxed">
+        </h3>
+        <p>
           The wallet that called the factory. That is locked at deploy
           time. The owner cannot be transferred and cannot be renounced.
           PND has no admin role, no upgrade path, no pause switch, and
           no ability to change any of the contract&rsquo;s parameters
           after deployment.
         </p>
-        <p className="text-base text-fg-muted leading-relaxed">
+        <p>
           If you want different terms, you deploy a new contract under a
           different wallet from a different factory.
         </p>
-      </section>
-
-      <section className="space-y-4">
-        <h2 className="text-xl sm:text-2xl font-semibold tracking-tight pt-4">
+      
+              <h3>
           How listing works
-        </h2>
-        <p className="text-base text-fg-muted leading-relaxed">
-          You call <code className="font-mono text-sm">createAuction</code>{" "}
+        </h3>
+        <p>
+          You call <code>createAuction</code>{" "}
           on your house with the NFT&rsquo;s contract address, its token
           ID, a duration, and a reserve price. The contract takes
           custody of the NFT in the same transaction.
         </p>
-        <p className="text-base text-fg-muted leading-relaxed">
+        <p>
           The clock does not start when you list. It starts on the first
           bid that meets the reserve. Before that first bid, you can
           edit the reserve price, cancel the auction, or just leave it
           sitting.
         </p>
-      </section>
-
-      <section className="space-y-4">
-        <h2 className="text-xl sm:text-2xl font-semibold tracking-tight pt-4">
+      
+              <h3>
           How bidding works
-        </h2>
-        <p className="text-base text-fg-muted leading-relaxed">
+        </h3>
+        <p>
           Anyone can bid. The first bid must meet or beat the reserve.
           Every later bid must beat the current high bid by at least 5%.
           When a new bid lands, the previous bidder is automatically
           refunded their ETH in the same transaction.
         </p>
-        <p className="text-base text-fg-muted leading-relaxed">
+        <p>
           If a bid arrives in the last 15 minutes, the auction extends
           by another 15 minutes. This keeps sniping at the last second
           from being a winning strategy.
         </p>
-        <p className="text-base text-fg-muted leading-relaxed">
+        <p>
           If a refund to a previous bidder ever fails (some smart-contract
           wallets reject the direct send), the refund is held inside the
           contract and that bidder can withdraw it at any time.
         </p>
-      </section>
-
-      <section className="space-y-4">
-        <h2 className="text-xl sm:text-2xl font-semibold tracking-tight pt-4">
+      
+              <h3>
           How settlement works
-        </h2>
-        <p className="text-base text-fg-muted leading-relaxed">
+        </h3>
+        <p>
           After the timer runs out, anyone can call{" "}
-          <code className="font-mono text-sm">endAuction</code>. That
+          <code>endAuction</code>. That
           single transaction transfers the NFT to the winning bidder and
           sends the ETH to you, minus the protocol fee if one was set
           when your house was deployed. The factory PND deploys from
           today sets that fee to zero.
         </p>
-        <p className="text-base text-fg-muted leading-relaxed">
+        <p>
           You do not have to be the one to settle. A collector,
           observer, or PND&rsquo;s frontend can call it on your behalf.
           Once settled, the slot is cleared and you can list the same
           token again later if you want.
         </p>
-        <p className="text-base text-fg-muted leading-relaxed">
+        <p>
           The V2 contract settles a little differently: it only pays you
           once the NFT has actually reached the winner. If that delivery
           fails, for example a paused collection or a wallet that
@@ -174,13 +230,11 @@ export default function AuctionsPage() {
           retried until it goes through, so a bad delivery can never
           take your NFT without paying you.
         </p>
-      </section>
-
-      <section className="space-y-4">
-        <h2 className="text-xl sm:text-2xl font-semibold tracking-tight pt-4">
+      
+              <h3>
           What PND&rsquo;s frontend does
-        </h2>
-        <p className="text-base text-fg-muted leading-relaxed">
+        </h3>
+        <p>
           The frontend is a convenience layer. It lets you deploy your
           house in one click, list NFTs without opening a block explorer,
           browse other artists&rsquo; houses, place bids, see live
@@ -188,21 +242,19 @@ export default function AuctionsPage() {
           template that reads a single house directly, so an artist can
           point collectors at their own URL.
         </p>
-        <p className="text-base text-fg-muted leading-relaxed">
+        <p>
           The frontend reads the contracts. It is not in the path of any
           transaction. Bids are signed by the bidder and sent to the
           contract directly. ETH and NFTs never pass through PND.
         </p>
-      </section>
-
-      <section className="space-y-4">
-        <h2 className="text-xl sm:text-2xl font-semibold tracking-tight pt-4">
+      
+              <h3>
           What happens if PND&rsquo;s frontend disappears
-        </h2>
-        <p className="text-base text-fg-muted leading-relaxed">
+        </h3>
+        <p>
           The auction contracts keep working.
         </p>
-        <p className="text-base text-fg-muted leading-relaxed">
+        <p>
           You can list, cancel, settle, recover stuck tokens, and edit
           reserves directly against the contract from a block explorer
           or any wallet&rsquo;s contract-interaction view. Bidders can
@@ -210,19 +262,17 @@ export default function AuctionsPage() {
           the same way. The contracts have no dependency on PND being
           online.
         </p>
-        <p className="text-base text-fg-muted leading-relaxed">
+        <p>
           Anyone can also build a new frontend on top of the same
           contracts. The factory and the houses are public and
           permissionless to read. Other interfaces can coexist with
           PND&rsquo;s, replace it, or specialize in a slice of it.
         </p>
-      </section>
-
-      <section className="space-y-4">
-        <h2 className="text-xl sm:text-2xl font-semibold tracking-tight pt-4">
+      
+              <h3>
           Why this is useful
-        </h2>
-        <p className="text-base text-fg-muted leading-relaxed">
+        </h3>
+        <p>
           You own the selling layer for your own work. The contract
           cannot be reassigned away from you, the fee is whatever was
           set at deploy and cannot be raised on you, and listings cannot
@@ -231,34 +281,32 @@ export default function AuctionsPage() {
           changes terms, none of that affects auctions that live in
           your own contract.
         </p>
-        <p className="text-base text-fg-muted leading-relaxed">
+        <p>
           Provenance reads cleanly too. The collector record points at
           your contract, not at a marketplace router.
         </p>
-      </section>
-
-      <section className="space-y-4">
-        <h2 className="text-xl sm:text-2xl font-semibold tracking-tight pt-4">
+      
+              <h3>
           Tradeoffs vs a shared platform contract
-        </h2>
-        <p className="text-base text-fg-muted leading-relaxed">
+        </h3>
+        <p>
           A shared marketplace already has an audience, a search index,
           a feed, and a brand collectors recognize. An artist-owned
           contract has whoever the artist brings. Distribution is the
           honest tradeoff.
         </p>
-        <p className="text-base text-fg-muted leading-relaxed">
+        <p>
           You also take on a little operational responsibility. You
           (or your collector, or PND&rsquo;s frontend) call settle,
           you decide reserves, you decide when to list. The contract
           will not chase a buyer for you.
         </p>
-        <p className="text-base text-fg-muted leading-relaxed">
+        <p>
           Liquidity does not pool. Your house is not part of a global
           order book. For some artists that is a feature; for others
           it is a real cost.
         </p>
-        <p className="text-base text-fg-muted leading-relaxed">
+        <p>
           A platform can still add taste, curation, context, and a
           collector relationship around your contract. Those things
           do not require owning the contract itself. Artist-owned
@@ -266,75 +314,84 @@ export default function AuctionsPage() {
           platform existing forever, not about replacing what platforms
           actually do well.
         </p>
-      </section>
-
-      <section className="space-y-4">
-        <h2 className="text-xl sm:text-2xl font-semibold tracking-tight pt-4">
+      
+              <h3>
           Getting started
-        </h2>
-        <p className="text-base text-fg-muted leading-relaxed">
+        </h3>
+        <p>
           Deploy your house at{" "}
-          <a
-            href="/auction/new"
-            className="underline hover:text-fg transition-colors"
-          >
+          <a href="/auction/new">
             /auction/new
           </a>
           . If you want a dedicated site for your auctions, see{" "}
-          <a
-            href="/sites"
-            className="underline hover:text-fg transition-colors"
-          >
+          <a href="/sites">
             /sites
           </a>
           .
         </p>
       </section>
-      </div>
     </div>
   )
 }
 
-async function OpenAuctionsList() {
-  const shelf = await getOpenAuctions().catch(() => null)
+async function openLots(): Promise<Lot[] | null> {
+  const cards = await getOpenAuctions().catch(() => null)
+  if (!cards) return null
   const now = Math.floor(Date.now() / 1000)
-  const items = shelf ?? []
-
-  if (shelf === null) {
-    return (
-      <div className="rounded-md border border-gray-200 p-5">
-        <p className="text-sm text-fg-muted">
-          Live availability is temporarily unavailable. Try again shortly.
-        </p>
-      </div>
-    )
-  }
-  if (items.length === 0) {
-    return (
-      <div className="rounded-md border border-gray-200 p-5">
-        <p className="text-sm text-fg-muted">No auctions are open right now.</p>
-      </div>
-    )
-  }
-  return (
-    <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-      {items.map((item) => (
-        <AuctionCard
-          key={`auction:${item.house}:${item.auctionId}`}
-          card={item}
-          now={now}
-        />
-      ))}
-    </ul>
-  )
+  const credits = await artistCredits(cards.map((c) => ({ contract: c.tokenContract, tokenId: c.tokenId })))
+  return cards.map((c) => ({
+    key: `${c.house}:${c.auctionId}`,
+    href: `/${c.tokenContract}/${c.tokenId}`,
+    title: c.title ?? `Token #${c.tokenId}`,
+    media: c.artwork,
+    artist: credits.get(`${c.tokenContract.toLowerCase()}:${c.tokenId}`),
+    seller: c.sellerLabel,
+    lot: c.auctionId,
+    priceWei: c.priceWei,
+    status: !c.hasBid
+      ? "Reserve"
+      : c.endTime > now
+        ? `Current bid · Ends in ${endsIn(c.endTime - now)}`
+        : "Ended · Awaiting settlement",
+  }))
 }
 
-function ListingSkeleton() {
-  return (
-    <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3" aria-label="Loading auctions">
-      {Array.from({ length: 6 }).map((_, i) => (
-        <li key={i} className="aspect-square skeleton rounded-md" />
-      ))}
-    </ul>
-  )
+async function settledLots(): Promise<Lot[] | null> {
+  const rows = await getRecentSettledAuctions().catch(() => null)
+  if (!rows) return null
+  const refs = rows.map((r) => ({ contract: r.tokenContract, tokenId: r.tokenId }))
+  const [media, credits, names] = await Promise.all([
+    getDisplayMedia(refs).catch(() => new Map<string, DisplayMedia>()),
+    artistCredits(refs),
+    resolveDisplayNames(rows.map((r) => r.seller)).catch(() => new Map<string, string>()),
+  ])
+  return rows.map((r) => {
+    const key = `${r.tokenContract}:${r.tokenId}`
+    return {
+      key: `${r.house}:${r.auctionId}`,
+      href: `/auction/${r.house}/${r.auctionId}`,
+      title: r.title ?? `Token #${r.tokenId}`,
+      media: media.get(key) ?? { kind: "none" },
+      artist: credits.get(key),
+      seller: names.get(r.seller) ?? `${r.seller.slice(0, 6)}…${r.seller.slice(-4)}`,
+      lot: r.auctionId,
+      priceWei: r.amountWei,
+      status: new Date(r.settledAt * 1000).toLocaleDateString("en-US", {
+        month: "short",
+        day: "numeric",
+        year: "numeric",
+      }),
+    }
+  })
+}
+
+function formatEth(wei: string): string {
+  const value = Number(formatEther(BigInt(wei)))
+  return `${value.toLocaleString("en-US", { maximumFractionDigits: value >= 1 ? 3 : 4 })} ETH`
+}
+
+function endsIn(seconds: number): string {
+  if (seconds < 3600) return `${Math.max(1, Math.ceil(seconds / 60))}m`
+  if (seconds < 86_400) return `${Math.ceil(seconds / 3600)}h`
+  return `${Math.ceil(seconds / 86_400)}d`
 }

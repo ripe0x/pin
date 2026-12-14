@@ -15,6 +15,22 @@ export type GalleryWork = {
   auction?: { seller: string; price: string; hasBid: boolean }
 }
 
+/** Mint state and count line for a collection. Snapshot fields are decimal strings; "0" means unset. */
+export function mintLine(
+  snap: { minted: string; cap: string; mintStart: string; mintEnd: string },
+  now: number,
+) {
+  const minted = Number(snap.minted)
+  const cap = Number(snap.cap)
+  const count = cap ? `${minted} of ${cap} minted` : `${minted} minted`
+  const state =
+    cap && minted >= cap ? "Minted out"
+    : Number(snap.mintEnd) && now >= Number(snap.mintEnd) ? "Mint closed"
+    : Number(snap.mintStart) > now ? "Mint upcoming"
+    : "Minting now"
+  return { state, count, open: state === "Minting now" || state === "Mint upcoming" }
+}
+
 /** A profile is keyed by its destination. Two artists may choose the same display name. */
 export function artistDirectory(works: GalleryWork[]) {
   const artists = new Map<string, GalleryWork & { artist: GalleryArtist }>()

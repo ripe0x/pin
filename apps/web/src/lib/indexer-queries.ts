@@ -1873,3 +1873,48 @@ export async function getCollectionMintFeedFromIndexer(
     }))
   })
 }
+
+export type RecentSettledAuction = {
+  house: string
+  auctionId: string
+  tokenContract: string
+  tokenId: string
+  title: string | null
+  seller: string
+  amountWei: string
+  settledAt: number
+}
+
+/** Latest settled lots across PND auction houses, newest first. */
+export async function getRecentSettledAuctions(limit = 40): Promise<RecentSettledAuction[] | null> {
+  if (INDEXER_DISABLED || !sql) return null
+  const db = sql
+  return withTimeout(async () => {
+    const rows = (await db.unsafe(
+      `SELECT lower(a.house) AS house, a.auction_id::text AS auction_id,
+              lower(a.token_contract) AS token_contract, a.token_id::text AS token_id,
+              lower(a.seller) AS seller, a.amount::text AS amount,
+              a.settled_at_time::text AS settled_at, m.name
+       FROM ${INDEXER_SCHEMA}.pnd_auctions a
+       LEFT JOIN token_metadata m
+         ON m.contract = lower(a.token_contract) AND m.token_id = a.token_id::text
+       WHERE a.status = 'settled' AND a.winner IS NOT NULL
+       ORDER BY a.settled_at_time DESC
+       LIMIT $1`,
+      [limit],
+    )) as Array<{
+      house: string; auction_id: string; token_contract: string; token_id: string
+      seller: string; amount: string; settled_at: string; name: string | null
+    }>
+    return rows.map((r) => ({
+      house: r.house,
+      auctionId: r.auction_id,
+      tokenContract: r.token_contract,
+      tokenId: r.token_id,
+      title: r.name,
+      seller: r.seller,
+      amountWei: r.amount,
+      settledAt: Number(r.settled_at),
+    }))
+  })
+}

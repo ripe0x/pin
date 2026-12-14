@@ -70,15 +70,13 @@ const indexedWorks = unstable_cache(async (): Promise<GalleryWork[]> => {
   })).filter(work => work.image)
 }, ["gallery-indexed-works-v1"], { revalidate: 120 })
 
-async function auctionWorks(full: boolean): Promise<GalleryWork[]> {
-  if (!sql) return []
-  const now = Date.now() / 1000
-  const cards = (await (full ? getOpenAuctions() : getAuctionShelf()))
-    .filter(card => !card.endTime || card.endTime > now)
-  if (!cards.length) return []
-
-  // Same attribution order as the token page. Never infer authorship from
-  // the listing wallet when the worker and shared contracts have no record.
+/**
+ * Artist per token, keyed `contract:tokenId` (lowercase contract). Same
+ * attribution order as the token page. Never infer authorship from the
+ * listing wallet when the worker and shared contracts have no record.
+ */
+export async function artistCredits(tokens: { contract: string; tokenId: string }[]) {
+  if (!sql || !tokens.length) return new Map<string, GalleryArtist>()
   const db = sql
   const credits = await withTimeout(async () => db.unsafe<AttributedToken[]>(`
     WITH wanted AS (
@@ -96,10 +94,19 @@ async function auctionWorks(full: boolean): Promise<GalleryWork[]> {
     FROM creators c
     LEFT JOIN ens_identities e ON e.address = c.artist
     WHERE c.artist IS NOT NULL AND c.artist <> $3
-  `, [cards.map(c => c.tokenContract.toLowerCase()), cards.map(c => c.tokenId), zeroAddress]))
-  const creators = new Map((credits ?? []).map(c => [
+  `, [tokens.map(t => t.contract.toLowerCase()), tokens.map(t => t.tokenId), zeroAddress]))
+  return new Map((credits ?? []).map(c => [
     `${c.contract}:${c.token_id}`, profile(c.artist, c.ens_name),
   ]))
+}
+
+async function auctionWorks(full: boolean): Promise<GalleryWork[]> {
+  if (!sql) return []
+  const now = Date.now() / 1000
+  const cards = (await (full ? getOpenAuctions() : getAuctionShelf()))
+    .filter(card => !card.endTime || card.endTime > now)
+  if (!cards.length) return []
+  const creators = await artistCredits(cards.map(c => ({ contract: c.tokenContract, tokenId: c.tokenId })))
   return cards.map(card => ({
     ...preview(card.artwork),
     href: `/${card.tokenContract}/${card.tokenId}`,

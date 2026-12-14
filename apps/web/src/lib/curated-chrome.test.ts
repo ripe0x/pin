@@ -62,13 +62,14 @@ test("trailing slash still resolves immersive", () => {
   assert.equal(chromeForPath("/mint/homage/").navbar, "overlay-dark")
 })
 
-test("token pages keep standard chrome", () => {
-  assert.deepEqual(chromeForPath("/mint/homage/123"), DEFAULT)
-  assert.deepEqual(chromeForPath(`/mint/${HOMAGE}/123`), DEFAULT)
+test("curated piece pages, including homage's, use the gallery shell", () => {
+  for (const p of ["/mint/homage/123", `/mint/${HOMAGE}/123`, "/mint/vouch", "/mint/vouch/12"]) {
+    assert.deepEqual(chromeForPath(p), { navbar: "gallery", footer: false, padTop: false }, p)
+  }
 })
 
 test("other routes keep standard chrome", () => {
-  for (const p of ["/mint", "/mint/vouch", "/mint/vouch/12", "/artist/0xabc/log", "/homage"]) {
+  for (const p of ["/mint", "/artist/0xabc/log", "/homage"]) {
     assert.deepEqual(chromeForPath(p), DEFAULT, p)
   }
 })
@@ -107,4 +108,22 @@ test("other /collections/<address> pages keep standard chrome", () => {
   assert.deepEqual(chromeForPath("/collections/0x3333333333333333333333333333333333333333"), DEFAULT)
   // Token sub-pages under a NON-homage collection stay standard.
   assert.deepEqual(chromeForPath("/collections/0x3333333333333333333333333333333333333333/7"), DEFAULT)
+})
+
+test("public listing, collection and work pages use the gallery shell", () => {
+  const GALLERY_SHELL = { navbar: "gallery", footer: false, padTop: false }
+  for (const path of [
+    "/auctions",
+    "/collections",
+    "/mint/form-of-solitude",
+    "/mint/form-of-solitude/3",
+    "/0x5f7a68f0549464dd524ab5670f6d83c26f2d48a0/79",
+    "/somefoundationhandle/12",
+  ]) {
+    assert.deepEqual(chromeForPath(path), GALLERY_SHELL, path)
+  }
+  // App routes with a numeric second segment keep their own chrome.
+  for (const path of ["/editions/5", "/auction/new", "/catalog/12", "/docs/3", "/mint/form-of-solitude/3/live"]) {
+    assert.deepEqual(chromeForPath(path), DEFAULT, path)
+  }
 })
