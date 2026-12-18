@@ -1,4 +1,6 @@
 import type { Metadata } from "next"
+import { artistMetadata, workCount } from "@/lib/artist-metadata"
+import { shortAddress } from "@/lib/collection"
 import { Suspense } from "react"
 import { redirect } from "next/navigation"
 import type { Address } from "viem"
@@ -25,21 +27,26 @@ const ADDRESS_RE = /^0x[a-fA-F0-9]{40}$/
 
 async function resolveParam(raw: string): Promise<string | null> {
   const decoded = decodeURIComponent(raw)
-  if (ADDRESS_RE.test(decoded)) return decoded
+  if (ADDRESS_RE.test(decoded)) return decoded.toLowerCase()
 
   // Try ENS resolution
   const resolved = await resolveEnsAddress(decoded)
-  return resolved ?? null
+  return resolved?.toLowerCase() ?? null
 }
 
 export async function generateMetadata({ params }: { params: Params }): Promise<Metadata> {
   const { address: raw } = await params
   const fallback = (!sql || raw === "anton-dubrovin") && editorialPage(raw)
-  if (fallback && fallback.items.length) return { title: fallback.name }
+  if (fallback && fallback.items.length) {
+    return artistMetadata({
+      id: fallback.address, name: fallback.name,
+      description: fallback.statement || workCount(fallback.items.length) + " by " + fallback.name,
+    })
+  }
   const address = await resolveParam(raw)
 
   if (!address) {
-    return { title: `Could not resolve "${decodeURIComponent(raw)}"` }
+    return { title: "Artist not found", robots: { index: false, follow: false } }
   }
 
   try {
@@ -48,30 +55,15 @@ export async function generateMetadata({ params }: { params: Params }): Promise<
       getCachedTokenRefs(address),
       readArtistPage(address),
     ])
-    const totalWorks = refs.length
-
     const name = stored.selection?.name || identity.displayName
-    const description =
-      stored.selection?.statement || `${totalWorks} ${totalWorks === 1 ? "work" : "works"} by ${name}`
-    return {
-      title: name,
-      description,
-      openGraph: {
-        title: name,
-        description,
-        type: "profile",
-      },
-      twitter: {
-        card: "summary_large_image",
-        title: name,
-        description,
-      },
-      ...(totalWorks === 0 && {
-        robots: { index: false, follow: false },
-      }),
-    }
+    return artistMetadata({
+      id: address, name, revision: stored.revision,
+      description: stored.selection?.statement || workCount(refs.length) + " by " + name,
+      empty: !refs.length,
+    })
   } catch {
-    return { title: `${address.slice(0, 6)}…${address.slice(-4)}` }
+    const name = shortAddress(address)
+    return artistMetadata({ id: address, name, description: "Art by " + name + " on PND" })
   }
 }
 

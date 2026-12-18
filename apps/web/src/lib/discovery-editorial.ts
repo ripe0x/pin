@@ -4,7 +4,11 @@ import { resolveMintCollection } from "@/lib/mint-collections"
 // Editorial selections from the work pages. A link identifies the source
 // token and its description, never a current listing or an artist endorsement.
 export function editorialWorks(): GalleryWork[] {
-  const ripe = { name: "ripe", href: "/artist/ripe0x.eth" }
+  const ripe = {
+    name: "ripe",
+    ens: "ripe0x.eth",
+    href: "/artist/0xcb43078c32423f5348cab5885911c3b5fae217f9",
+  }
   const b888b = { name: "b888b.eth", href: "/artist/0xfc8f57a04f4df6f167599162bf5fdaa098ac18cc" }
   const form = resolveMintCollection("form-of-solitude")
   const works: GalleryWork[] = [
