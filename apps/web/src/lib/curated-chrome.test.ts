@@ -33,12 +33,9 @@ test("gallery navigation covers discovery, artist pages and public Studio tools"
     "/works",
     "/artist/0xabc",
     "/sites",
-    "/backups",
     "/guides",
-    "/studio/files",
-    "/studio/plan/auction",
-    "/studio/plan/collection",
     "/studio",
+    "/studio/create",
     "/studio/page-editor",
     "/studio/0xabc/artist-page",
   ])

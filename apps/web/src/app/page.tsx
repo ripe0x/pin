@@ -17,12 +17,12 @@ export const metadata: Metadata = {
 export const dynamic = "force-dynamic"
 
 const questions = [
-  ["What happens if PND goes offline?", "Your contracts stay on Ethereum. A gallery you host yourself can stay online. Keep copies of your files and check which services your artwork uses.", "/backups", "Back up your artwork"],
+  ["What happens if PND goes offline?", "Your contracts stay on Ethereum. A gallery you host yourself can stay online. Keep copies of your files and check which services your artwork uses.", "/dependency", "Open dependency report"],
   ["Do I need a website?", "No. Connect your wallet to publish indexed works on PND. You can also download your gallery and host it on your own domain.", "/studio/page-editor", "Edit artist page"],
-  ["How do I run my own auction?", "Create an auction house with your wallet, choose a work and set the reserve and duration. Collectors can bid on PND. To accept bids on your own site, fork and deploy the open-source template.", "/studio/plan/auction", "Plan an auction"],
-  ["Can I release generative art?", "Yes. A generative collection needs a renderer, the program that draws each work. Deploy a compatible renderer, then connect it in the studio.", "/studio/plan/collection", "Plan a collection"],
-  ["What should I save for a generative work?", "Save the source code, the libraries it uses, the seed for each work and a reference image. Include instructions for running it.", "/backups", "Back up your artwork"],
-  ["Can I use the auction template for a mint?", "The auction template supports bidding. A collection mint needs its own sale contract and mint page.", "/sites", "Compare hosting options"],
+  ["How do I run my own auction?", "Create an auction house with your wallet, choose a work and set the reserve and duration. Collectors can bid on PND. To accept bids on your own site, fork and deploy the open-source template.", "/auction/new", "Start an auction"],
+  ["Can I release generative art?", "Yes. A generative collection needs a renderer, the program that draws each work. Deploy a compatible renderer, then connect it in the studio.", "/studio/create", "Create a collection"],
+  ["What should I save for a generative work?", "Save the source code, the libraries it uses, the seed for each work and a reference image. Include instructions for running it.", "/docs/surface/guides/surface-v2", "Surface guide"],
+  ["Can I use the auction template for a mint?", "The auction template supports bidding. A collection mint needs its own sale contract and mint page.", "/sites", "How artist sites work"],
 ]
 
 async function RecentReleases() {
@@ -55,15 +55,15 @@ export default async function HomePage() {
       <div className={s.landing}>
         <section id="artist-tools" className={s.tools}>
           <div>
-            <h1>Own your contracts.<br /><i>Choose your host.</i></h1>
-            <p>Use PND to back up your artwork, release collections and run auctions. Publish your artist page on PND or download a gallery for your own site.</p>
+            <h1>Own the systems<br /><i>around your work.</i></h1>
+            <p>Use PND to publish your work, release collections, and run auctions. As you take on more yourself, you can keep the same contracts and rely less on PND.</p>
             <div className={s.explain}>
               <strong>One auction on two sites</strong>
-              <p>Collectors can bid on PND and on a site you host. Both sites use the same auction contract.</p>
+              <p>A collector can bid on PND and another can outbid them on your site. Your auction house on Ethereum records both bids.</p>
             </div>
             <div className={s.actions}>
               <Link href="/studio/page-editor">Edit artist page <Arrow /></Link>
-              <Link href="/sites">Auction hosting <Arrow /></Link>
+              <Link href="/sites">Set up your site <Arrow /></Link>
             </div>
           </div>
           <Hosting work={gallery[0]} />
@@ -96,7 +96,7 @@ export default async function HomePage() {
         <section className={s.faq}>
           <div>
             <h2>Artist <i>FAQ</i></h2>
-            <p>Hosting, backups, contracts and generative art.</p>
+            <p>Artist sites, contracts, and generative art.</p>
             <Link href="/studio">Open artist studio <Arrow /></Link>
             <Link href="/about">About PND <Arrow /></Link>
           </div>

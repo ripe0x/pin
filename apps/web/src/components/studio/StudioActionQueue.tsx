@@ -11,10 +11,7 @@ import { studioToolHref } from "@/lib/studio-tools"
  * "Needs attention" items at the top of the studio dashboard.
  *
  * RPC BUDGET (hard invariant — do not grow this silently): one
- * pg-cached /api/seller-listings fetch + one houseOf read + one
- * pg/ENS-cached /api/artist/[address]/ens-url fetch, all owner-only.
- * These are exactly the reads the old artist-page panels paid on every
- * self-visit; they now fire once, here, on a deliberate studio visit.
+ * pg-cached /api/seller-listings fetch and one houseOf read, both owner-only.
  * A new item must be fed by a static link, an existing indexer-backed
  * API, or an already-firing read — never a fresh chain read.
  */
@@ -49,25 +46,6 @@ export function StudioActionQueue({ address }: { address: string }) {
   const { factoryAddress, houseAddress, isLoading: houseLoading } =
     useResolvedArtistHouse(isOwner ? address : undefined)
 
-  // Artist site — ENS `url` text record via the existing API route,
-  // same read the old SitePanel fired on every artist-page visit.
-  const [siteUrl, setSiteUrl] = useState<string | null | undefined>(undefined)
-  useEffect(() => {
-    if (!isOwner) return
-    let cancelled = false
-    fetch(`/api/artist/${address}/ens-url`)
-      .then((r) => r.json())
-      .then(({ url }: { url: string | null }) => {
-        if (!cancelled) setSiteUrl(url ?? null)
-      })
-      .catch(() => {
-        if (!cancelled) setSiteUrl(null)
-      })
-    return () => {
-      cancelled = true
-    }
-  }, [isOwner, address])
-
   if (!isOwner) return null
 
   const items: { key: string; text: string; href: string; cta: string; urgent?: boolean }[] = []
@@ -88,15 +66,6 @@ export function StudioActionQueue({ address }: { address: string }) {
       text: "You have not deployed your Sovereign auction house yet.",
       href: studioToolHref(address, "auctions"),
       cta: "Deploy",
-    })
-  }
-
-  if (siteUrl === null) {
-    items.push({
-      key: "site",
-      text: "No artist site is linked from your ENS profile.",
-      href: studioToolHref(address, "site"),
-      cta: "Set up",
     })
   }
 

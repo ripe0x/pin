@@ -117,7 +117,7 @@ export function Gallery({ works }: { works: GalleryWork[] }) {
         <Stepper index={index} count={usable.length} onMove={move} label="artwork" />
       </div>
       <div className={s.promise}>
-        <p>Run auctions and release generative art with your own contracts. Host on PND or your own site.</p>
+        <p>Run auctions and release generative art with your own contracts. Collectors can bid on PND and on your own site.</p>
         <a href="#artist-tools">Artist tools <Arrow angle={90} /></a>
       </div>
       <dialog ref={dialog} aria-label={active.title} className={s.expanded}

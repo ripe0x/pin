@@ -4,10 +4,17 @@ export function Faq() {
   return (
     <section className="hosting-questions">
       <div>
-        <h2>Auction hosting</h2>
-        <p>All three options use your auction house. Your existing bids and sale terms stay on the same contract.</p>
+        <h2>Artist sites</h2>
       </div>
       <div>
+        <details>
+          <summary>What happens if PND goes offline?</summary>
+          <p>
+            Your site reads your auction house directly from Ethereum. Collectors can keep bidding
+            as long as your site and its connection to Ethereum are available. Artwork files may
+            depend on other services. Check them in the <Link href="/dependency">dependency report</Link>.
+          </p>
+        </details>
         <details>
           <summary>What does the open-source site show?</summary>
           <p>

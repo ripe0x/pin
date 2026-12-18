@@ -787,8 +787,8 @@ export function Editor({
               <small>
                 24 MB of images and self-contained HTML. Videos and auctions open on the work page.
               </small>
-              <a className="row" href="/sites?host=fork" target="_blank" rel="noreferrer">
-                Host your own auctions <Icon name="open" />
+              <a className="row" href="/sites" target="_blank" rel="noreferrer">
+                Accept bids on your site <Icon name="open" />
               </a>
             </fieldset>
           )}

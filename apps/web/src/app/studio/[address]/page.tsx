@@ -43,13 +43,6 @@ export default async function StudioOverviewPage({
   return (
     <div className="space-y-8">
       <StudioActionQueue address={address} />
-      <div className="flex flex-wrap gap-5 text-sm underline underline-offset-4">
-        <Link href={`/studio/files?artist=${address}`}>Files and hosting</Link>
-        <Link href="/backups">Backups</Link>
-        <Link href="/studio/plan/auction">Plan an auction</Link>
-        <Link href="/studio/plan/collection">Plan a collection</Link>
-      </div>
-
       <section className="space-y-3">
         <h2 className="text-[11px] font-mono font-medium uppercase tracking-wider text-gray-500">
           Tools
@@ -75,22 +68,6 @@ export default async function StudioOverviewPage({
             </Link>
           ))}
         </div>
-      </section>
-
-      <section className="space-y-2 border-t border-gray-100 pt-6">
-        <h2 className="text-[11px] font-mono font-medium uppercase tracking-wider text-gray-500">
-          Also yours
-        </h2>
-        <p className="text-sm text-gray-500 leading-relaxed">
-          <Link
-            href="/preserve"
-            className="underline underline-offset-4 hover:text-fg transition-colors"
-          >
-            Preserve your work
-          </Link>{" "}
-          — pin your media to your own IPFS storage so it outlives any
-          platform. Works for any wallet, so it lives outside the studio.
-        </p>
       </section>
     </div>
   )

@@ -7,6 +7,7 @@ import { parseAbi } from "viem"
 import { useAccount, useReadContract } from "wagmi"
 import { ConnectButton } from "@rainbow-me/rainbowkit"
 import { useResolvedArtistHouse } from "@/components/auction/useResolvedArtistHouse"
+import { studioToolHref } from "@/lib/studio-tools"
 import { AuctionTermsForm } from "@/components/auction/AuctionTermsForm"
 import { TokenPreview } from "@/components/auction/TokenPreview"
 import type { GalleryItem, GalleryPage } from "@/lib/artist-queries"
@@ -93,10 +94,10 @@ function Inner() {
             token. It&apos;s a one-time deploy.
           </p>
           <Link
-            href={`/artist/${address}`}
+            href={studioToolHref(address, "auctions")}
             className="block w-full text-center text-[11px] font-mono font-medium uppercase tracking-wider py-3 bg-fg text-bg hover:opacity-80 transition-colors"
           >
-            Go to your profile to deploy →
+            Go to your auction house →
           </Link>
         </div>
       </PageShell>

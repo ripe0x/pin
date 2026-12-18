@@ -54,7 +54,7 @@ export function ArtistActionLinks({ onNavigate }: { onNavigate?: () => void }) {
       {PUBLIC_ARTIST_LINKS.map((a) => (
         <Link
           key={a.href}
-          href={a.href}
+          href={address && a.href === "/dependency" ? studioToolHref(address, "dependency") : a.href}
           role="menuitem"
           onClick={onNavigate}
           className={item}

@@ -132,9 +132,6 @@ async function ScanBody({ address }: { address: Address }) {
         </div>
       </div>
 
-      <a className="inline-block underline underline-offset-4" href={`/studio/files?artist=${address}`}>
-        View files and hosting by work →
-      </a>
       <section className="space-y-3">
         <SectionHeader title="Inventory" />
         <InventoryTotals totals={report.inventoryTotals} />

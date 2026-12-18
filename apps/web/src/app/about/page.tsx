@@ -63,8 +63,8 @@ export default function AboutPage() {
           </li>
           <li>
             <strong className="text-fg font-medium">A bidding frontend.</strong>{" "}
-            Browse, list, and bid through PND. Each artist also gets a
-            site that reads their auction contract directly.
+            Browse, list, and bid through PND. Artists can add their own
+            site that reads the same auction contract directly.
           </li>
           <li>
             <strong className="text-fg font-medium">Surface.</strong>{" "}

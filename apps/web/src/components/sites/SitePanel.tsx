@@ -41,8 +41,8 @@ export function SitePanel({ artistAddress }: { artistAddress: string }) {
         </div>
       )}
       <div className="rounded-lg border border-gray-200 bg-surface p-5 space-y-4">
-        <h3 className="font-semibold">Host your own auction site</h3>
-        <DeployButtons artistAddress={artistAddress} />
+        <h3 className="font-semibold">Set up your site</h3>
+        <DeployButtons />
       </div>
     </div>
   )

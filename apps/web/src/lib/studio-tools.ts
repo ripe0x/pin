@@ -45,7 +45,7 @@ export function anySurfaceFactoryLive(chainId: number = MAINNET_CHAIN_ID): boole
 }
 
 export type StudioTool = {
-  /** Route segment under /studio/[address]/ */
+  /** Tool identifier. studioToolHref also handles public tools. */
   id: string
   /** Short nav label (sidebar / tab row). */
   label: string
@@ -93,10 +93,20 @@ export const STUDIO_TOOLS: StudioTool[] = [
       "Manage your onchain catalog: the contracts, tokens, and ranges you declare as your work.",
   },
   {
+    id: "dependency",
+    label: "Dependency report",
+    description: "Check which contracts and services your artwork depends on.",
+  },
+  {
+    id: "preserve",
+    label: "Preservation",
+    description: "Find your Foundation works and pin the files to your own IPFS storage.",
+  },
+  {
     id: "site",
-    label: "Auction hosting",
+    label: "Sites",
     description:
-      "Set up your own auction site with the open source GitHub project.",
+      "Run your own site where collectors can bid on the same auctions they see on PND.",
   },
   {
     id: "mint-gate",
@@ -137,6 +147,8 @@ export function studioTools(): StudioTool[] {
 
 export function studioToolHref(address: string, toolId?: string): string {
   if (toolId === "artist-page") return `/studio/page-editor?artist=${address.toLowerCase()}`
+  if (toolId === "dependency") return `/dependency/${address.toLowerCase()}`
+  if (toolId === "preserve") return "/preserve"
   const base = `/studio/${address.toLowerCase()}`
   return toolId ? `${base}/${toolId}` : base
 }
@@ -149,10 +161,10 @@ export function studioToolHref(address: string, toolId?: string): string {
  * Colocated here so the dropdown and the studio stay in one file.
  */
 export const PUBLIC_ARTIST_LINKS: { href: string; label: string }[] = [
+  { href: "/dependency", label: "Dependency report" },
   { href: "/preserve", label: "Preserve work" },
   { href: "/delist", label: "Leave platforms" },
   { href: "/studio/page-editor", label: "Build a gallery" },
-  { href: "/sites", label: "Auction hosting" },
-  { href: "/backups", label: "Backups" },
+  { href: "/sites", label: "Sites" },
   { href: "/guides", label: "Guides" },
 ]

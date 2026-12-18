@@ -22,13 +22,10 @@ export function Hosting({ work }: { work: GalleryWork }) {
         </div>
       </div>
       <div className={s.exampleActions}>
-        <div>
-          <button type="button" aria-pressed={!own} onClick={() => setOwn(false)}>On PND</button>
-          <button type="button" aria-pressed={own} onClick={() => setOwn(true)}>Your site</button>
+        <div role="group" aria-label="Preview the same work on both sites">
+          <button type="button" aria-pressed={!own} onClick={() => setOwn(false)}>PND preview</button>
+          <button type="button" aria-pressed={own} onClick={() => setOwn(true)}>Artist site preview</button>
         </div>
-        <Link href={own ? "/sites" : "/studio/page-editor"}>
-          {own ? "Set up your site" : "Edit artist page"} <Arrow />
-        </Link>
       </div>
     </div>
   )

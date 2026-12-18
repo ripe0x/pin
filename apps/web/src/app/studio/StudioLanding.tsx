@@ -10,10 +10,10 @@ import { DependencyScanForm } from "@/components/dependency/DependencyScanForm"
 import { PUBLIC_ARTIST_LINKS, studioToolHref, studioTools } from "@/lib/studio-tools"
 
 const shortcuts = [
-  { title: "Auctions", action: "Plan an auction", href: "/studio/plan/auction" },
-  { title: "Collections", action: "Plan a collection", href: "/studio/plan/collection" },
-  { title: "Sites", action: "Compare auction hosting", href: "/sites" },
-  { title: "Backups", action: "Back up your artwork", href: "/backups" },
+  { title: "Auctions", action: "Start an auction", href: "/auction/new" },
+  { title: "Collections", action: "Create a collection", href: "/studio/create" },
+  { title: "Sites", action: "Set up your own site", href: "/sites" },
+  { title: "Preservation", action: "Find Foundation files", href: "/preserve" },
 ]
 
 function ConnectWallet() {
@@ -28,25 +28,39 @@ function ConnectWallet() {
   )
 }
 
-export function StudioLanding({ children }: { children: ReactNode }) {
+export function StudioLanding({ children, create }: { children: ReactNode; create?: boolean }) {
   const router = useRouter()
   const { address, isConnected } = useAccount()
 
   useEffect(() => {
-    if (isConnected && address) router.replace(studioToolHref(address))
-  }, [isConnected, address, router])
+    if (isConnected && address) router.replace(studioToolHref(address, create ? "create" : undefined))
+  }, [isConnected, address, create, router])
+
+  if (create) {
+    return (
+      <div className="studio-landing">
+        <section className="studio-find">
+          <div>
+            <h1>Create a <em>collection</em></h1>
+            <p>Connect your wallet to open collection setup. You’ll need a deployed renderer contract.</p>
+            <div className="studio-links">
+              <ConnectWallet />
+              <Link href="/docs/surface/guides/surface-v2">Surface guide <Icon name="arrow" /></Link>
+            </div>
+          </div>
+          {children}
+        </section>
+      </div>
+    )
+  }
 
   return (
     <div className="studio-landing">
       <section className="studio-find">
         <div>
           <h1>Find <em>your artwork</em></h1>
-          <p>Check where your files are stored and which services your work uses.</p>
+          <p>Enter your wallet address to see which contracts and services your work relies on.</p>
           <DependencyScanForm studio />
-          <div className="studio-links">
-            <Link href="/studio/files" prefetch={false}>View sample report <Icon name="arrow" /></Link>
-            <Link href="/studio/page-editor">Edit artist page <Icon name="arrow" /></Link>
-          </div>
         </div>
         {children}
       </section>
@@ -62,14 +76,14 @@ export function StudioLanding({ children }: { children: ReactNode }) {
 
       <section className="studio-directory">
         <div>
-          <h2>Use your own art</h2>
-          <p>Choose the works and layout for your artist page. Download the gallery to host on your own site.</p>
+          <h2>Artist page</h2>
+          <p>Choose which works to feature on PND. You can also publish the gallery on your own domain.</p>
           <div className="studio-links">
             <Link href="/studio/page-editor">Open the page editor →</Link>
           </div>
           <div className="studio-links">
             {PUBLIC_ARTIST_LINKS.filter((link) =>
-              link.href !== "/studio/page-editor" && !shortcuts.some((shortcut) => shortcut.href === link.href)
+              link.href !== "/studio/page-editor" && link.href !== "/dependency" && !shortcuts.some((shortcut) => shortcut.href === link.href)
             ).map((link) => (
               <Link key={link.href} href={link.href}>{link.label} →</Link>
             ))}
@@ -80,7 +94,7 @@ export function StudioLanding({ children }: { children: ReactNode }) {
           <p>Connect the wallet you use for your work to open your studio.</p>
           <div className="studio-links"><ConnectWallet /></div>
           <details>
-            <summary>All wallet tools</summary>
+            <summary>All Studio tools</summary>
             <dl>
               {studioTools().map((tool) => (
                 <div key={tool.id}>

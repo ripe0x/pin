@@ -5,16 +5,16 @@ import "./guides.css"
 
 export const metadata = {
   title: "Guides",
-  description: "Back up files, publish an artist page, run auctions and release generative work.",
+  description: "Check artwork dependencies, publish an artist page, run auctions and release generative work.",
 }
 
 const guides = [
-  ["Backups", "Back up your artwork", "/backups", "Departure"],
-  ["Auctions", "Run an auction", "/auctions", "the burden of existence"],
-  ["Collections", "Show generative work", "/studio/plan/collection", "Form of Solitude"],
-  ["Sites", "Host your auction site", "/sites", "I'm Ghost"],
+  ["Preservation", "Preserve Foundation work", "/preserve", "Departure"],
+  ["Auctions", "Run an auction", "/auctions#auction-guide", "the burden of existence"],
+  ["Collections", "Release a collection", "/docs/surface/guides/surface-v2", "Form of Solitude"],
+  ["Sites", "Set up your own site", "/sites", "I'm Ghost"],
   ["Artist page", "Build a gallery", "/studio/page-editor", "everywhere but here"],
-  ["Files", "Check your files and hosting", "/studio/files", "Singularity"],
+  ["Dependencies", "Check what your work relies on", "/dependency", "Singularity"],
   ["Listings", "Cancel marketplace listings", "/guides/delist", "Love Thy Neighbour"],
 ]
 export default function GuidesIndexPage() {

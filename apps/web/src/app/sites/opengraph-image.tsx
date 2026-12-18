@@ -2,7 +2,7 @@ import { ImageResponse } from "next/og"
 import { SITE_TITLE } from "@pin/shared"
 
 export const runtime = "nodejs"
-export const alt = "Choose where to host your auctions"
+export const alt = "Run your own site"
 export const size = { width: 1200, height: 630 }
 export const contentType = "image/png"
 
@@ -44,9 +44,7 @@ export default async function Image() {
               display: "flex",
             }}
           >
-            Choose where to host
-            <br />
-            your auctions
+            Run your own site
           </div>
           <div
             style={{
@@ -60,8 +58,8 @@ export default async function Image() {
               lineHeight: 1.3,
             }}
           >
-            <span>Host on PND or run your own site.</span>
-            <span>Both use your auction contract.</span>
+            <span>Collectors can bid on your site and on PND.</span>
+            <span>Both sites use your auction house on Ethereum.</span>
           </div>
         </div>
       </div>

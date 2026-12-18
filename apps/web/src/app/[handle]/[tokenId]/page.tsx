@@ -31,7 +31,6 @@ import { readArtistPage } from "@/lib/artist-page-store"
 import { tokenKey } from "@/lib/artist-page"
 import { Icon } from "@/components/artist-page/PageChrome"
 import { workMedia } from "@/lib/work-media"
-import { WorkRecord } from "@/components/discovery/WorkRecord"
 import { PlayButton, WorkArt } from "@/components/discovery/PieceView"
 import s from "@/components/discovery/pages.module.css"
 import Link from "next/link"
@@ -385,17 +384,6 @@ export default async function TokenPage({
     }
   }
 
-  const record = {
-    title: data.title,
-    artist: data.creator || null,
-    contract: data.contract,
-    tokenId: data.tokenId,
-    standard: data.isErc1155 ? "ERC1155" : "ERC721",
-    owner: data.owner || null,
-    metadata: data.metadataSourceUrl,
-    artwork: data.artworkSourceUrl,
-    auction: auction ? { house: auction.marketAddress, auctionId: auction.auctionId } : null,
-  }
   const inEscrow =
     !!auction && !!data.owner && auction.marketAddress.toLowerCase() === data.owner.toLowerCase()
 
@@ -513,7 +501,6 @@ export default async function TokenPage({
                 )}
               </div>
             </details>
-            <WorkRecord record={record} className={s.row} />
           </div>
 
           {/* Onchain preservation overlay (MURI). Postgres-backed; only

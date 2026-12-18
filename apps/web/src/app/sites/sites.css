@@ -13,18 +13,14 @@
   outline-offset: 3px;
 }
 
-.pnd-hosting [role="alert"] {
-  color: #a22615;
-}
-
-.hosting-options, .hosting-questions {
+.artist-site, .site-setup, .hosting-questions {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--gutter);
   padding-block: clamp(42px, 5vw, 106px);
 }
 
-.hosting-options > div:first-child {
+.artist-site > div:first-child {
   padding-right: calc(2 * var(--gutter));
 }
 
@@ -44,125 +40,23 @@
   white-space: nowrap;
 }
 
-.hosting-options h1 + p {
+.artist-site p {
   max-width: 26em;
   font-size: clamp(15px, 1.15vw, 25px);
   margin: 1.25em 0 1.8em;
 }
 
-.hosting-options fieldset {
-  border-bottom: 1px solid var(--rule);
-}
-
-.hosting-options fieldset label {
-  display: flex;
-  align-items: center;
-  gap: 1.08em;
-  font-size: 1.04em;
-  font-weight: 500;
-  cursor: pointer;
-  border-top: 1px solid var(--rule);
-  padding: 1.42em 0;
-}
-
-.hosting-options input[type="radio"] {
-  flex: none;
-  width: 1.2em;
-  height: 1.2em;
-  margin: 0;
-  border-radius: 50%;
-  appearance: none;
-  cursor: pointer;
-  border: 1px solid color-mix(in srgb, var(--ink) 36%, transparent);
-}
-
-.hosting-options input:checked, .hosting-options fieldset label:hover input {
-  border-color: var(--ink);
-}
-
-.hosting-options input[type="radio"]:checked {
-  background: radial-gradient(circle, var(--ink) 45%, transparent 49%);
-}
-
-@media (forced-colors: active) {
-  .hosting-options input[type="radio"] { appearance: auto; }
-}
-
-.hosting-options small {
-  display: block;
-  font-weight: 420;
-  font-size: 0.84em;
+.artist-site { align-items: center; }
+.site-setup p, .hosting-questions p {
   color: var(--secondary);
-  margin-top: 0.28em;
-}
-
-.hosting-download, .hosting-actions, .hosting-questions > div > a {
-  font-size: 0.95em;
-  font-weight: 500;
-}
-
-.hosting-download {
-  margin-top: 1.65em;
-  display: inline-flex;
-  align-items: center;
-  gap: 0.5em;
-}
-
-.hosting-result .studio-art {
-  margin-bottom: 2em;
-}
-
-.hosting-result h2 + p, .hosting-questions p, .hosting-result details p {
-  color: color-mix(in srgb, var(--ink) 76%, var(--paper));
   max-width: 35em;
   margin: 0.82em 0 1.42em;
 }
+.site-setup > div { min-width: 0; }
+.site-setup ol { font-size: clamp(15px, 1.05vw, 22px); }
+.hosting-questions a { text-decoration: underline; text-underline-offset: 0.2em; }
 
-.hosting-actions {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 1.45em;
-}
-
-.hosting-actions > a:first-child {
-  display: inline-flex;
-  align-items: center;
-  gap: 2.35em;
-  border-radius: 5px;
-  height: 3.55em;
-  padding-inline: 1.35em;
-  background: var(--ink);
-  color: var(--paper);
-}
-
-.hosting-actions svg, .hosting-download svg {
-  display: inline-block;
-  width: 1.18em;
-  height: 1.18em;
-  vertical-align: -0.22em;
-}
-
-.hosting-actions > a:first-child:hover {
-  opacity: 0.85;
-}
-
-.hosting-download:hover, .hosting-actions > a + a:hover, .hosting-questions a:hover,
-.hosting-questions p a {
-  text-decoration: underline;
-  text-underline-offset: 0.25em;
-}
-
-.hosting-actions + small {
-  margin-top: 1.42em;
-  font-size: 0.88em;
-}
-
-.hosting-result details {
-  margin-top: 1.25em;
-}
-
-.pnd-hosting details, .hosting-questions {
+.pnd-hosting details, .site-setup, .hosting-questions {
   border-top: 1px solid var(--rule);
 }
 
@@ -201,23 +95,15 @@
 }
 
 @media (max-width: 960px) {
-  .hosting-options > div:first-child { padding-right: 0; }
-  .hosting-actions { font-size: 13px; gap: 1.4em; }
-  .hosting-actions > a:first-child { gap: 1.4em; padding-inline: 1.2em; }
+  .artist-site > div:first-child { padding-right: 0; }
 }
 
 @media (max-width: 760px) {
-  .hosting-options, .hosting-questions {
+  .artist-site, .site-setup, .hosting-questions {
     grid-template-columns: minmax(0, 1fr);
     gap: 26px;
     padding-block: 7.6vw 48px;
   }
-  .hosting-options h1 { font-size: clamp(32px, 9.4vw, 62px); }
-  .hosting-options h1 + p { margin-block: 1.15em 1.35em; }
-  .hosting-options fieldset label { font-size: 14px; }
-  .hosting-download { margin-top: 1.15em; font-size: 13px; }
-  .hosting-result { display: flex; flex-direction: column; }
-  .hosting-result .studio-art { order: 2; margin: 2.5em 0 0; }
-  .hosting-result h2 + p { margin-top: 1em; }
-  .hosting-actions + small { font-size: 12px; }
+  .artist-site h1 { font-size: clamp(32px, 9.4vw, 62px); }
+  .artist-site p { margin-block: 1.15em 1.35em; }
 }

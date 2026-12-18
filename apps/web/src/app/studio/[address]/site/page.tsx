@@ -15,13 +15,13 @@ export default async function StudioSitePage({ params }: { params: Params }) {
   return (
     <div className="space-y-6">
       <header className="space-y-1.5">
-        <h2 className="text-xl font-semibold tracking-tight">Auction hosting</h2>
+        <h2 className="text-xl font-semibold tracking-tight">Your site</h2>
         <p className="text-sm text-gray-500 leading-relaxed">
-          PND hosts your auctions. You can also run a site that accepts bids on
-          the same auction contract.
+          Your auctions run on Ethereum. Collectors can bid on your site and on PND.
+          Both sites send bids to your auction house.
         </p>
         <Link href="/sites" className="inline-block text-sm underline underline-offset-4">
-          Compare hosting options →
+          How artist sites work →
         </Link>
       </header>
 

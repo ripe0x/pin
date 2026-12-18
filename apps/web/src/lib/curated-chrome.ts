@@ -64,12 +64,12 @@ export function chromeForPath(pathname: string): SiteChrome {
   if (c && (c === "homage" || (homageCollection !== "" && c === homageCollection))) {
     return IMMERSIVE_CHROME
   }
-  if (/^\/(?:artists|works|auctions|collections|sites|backups|guides|studio|studio\/(?:page-editor|files|plan\/(?:auction|collection))|studio\/[^/]+\/artist-page|artist\/[^/]+|auction\/0x[0-9a-fA-F]{40}\/[^/]+|mint\/[^/]+(?:\/\d+)?)?\/?$/.test(pathname)) {
+  if (/^\/(?:artists|works|auctions|collections|sites|guides|studio|studio\/(?:page-editor|create)|studio\/[^/]+\/artist-page|artist\/[^/]+|auction\/0x[0-9a-fA-F]{40}\/[^/]+|mint\/[^/]+(?:\/\d+)?)?\/?$/.test(pathname)) {
     return {navbar:"gallery", footer:false, padTop:false}
   }
   // Token pages: /<contract or Foundation handle>/<tokenId>. Exclude the
   // app's own two-segment routes so a numeric id there keeps its chrome.
-  if (/^\/(?!(?:about|api|archive|artists?|auctions?|backups|catalog|collections|delist|dependency|docs|editions|guides|index-prev|log|mint|muri|preserve|sites|studio|works)\/)[^/]+\/\d+\/?$/.test(pathname)) {
+  if (/^\/(?!(?:about|api|archive|artists?|auctions?|catalog|collections|delist|dependency|docs|editions|guides|index-prev|log|mint|muri|preserve|sites|studio|works)\/)[^/]+\/\d+\/?$/.test(pathname)) {
     return {navbar:"gallery", footer:false, padTop:false}
   }
   return DEFAULT_CHROME

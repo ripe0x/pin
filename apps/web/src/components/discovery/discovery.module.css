@@ -322,7 +322,7 @@
 
 .actions { margin-top: 2.35em; flex-wrap: wrap; gap: 1.65em; font-weight: 500; }
 .actions > a:first-child { background: var(--ink); color: var(--paper); padding: 1em 1.3em; border-radius: 4px; gap: 2.25em; }
-.actions a:hover, .head > a:hover, .exampleActions a:hover, .faq a:hover, .piece:hover, .quote a:hover, .noAuctions a:hover {
+.actions a:hover, .head > a:hover, .faq a:hover, .piece:hover, .quote a:hover, .noAuctions a:hover {
   text-decoration: underline;
   text-underline-offset: .2em;
 }

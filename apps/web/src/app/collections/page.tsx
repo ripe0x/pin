@@ -97,8 +97,8 @@ export default async function CollectionsHome() {
     <div className={s.page}>
       <header className={s.head}>
         <h1>Collections</h1>
-        <Link href="/studio/plan/collection" className={s.text}>
-          Plan a collection <Icon name="arrow" />
+        <Link href="/studio/create" className={s.text}>
+          Create a collection <Icon name="arrow" />
         </Link>
       </header>
       {rows.length === 0 && <p className={s.empty}>No collections yet.</p>}

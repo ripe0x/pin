@@ -3,7 +3,6 @@
 import { useEffect, useRef, useState, type CSSProperties } from "react"
 import Link from "next/link"
 import { httpsLink, selected, type ArtistPage, type PageWork } from "@/lib/artist-page"
-import { saveDownload } from "@/lib/gallery-export"
 import { Art, Still } from "./Art"
 import { Icon, Panel, SaveArtist } from "./PageChrome"
 import "./folio.css"
@@ -263,7 +262,7 @@ export function Folio({
           </div>
         </section>
       )}
-      {!mini && (!preview || page.address || website || extra) && (
+      {!mini && (/^0x[a-f0-9]{40}$/.test(page.address) || website || extra) && (
         <section className="artistInfo">
           <h2>Artist links</h2>
           <div>
@@ -293,26 +292,6 @@ export function Folio({
                   Onchain catalog <Icon name="arrow" />
                 </a>
               </>
-            )}
-            {!preview && (
-              <button
-                className="row"
-                onClick={() => {
-                  const links = {
-                    artist: page.name,
-                    website: website || undefined,
-                    link: extra ? { url: extra, label: page.label } : undefined,
-                    wallet: page.address.startsWith("0x") ? page.address : undefined,
-                    pnd: location.origin + location.pathname,
-                  }
-                  saveDownload(
-                    "artist-links.json",
-                    new Blob([JSON.stringify(links, null, 2)], { type: "application/json" }),
-                  )
-                }}
-              >
-                Download artist links <Icon name="download" />
-              </button>
             )}
           </div>
         </section>

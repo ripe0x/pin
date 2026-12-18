@@ -138,14 +138,14 @@ export function PageHeader() {
   const close = () => show(null)
   const { query, setQuery, submit } = useArtistSearch(close)
   const own = address && path.toLowerCase() === "/artist/" + address.toLowerCase()
-  const inStudio = path.startsWith("/studio") || path === "/sites" || path === "/backups"
+  const inStudio = path.startsWith("/studio") || path === "/sites"
   const tools = [
     ["My work", "/studio"],
     ["Artist page", address ? studioToolHref(address, "artist-page") : "/studio/page-editor"],
-    ["Auctions", "/studio/plan/auction"],
-    ["Collections", "/studio/plan/collection"],
+    ["Auctions", address ? studioToolHref(address, "auctions") : "/auction/new"],
+    ["Collections", address ? studioToolHref(address, "create") : "/studio/create"],
     ["Sites", "/sites"],
-    ["Backups", "/backups"],
+    ["Dependencies", address ? studioToolHref(address, "dependency") : "/dependency"],
   ]
   const artists = panel === "saved" ? Object.entries(saved()) : []
   return (
@@ -192,7 +192,6 @@ export function PageHeader() {
               href={href}
               aria-current={
                 path === href ||
-                (label === "My work" && path === "/studio/files") ||
                 (label === "Artist page" && path.startsWith("/studio/page-editor"))
                   ? "page"
                   : undefined
@@ -251,8 +250,8 @@ export function PageFooter() {
           ["About", "/about"],
           ["Guides", "/guides"],
           ["Artist studio", "/studio"],
-          ["Auction hosting", "/sites"],
-          ["Backups", "/backups"],
+          ["Artist sites", "/sites"],
+          ["Preserve work", "/preserve"],
         ].map(([label, href]) => (
           <Link href={href} key={label}>
             {label}

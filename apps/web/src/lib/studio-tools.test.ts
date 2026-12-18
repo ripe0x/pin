@@ -67,7 +67,7 @@ test("mainnet default (v1 already deployed) keeps create/mint-gate/sale/collecti
 
 test("STUDIO_TOOLS still lists every always-on tool untouched", () => {
   const ids = STUDIO_TOOLS.map((t) => t.id)
-  assert.deepEqual(ids, ["artist-page", "create", "listings", "auctions", "catalog", "site", "mint-gate", "sale", "collections"])
+  assert.deepEqual(ids, ["artist-page", "create", "listings", "auctions", "catalog", "dependency", "preserve", "site", "mint-gate", "sale", "collections"])
 })
 
 test("collections is gated by the exact same function as mint-gate/sale (any v1 or v2 factory)", () => {
@@ -82,4 +82,11 @@ test("collections is gated by the exact same function as mint-gate/sale (any v1 
 test("wallet editor uses a canonical artist parameter on the full-width editor", () => {
   assert.equal(studioToolHref(DEV_ADDR, "artist-page"), "/studio/page-editor?artist=" + DEV_ADDR)
   assert.equal(studioToolHref(DEV_ADDR, "auctions"), "/studio/" + DEV_ADDR + "/auctions")
+})
+
+test("Studio opens the dependency report and creation wizard for the connected artist", () => {
+  const address = "0xABCDEF0123456789abcdef0123456789ABCDEF01"
+  assert.equal(studioToolHref(address, "preserve"), "/preserve")
+  assert.equal(studioToolHref(address, "dependency"), "/dependency/" + address.toLowerCase())
+  assert.equal(studioToolHref(address, "create"), "/studio/" + address.toLowerCase() + "/create")
 })
