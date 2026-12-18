@@ -2,53 +2,67 @@ import { ImageResponse } from "next/og"
 import sharp from "sharp"
 import { SITE_URL } from "@pin/shared"
 import { readBounded } from "@pnd/media/node"
-import { discoverArtistTokenRefs } from "@/lib/onchain-discovery"
+import { indexedArtistTokensSql } from "@/lib/onchain-discovery"
 import { withTimeout } from "@/lib/indexer-queries"
-import { directory, workCount } from "@/lib/artist-metadata"
-import { tokenKey } from "@/lib/artist-page"
+import { directory } from "@/lib/artist-metadata"
+import { Logo } from "@/components/Logo"
 import { readArtistPage } from "@/lib/artist-page-store"
 import { editorialPage } from "@/lib/artist-presentation"
 import { shortAddress } from "@/lib/collection"
 import { sql } from "@/lib/db"
 import { readEnsIdentity } from "@/lib/ens-identity-store"
 
-type Card = { name: string; subtitle: string; cover?: string }
+type Card = { name: string; cover?: string }
 
 async function profile(id: string): Promise<Card> {
   if (id === directory.id) {
-    return { name: directory.name, subtitle: "pnd.fyi/artists", cover: SITE_URL + "/homage/article/01_hero_grid.gif" }
+    return { name: directory.name, cover: SITE_URL + "/homage/article/01_hero_grid.gif" }
   }
   if (id === "anton-dubrovin" || !sql) {
     const page = editorialPage(id)
     if (page.items.length) {
-      return { name: page.name, subtitle: workCount(page.items.length), cover: page.items[0].img }
+      return { name: page.name, cover: page.items[0].img }
     }
   }
 
-  // A card request reads only the index. Never hydrate the gallery or run an auction scan.
-  const [identity, refs, { selection }] = await Promise.all([
-    readEnsIdentity(id), discoverArtistTokenRefs(id, { indexOnly: true }), readArtistPage(id),
-  ])
+  const artist = await withTimeout(() => Promise.all([readEnsIdentity(id), readArtistPage(id)]), 2000)
+  if (!artist) return { name: shortAddress(id) }
+  const [identity, { selection }] = artist
   const name = selection?.name || identity?.ensName || shortAddress(id)
-  const card = { name, subtitle: refs.length ? workCount(refs.length) + " indexed" : "Artist on PND" }
-  if (!sql || !refs.length) return card
+  const cover = await withTimeout(() => coverFor(id, selection?.items.map(item => item.id)), 2000)
+  return { name, cover: cover ?? undefined }
+}
 
-  // Respect a published selection even if the artist's newest work isn't in it.
-  const byId = new Map(refs.map(ref => [tokenKey(ref), ref]))
-  const works = selection
-    ? selection.items.flatMap(item => byId.get(item.id) ?? [])
-    : refs.slice(0, 24)
-  const [cover] = await sql<{ url: string }[]>`
+async function coverFor(id: string, selected?: string[]) {
+  if (!sql) return
+  // Keep token lists in Postgres. A published order can include older work.
+  const [cover] = await sql.unsafe<{ url: string }[]>(`
+    WITH refs AS (
+      ${indexedArtistTokensSql}
+      UNION ALL
+      SELECT '0x3b3ee1931dc30c1957379fac9aba94d1c48a5405', token_id, 'fnd-shared',
+             mint_block, mint_log_index
+      FROM fnd_shared_mints_seed WHERE creator = $1
+    ), candidates AS (
+      SELECT DISTINCT r.contract, r.token_id, r.mint_block, r.mint_log_index,
+             array_position($2::text[], r.contract || ':' || r.token_id) AS position
+      FROM refs r
+      LEFT JOIN token_owners o USING (contract, token_id)
+      LEFT JOIN token_metadata m USING (contract, token_id)
+      WHERE o.owner IS DISTINCT FROM '0x0000000000000000000000000000000000000000'
+        AND NOT coalesce(m.burned, false)
+        AND ($2::text[] IS NULL OR r.contract || ':' || r.token_id = ANY($2::text[]))
+      ORDER BY position, r.mint_block DESC, r.mint_log_index DESC LIMIT 24
+    )
     SELECT coalesce(d.thumbnail_url, d.poster_url) AS url
-    FROM unnest(${works.map(w => w.contract.toLowerCase())}::text[], ${works.map(w => w.tokenId)}::text[])
-      WITH ORDINALITY AS w(contract, token_id, position)
+    FROM candidates c
     JOIN token_media_delivery d USING (contract, token_id)
     JOIN token_metadata m USING (contract, token_id)
-    WHERE d.status = 'ready' AND NOT m.burned
+    WHERE d.status = 'ready'
       AND d.source_url = coalesce(nullif(m.image_url, ''), nullif(m.animation_url, ''))
-    ORDER BY w.position LIMIT 1
-  `.catch(() => [])
-  return { ...card, cover: cover?.url }
+    ORDER BY c.position, c.mint_block DESC, c.mint_log_index DESC LIMIT 1
+  `, [id, selected ?? null])
+  return cover?.url
 }
 
 // Only fetch PND derivatives and the two fixed editorial sources. Never fetch
@@ -73,30 +87,27 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
   if (id !== directory.id && id !== "anton-dubrovin" && !/^0x[a-f0-9]{40}$/.test(id)) {
     return new Response(null, { status: 404 })
   }
-  const card: Card = await withTimeout(() => profile(id), 2500) ?? {
-    name: shortAddress(id), subtitle: "Artist on PND",
-  }
+  const card: Card = await profile(id)
   const art = await artwork(card.cover).catch(() => undefined)
   const name = Array.from(card.name).slice(0, 54).join("")
   const size = name.length > 27 ? 42 : name.length > 15 ? 56 : name.length > 10 ? 68 : 88
   return new ImageResponse(
     <div style={{
       display: "flex", alignItems: "center", width: "100%", height: "100%",
-      background: "#f9f9f6", color: "#181916", padding: "48px 54px",
+      background: "#181916", color: "#f9f9f6", padding: "48px 54px",
     }}>
       <div style={{
         display: "flex", flexDirection: "column", justifyContent: "space-between",
         width: art ? 490 : "100%", height: "100%", padding: "8px 0",
       }}>
-        <div style={{ display: "flex", fontSize: 36, fontWeight: 700, letterSpacing: -2 }}>PND</div>
-        <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
-          <div style={{
-            display: "flex", fontWeight: 700, fontSize: size, letterSpacing: -size * 0.045,
-            lineHeight: 1.1, wordBreak: "break-word",
-          }}>{name}</div>
-          <div style={{ display: "flex", fontSize: 30, color: "#585850" }}>{card.subtitle}</div>
+        <Logo width={118} height={38} />
+        <div style={{
+          display: "flex", fontWeight: 400, fontSize: size, letterSpacing: -size * 0.045,
+          lineHeight: 1.1, wordBreak: "break-word",
+        }}>{name}</div>
+        <div style={{ display: "flex", fontWeight: 400, fontSize: 24, color: "#b8b9b2" }}>
+          {id === directory.id ? "pnd.fyi/artists" : "pnd.fyi"}
         </div>
-        <div style={{ display: "flex", fontSize: 24 }}>{id === directory.id ? "Artist directory" : "pnd.fyi"}</div>
       </div>
       {art && <div style={{ display: "flex", width: 602, justifyContent: "center" }}>
         <img alt="" {...art} />

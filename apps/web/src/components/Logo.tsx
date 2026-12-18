@@ -1,5 +1,7 @@
 type LogoProps = {
   className?: string
+  width?: number
+  height?: number
 }
 
 /**
@@ -14,9 +16,11 @@ type LogoProps = {
  * Source: apps/web public asset `pnd-logo.svg` (viewBox 0 0 2651 852,
  * ~3.11:1). Size it from the parent with a height utility + `w-auto`.
  */
-export function Logo({ className }: LogoProps) {
+export function Logo({ className, width, height }: LogoProps) {
   return (
     <svg
+      width={width}
+      height={height}
       viewBox="0 0 2651 852"
       fill="currentColor"
       role="img"
