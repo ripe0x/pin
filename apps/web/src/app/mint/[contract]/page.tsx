@@ -11,9 +11,13 @@ import { OwnedHomages } from "@/components/mint/OwnedHomages"
 import {
   getAggregateStats,
   getCollectionArt,
+  getCollectionTokens,
   getMintSnapshot,
   getSeatStates,
 } from "@/lib/mint-onchain"
+import { Icon } from "@/components/artist-page/PageChrome"
+import { mintLine } from "@/lib/discovery"
+import s from "@/components/discovery/pages.module.css"
 import { resolveMintCollection } from "@/lib/mint-collections"
 import { evmNowAddressUrl, shortAddress } from "@/lib/collection"
 
@@ -75,13 +79,34 @@ export default async function MintCollectionPage({ params }: { params: Params })
   const heroIdentity = desc.identityFromHero !== false
   const title = (heroIdentity ? art?.name : null) ?? desc.name
   const description = (heroIdentity ? art?.description : null) ?? desc.description
+  const line = mintLine(snapshot, Math.floor(Date.now() / 1000))
+  const tokens = await getCollectionTokens(desc).catch(() => [])
 
   return (
-    <div>
-      <div className="grid grid-cols-1 lg:grid-cols-[2fr_1fr] min-h-[calc(100vh-64px)]">
-        {/* Artwork: full-bleed, sticky on desktop. */}
-        <div className="lg:sticky lg:top-16 lg:h-[calc(100vh-64px)] flex items-center justify-center bg-gray-100 dark:bg-bg p-6 lg:p-10">
-          {art ? (
+    <div className={`${s.page} ${s.dark}`}>
+      <header className={s.head}>
+        <div>
+          <Link href="/collections" className={s.back}><Icon name="arrow" angle={180} /> Collections</Link>
+          <h1>{title}</h1>
+          {desc.artist && (
+            <Link href={desc.artist.href} className={s.credit}>
+              <bdi>{desc.artist.name}</bdi> <Icon name="arrow" />
+            </Link>
+          )}
+        </div>
+        <div className={s.intro}>
+          {description && <p>{description}</p>}
+          <small>{line.count} · {line.state}</small>
+        </div>
+      </header>
+
+      {/* Minting keeps its existing controls. The seat grid is the picker
+          for chosen-seat collections, so it stays after the mint closes. */}
+      {(line.open || seats.length > 0) && (
+        <section className={`${s.legacy} ${s.mint}`} aria-label="Mint">
+          {/* Shared-aggregate collections (one evolving artwork) need the
+              stage; otherwise the grid below already shows every piece. */}
+          {line.open && art && desc.layout === "shared-aggregate" && (
             <CollectionStage
               collectionId={contract}
               cubeImageUrl={art.imageUrl}
@@ -91,67 +116,40 @@ export default async function MintCollectionPage({ params }: { params: Params })
               pieceAspect={desc.pieceAspect}
               aggregateLabel={desc.layout === "shared-aggregate" ? "Cube" : "Cover"}
             />
-          ) : (
-            <div className="text-[11px] font-mono text-gray-400">Artwork unavailable</div>
           )}
-        </div>
+          <div>
+            <MintPanel collectionId={contract} snapshot={snapshot} selectorData={seats} />
+            {desc.provenanceSource === "homage" && <OwnedHomages collectionId={contract} />}
+            {stats && <AggregateStats stats={stats} />}
+            <RecentMints seats={seats} collectionId={contract} tokenNoun={desc.tokenNoun} />
+            <SeatGrid seats={seats} collectionId={contract} tokenNoun={desc.tokenNoun} />
+          </div>
+        </section>
+      )}
 
-        {/* Sidebar */}
-        <aside className="lg:border-l border-gray-200 px-6 py-8 lg:px-8 lg:py-10">
-          <nav className="mb-4 text-[10px] font-mono uppercase tracking-wider text-gray-400">
-            <Link href="/" className="underline hover:text-fg">
-              Home
+      {tokens.length > 0 ? (
+        <div className={s.sheets}>
+          {tokens.map((t) => (
+            <Link key={t.tokenId} href={`/mint/${contract}/${t.tokenId}`} prefetch={false}>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={t.imageUrl} alt={`${desc.name} #${t.tokenId}`} loading="lazy" />
+              <span>#{t.tokenId} <Icon name="arrow" /></span>
             </Link>
-          </nav>
+          ))}
+        </div>
+      ) : (
+        <p className={s.empty}>No {desc.tokenNoun}s minted yet.</p>
+      )}
 
-          <header className="pb-5 border-b border-gray-100 space-y-2">
-            <h1 className="text-2xl font-medium tracking-tight">{title}</h1>
-            {description && (
-              <p className="text-[11px] font-mono text-gray-500 leading-relaxed">{description}</p>
-            )}
-          </header>
-
-          {/* `seats` doubles as selector context (Vouch's chosen-seat picker)
-              — the same getSeatStates read that feeds SeatGrid/RecentMints. */}
-          <MintPanel collectionId={contract} snapshot={snapshot} selectorData={seats} />
-
-          {/* Redeem discovery (Phase 4.4): the connected wallet's outstanding
-              homages, each linking to its token page. Indexer-backed, renders
-              nothing until a wallet with holdings connects. */}
-          {desc.provenanceSource === "homage" && <OwnedHomages collectionId={contract} />}
-
-          {stats && <AggregateStats stats={stats} />}
-
-          <RecentMints seats={seats} collectionId={contract} tokenNoun={desc.tokenNoun} />
-
-          <section className="py-5 border-b border-gray-100 space-y-2 text-[11px] font-mono">
-            <Fact label="Contract" value={shortAddress(desc.address)} />
-            <Fact label="Standard" value="ERC-721" />
-            <Fact label="Art" value="Fully onchain" />
-            <div className="pt-1">
-              <a
-                href={evmNowAddressUrl(desc.address, desc.chainId)}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="text-[10px] uppercase tracking-wider text-gray-400 underline hover:text-fg"
-              >
-                View contract ↗
-              </a>
-            </div>
-          </section>
-
-          <SeatGrid seats={seats} collectionId={contract} tokenNoun={desc.tokenNoun} />
-        </aside>
+      <div className={s.end}>
+        {desc.artist ? (
+          <Link href={desc.artist.href} className={s.text}>Artist page <Icon name="arrow" /></Link>
+        ) : <span />}
+        <a href={evmNowAddressUrl(desc.tokenContract?.address ?? desc.address, desc.chainId)}
+          target="_blank" rel="noopener noreferrer" className={s.text}>
+          Contract {shortAddress(desc.tokenContract?.address ?? desc.address)} <Icon name="open" />
+        </a>
       </div>
-    </div>
-  )
-}
-
-function Fact({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="flex items-baseline justify-between gap-4">
-      <span className="text-gray-400 uppercase tracking-wider text-[10px]">{label}</span>
-      <span className="tabular-nums text-right">{value}</span>
     </div>
   )
 }

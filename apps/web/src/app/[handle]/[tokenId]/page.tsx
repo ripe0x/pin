@@ -23,10 +23,17 @@ import {
   type TokenAuctionSale,
 } from "@/lib/indexer-queries"
 import { SettledAuctionSummary } from "@/components/auction/SettledAuctionSummary"
-import { getArtistIdentity, resolveDisplayNames } from "@/lib/artist-queries"
+import { getArtistIdentity, resolveDisplayName, resolveDisplayNames } from "@/lib/artist-queries"
 import { getMuriToken } from "@/lib/reads"
 import { MuriPreservationSection } from "@/components/token/MuriBadge"
 import { isCrawler } from "@/lib/crawler"
+import { readArtistPage } from "@/lib/artist-page-store"
+import { tokenKey } from "@/lib/artist-page"
+import { Icon } from "@/components/artist-page/PageChrome"
+import { workMedia } from "@/lib/work-media"
+import { WorkRecord } from "@/components/discovery/WorkRecord"
+import { PlayButton, WorkArt } from "@/components/discovery/PieceView"
+import s from "@/components/discovery/pages.module.css"
 import Link from "next/link"
 
 type Params = Promise<{ handle: string; tokenId: string }>
@@ -121,12 +128,7 @@ const getTokenPageData = cache(async (handle: string, tokenId: string) => {
       getMuriToken(contract, tokenId).catch(() => null),
     ])
 
-  const imageUrl = meta?.image
-    ? ipfsToHttp(meta.image)
-    : "https://placehold.co/1200x1500/F2F2F2/999999?text=Artwork"
-  const animationUrl = meta?.animation_url
-    ? ipfsToHttp(meta.animation_url)
-    : null
+  const { imageUrl, animationUrl, programUrl, artworkSourceUrl } = workMedia(contract, tokenId, meta)
 
   // Verification links: the canonical metadata source (tokenURI) and the
   // artwork, resolved to an HTTP gateway. `data:` URIs are inline JSON with
@@ -134,11 +136,6 @@ const getTokenPageData = cache(async (handle: string, tokenId: string) => {
   const metadataSourceUrl =
     meta?.rawUri && !meta.rawUri.startsWith("data:")
       ? ipfsToHttp(meta.rawUri)
-      : null
-  const artworkSourceUrl = meta?.animation_url
-    ? ipfsToHttp(meta.animation_url)
-    : meta?.image
-      ? ipfsToHttp(meta.image)
       : null
 
   // A token is ERC1155 if the indexer has 1155 stats for it. The old check
@@ -214,6 +211,7 @@ const getTokenPageData = cache(async (handle: string, tokenId: string) => {
     tokenId,
     imageUrl,
     animationUrl,
+    programUrl,
     metadataSourceUrl,
     artworkSourceUrl,
     muri,
@@ -239,12 +237,14 @@ export async function generateMetadata({
   if (data.notFound) {
     return { title: `Token not found | ${SITE_TITLE}` }
   }
-  const ogTitle = `${data.title} by ${data.creatorHandle || "Unknown"} | ${SITE_TITLE}`
-  const description =
-    data.description ||
-    `${data.title} by ${data.creatorHandle || "Unknown"}`
+  // ENS name where one is indexed; falls back to the shortened address.
+  const creator = data.creator
+    ? await resolveDisplayName(data.creator).catch(() => data.creatorHandle)
+    : "Unknown"
+  const ogTitle = `${data.title} by ${creator} | ${SITE_TITLE}`
+  const description = data.description || `${data.title} by ${creator}`
   return {
-    title: `${data.title} by ${data.creatorHandle || "Unknown"}`,
+    title: `${data.title} by ${creator}`,
     description,
     openGraph: {
       title: ogTitle,
@@ -276,8 +276,8 @@ export default async function TokenPage({
   // path below.
   if (await isCrawler()) {
     return (
-      <div className="mx-auto max-w-[2000px] px-6 py-12">
-        <p className="text-sm text-gray-500">Loading token…</p>
+      <div className={s.page}>
+        <p className={s.empty}>Loading token…</p>
       </div>
     )
   }
@@ -288,28 +288,25 @@ export default async function TokenPage({
   // a clear "not found" instead of a blank artwork shell.
   if (data.notFound) {
     return (
-      <div className="mx-auto max-w-xl px-6 py-24 text-center space-y-3">
-        <h1 className="text-lg font-mono font-medium">Token not found</h1>
-        <p className="text-sm text-gray-500">
-          Token #{tokenId} doesn&rsquo;t exist on this contract.
+      <div className={s.page}>
+        <header className={s.head}><h1>Token not found</h1></header>
+        <p className={s.empty}>
+          Token #{tokenId} doesn&rsquo;t exist on contract {data.contract}.{" "}
+          <Link href="/works" className={s.text}>All works</Link>
         </p>
-        <p className="text-[11px] font-mono text-gray-400 break-all">
-          {data.contract}
-        </p>
-        <Link
-          href="/"
-          className="inline-block text-xs font-mono uppercase tracking-wider text-gray-500 hover:text-fg transition-colors pt-2"
-        >
-          ← Back home
-        </Link>
       </div>
     )
   }
 
-  const [auction, settledAuctionRaw] = await Promise.all([
+  const [auction, settledAuctionRaw, artistPage] = await Promise.all([
     getAuctionForToken(data.contract, tokenId).catch(() => null),
     getSettledAuctionForToken(data.contract, tokenId).catch(() => null),
+    data.creator ? readArtistPage(data.creator).catch(() => null) : null,
   ])
+  // The artist's own note from their published page, when they wrote one.
+  const note = artistPage?.selection?.items.find(
+    (item) => item.id === tokenKey({ contract: data.contract, tokenId }),
+  )?.text
   const settledAuction = !auction ? settledAuctionRaw : null
 
   // Merge completed auction sales into the provenance timeline (ERC721 only;
@@ -388,190 +385,144 @@ export default async function TokenPage({
     }
   }
 
+  const record = {
+    title: data.title,
+    artist: data.creator || null,
+    contract: data.contract,
+    tokenId: data.tokenId,
+    standard: data.isErc1155 ? "ERC1155" : "ERC721",
+    owner: data.owner || null,
+    metadata: data.metadataSourceUrl,
+    artwork: data.artworkSourceUrl,
+    auction: auction ? { house: auction.marketAddress, auctionId: auction.auctionId } : null,
+  }
+  const inEscrow =
+    !!auction && !!data.owner && auction.marketAddress.toLowerCase() === data.owner.toLowerCase()
+
   return (
-    <div>
-      {/* Desktop: 2/3 sticky artwork + 1/3 scrolling sidebar. Mobile: stacked.
-          Full-bleed (no max-width) so the gray artwork field always runs to
-          the left edge of the viewport. */}
-      <div className="grid grid-cols-1 lg:grid-cols-[2fr_1fr] min-h-[calc(100vh-64px)]">
-        {/* Left: sticky artwork */}
-        <div className="lg:sticky lg:top-16 lg:h-[calc(100vh-64px)] flex items-center justify-center bg-gray-100 dark:bg-bg p-8 lg:p-12">
-          <TokenMedia
-            imageUrl={data.imageUrl}
-            animationUrl={data.animationUrl}
-            title={data.title}
-          />
+    <>
+      <section className={s.split}>
+        <div className={s.showpiece}>
+          <div className={s.display}>
+            {data.programUrl ? (
+              <WorkArt
+                work={{
+                  id: `${data.contract}:${data.tokenId}`,
+                  title: data.title,
+                  img: data.imageUrl,
+                  text: "",
+                  url: `/${data.contract}/${data.tokenId}`,
+                  visible: true,
+                  programUrl: data.programUrl,
+                }}
+              />
+            ) : (
+              <TokenMedia imageUrl={data.imageUrl} animationUrl={data.animationUrl} title={data.title} />
+            )}
+          </div>
         </div>
 
-        {/* Right: scrolling sidebar */}
-        <aside className="lg:border-l border-gray-200 dark:bg-gray-100 px-6 py-8 lg:px-8 lg:py-10">
-          {/* Title + creator */}
-          <section className="pb-5 border-b border-gray-100 space-y-2">
-            <div className="space-y-0.5">
-              {data.creator && (
-                <Link
-                  href={`/artist/${data.creator}`}
-                  className="inline-flex items-center gap-2 text-[11px] font-mono uppercase tracking-wider text-gray-600 hover:text-fg transition-colors"
-                >
-                  {data.creatorAvatarUrl && (
-                    <img
-                      src={data.creatorAvatarUrl}
-                      alt=""
-                      className="h-4 w-4 rounded-full object-cover"
-                    />
-                  )}
-                  <span>{data.creatorHandle}</span>
-                </Link>
-              )}
-              <h1 className="text-base font-mono font-medium tracking-tight">
-                {data.title}
-              </h1>
-            </div>
-            {data.isErc1155 && data.edition != null && (
-              <p className="text-[11px] font-mono text-gray-400">
-                Edition of {data.edition.toString()}
-              </p>
-            )}
-          </section>
-
-          {/* Description (only prose section — uses Switzer) */}
+        <div className={s.copy}>
+          <Link href="/works" className={s.back}><Icon name="arrow" angle={180} /> All works</Link>
+          <h1>{data.title}</h1>
+          {data.creator && (
+            <Link href={`/artist/${data.creator}`} className={s.credit}>
+              <bdi>{data.creatorHandle}</bdi> <Icon name="arrow" />
+            </Link>
+          )}
+          {data.isErc1155 && data.edition != null && (
+            <p className={s.edition}>Edition of {data.edition.toString()}</p>
+          )}
+          {note && <blockquote className={s.verse}>&ldquo;{note}&rdquo;</blockquote>}
           {data.description && (
-            <section className="py-5 border-b border-gray-100">
-              <p className="text-sm text-gray-600 leading-relaxed whitespace-pre-line">
-                {data.description}
-              </p>
-            </section>
+            <p className={s.about} data-long={data.description.length > 600 || undefined}>
+              {data.description}
+            </p>
+          )}
+          {data.programUrl && (
+            <div className={s.playing}>
+              <span>Onchain program</span>
+              <PlayButton />
+            </div>
           )}
 
           {/* Live auction (Foundation NFTMarket or a sovereign auction
-              house). */}
+              house): bidding, settlement and seller controls. */}
           {auction && (
-            <section className="py-5 border-b border-gray-100">
+            <div className={s.market}>
               <AuctionPanel auction={auction} creator={data.creator || undefined} />
-            </section>
+            </div>
           )}
           {!auction && settledAuction && (
-            <section className="py-5 border-b border-gray-100">
-              <SettledAuctionSummary
-                auction={settledAuction}
-                auctionHref={headlineSaleHref}
+            <div className={s.market}>
+              <SettledAuctionSummary auction={settledAuction} auctionHref={headlineSaleHref} />
+            </div>
+          )}
+          <div className={s.market}>
+            {/* Renders only for the current owner with a deployed house. */}
+            {!auction && (
+              <StartAuctionCTA
+                nftContract={data.contract as `0x${string}`}
+                tokenId={tokenId}
+                tokenTitle={data.title}
+                tokenStandard={data.isErc1155 ? "erc1155" : "erc721"}
               />
-            </section>
-          )}
-          {/* StartAuctionCTA renders its own bordered section only when the
-              viewer is the current owner with a deployed house — otherwise it
-              returns null, so we don't wrap it in a section here (that left an
-              empty bordered band for every non-owner viewer). */}
-          {!auction && (
-            <StartAuctionCTA
-              nftContract={data.contract as `0x${string}`}
-              tokenId={tokenId}
-              tokenTitle={data.title}
-              tokenStandard={data.isErc1155 ? "erc1155" : "erc721"}
-            />
-          )}
+            )}
+            {/* Live mint: Mint protocol (mint.vv.xyz) editions, while the 24h
+                window is open. The contract enforces the real close. */}
+            {data.isMint && data.mintTime != null && (
+              <MintEditionCTA
+                contract={data.contract as `0x${string}`}
+                tokenId={tokenId}
+                mintTime={data.mintTime}
+              />
+            )}
+          </div>
 
-          {/* Live mint — Mint protocol (mint.vv.xyz) editions, while the 24h
-              window is open. Derives the window from mintTime; the contract
-              enforces the real close. */}
-          {data.isMint && data.mintTime != null && (
-            <MintEditionCTA
-              contract={data.contract as `0x${string}`}
-              tokenId={tokenId}
-              mintTime={data.mintTime}
-            />
-          )}
-
-          {/* Owner — ERC721 only. ERC1155 has no single owner; its edition
-              size shows under the title and the standard lives in Contract. */}
-          {!data.isErc1155 && data.owner && (
-            <OwnerOrEscrowSection
-              owner={data.owner}
-              ownerHandle={data.ownerHandle}
-              auction={auction}
-            />
-          )}
-
-          {/* Provenance — only when there's history. `Provenance` itself
-              renders nothing for an empty list, so without this guard the
-              section's padding + border-b leave an empty bordered band. */}
-          {provenance.length > 0 && (
-            <section className="py-5 border-b border-gray-100">
-              <Provenance entries={provenance} />
-            </section>
-          )}
-
-          {/* Contract info */}
-          <section className="pt-5">
-            <h3 className="text-[10px] font-mono font-medium uppercase tracking-wider text-gray-400 mb-3">
-              Contract
-            </h3>
-            <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2">
-              <dt className="text-[10px] font-mono uppercase tracking-wider text-gray-400">
-                Address
-              </dt>
-              <dd className="text-[10px] font-mono truncate">
-                <a
-                  href={`https://evm.now/address/${data.contract}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="hover:underline"
-                >
-                  {data.contract}
+          <div className={s.rows}>
+            {/* ERC1155 has no single owner. */}
+            {!data.isErc1155 && data.owner && (inEscrow ? (
+              <a href={`https://evm.now/address/${data.owner}`} target="_blank" rel="noreferrer" className={s.row}>
+                <span>Held in escrow</span>
+                <span>{escrowPlatformLabel(auction!)}&rsquo;s auction contract <Icon name="open" /></span>
+              </a>
+            ) : (
+              <Link href={`/artist/${data.owner}`} className={s.row}>
+                <span>Owner</span><span>{data.ownerHandle}</span>
+              </Link>
+            ))}
+            <details className={s.details}>
+              <summary className={s.row}>
+                Provenance · Token #{data.tokenId} <Icon name="plus" />
+              </summary>
+              <div>
+                {provenance.length > 0 && <div className={s.legacy}><Provenance entries={provenance} /></div>}
+                <a href={`https://evm.now/address/${data.contract}`} target="_blank" rel="noopener noreferrer" className={s.row}>
+                  <span>Artwork contract · {data.isErc1155 ? "ERC1155" : "ERC721"}</span>
+                  <span>{truncateAddress(data.contract)} <Icon name="open" /></span>
                 </a>
-              </dd>
-              <dt className="text-[10px] font-mono uppercase tracking-wider text-gray-400">
-                Token ID
-              </dt>
-              <dd className="text-[10px] font-mono">{data.tokenId}</dd>
-              <dt className="text-[10px] font-mono uppercase tracking-wider text-gray-400">
-                Standard
-              </dt>
-              <dd className="text-[10px] font-mono">{data.isErc1155 ? "ERC1155" : "ERC721"}</dd>
-            </dl>
-          </section>
-
-          {/* Source / verification links — open the canonical on-chain
-              metadata and artwork so anyone can verify the record. */}
-          {(data.metadataSourceUrl || data.artworkSourceUrl) && (
-            <section className="pt-5">
-              <h3 className="text-[10px] font-mono font-medium uppercase tracking-wider text-gray-400 mb-3">
-                Source
-              </h3>
-              <div className="flex flex-col gap-2">
                 {data.metadataSourceUrl && (
-                  <a
-                    href={data.metadataSourceUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="text-[10px] font-mono hover:underline"
-                  >
-                    Metadata ↗
+                  <a href={data.metadataSourceUrl} target="_blank" rel="noopener noreferrer" className={s.row}>
+                    Metadata <Icon name="open" />
                   </a>
                 )}
                 {data.artworkSourceUrl && (
-                  <a
-                    href={data.artworkSourceUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="text-[10px] font-mono hover:underline"
-                  >
-                    Artwork ↗
+                  <a href={data.artworkSourceUrl} target="_blank" rel="noopener noreferrer" className={s.row}>
+                    Artwork file <Icon name="open" />
                   </a>
                 )}
               </div>
-            </section>
-          )}
+            </details>
+            <WorkRecord record={record} className={s.row} />
+          </div>
 
-          {/* On-chain preservation overlay (MURI). Postgres-backed; only
+          {/* Onchain preservation overlay (MURI). Postgres-backed; only
               renders for tokens registered with the protocol. */}
-          {data.muri && <MuriPreservationSection overlay={data.muri} />}
+          {data.muri && <div className={s.legacy}><MuriPreservationSection overlay={data.muri} /></div>}
 
-          {/* Re-fetch metadata if the title/image is stale or stuck. Sits
-              under the Source list since it acts on the same source data.
-              Self-gates: visible to the token's owner/creator, and to site
-              admins on every token page. Rate-limited server-side. */}
-          <div className="pt-5">
+          {/* Self-gates: visible to the token's owner/creator and to site
+              admins. Rate-limited server-side. */}
+          <div className={s.market}>
             <RefreshMetadataButton
               contract={data.contract}
               tokenId={data.tokenId}
@@ -579,10 +530,10 @@ export default async function TokenPage({
               creator={data.creator}
             />
           </div>
-        </aside>
-      </div>
+        </div>
+      </section>
 
-      {/* "More from this artist on this contract" — streams in below the
+      {/* "More from this artist on this contract" streams in below the
           fold so the primary auction render isn't blocked by the log scan. */}
       {data.creator && (
         <Suspense fallback={null}>
@@ -594,57 +545,7 @@ export default async function TokenPage({
           />
         </Suspense>
       )}
-    </div>
-  )
-}
-
-function OwnerOrEscrowSection({
-  owner,
-  ownerHandle,
-  auction,
-}: {
-  owner: string
-  ownerHandle: string
-  auction: AuctionState | null
-}) {
-  const inEscrow =
-    !!auction &&
-    auction.marketAddress.toLowerCase() === owner.toLowerCase()
-
-  if (inEscrow) {
-    const platformLabel = escrowPlatformLabel(auction)
-    return (
-      <section className="py-5 border-b border-gray-100 space-y-1">
-        <p className="text-[10px] font-mono uppercase tracking-wider text-gray-400">
-          Held in escrow
-        </p>
-        <p className="text-xs font-mono">
-          <span>{platformLabel}&rsquo;s </span>
-          <a
-            href={`https://evm.now/address/${owner}`}
-            target="_blank"
-            rel="noreferrer"
-            className="hover:underline"
-          >
-            auction contract
-          </a>
-        </p>
-      </section>
-    )
-  }
-
-  return (
-    <section className="py-5 border-b border-gray-100 space-y-1">
-      <p className="text-[10px] font-mono uppercase tracking-wider text-gray-400">
-        Owner
-      </p>
-      <Link
-        href={`/artist/${owner}`}
-        className="text-xs font-mono hover:underline"
-      >
-        {ownerHandle}
-      </Link>
-    </section>
+    </>
   )
 }
 

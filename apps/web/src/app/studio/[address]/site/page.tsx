@@ -1,22 +1,13 @@
 import Link from "next/link"
 import { notFound } from "next/navigation"
+import { studioToolHref } from "@/lib/studio-tools"
 import { SitePanel } from "@/components/sites/SitePanel"
-
-/**
- * The artist's self-hosted site: live-site link when the ENS `url`
- * record is set, otherwise the Vercel/Netlify deploy buttons. The
- * panel is the same component that used to sit on the artist page.
- */
 
 type Params = Promise<{ address: string }>
 
 const ADDRESS_RE = /^0x[a-fA-F0-9]{40}$/
 
-export default async function StudioSitePage({
-  params,
-}: {
-  params: Params
-}) {
+export default async function StudioSitePage({ params }: { params: Params }) {
   const { address: raw } = await params
   const address = decodeURIComponent(raw).toLowerCase()
   if (!ADDRESS_RE.test(address)) notFound()
@@ -24,24 +15,21 @@ export default async function StudioSitePage({
   return (
     <div className="space-y-6">
       <header className="space-y-1.5">
-        <h2 className="text-xl font-semibold tracking-tight">Artist site</h2>
+        <h2 className="text-xl font-semibold tracking-tight">Auction hosting</h2>
         <p className="text-sm text-gray-500 leading-relaxed">
-          A standalone site you own, built from the open-source template.
-          It reads your Sovereign auction house straight from the chain —
-          no backend, no platform.
+          PND hosts your auctions. You can also run a site that accepts bids on
+          the same auction contract.
         </p>
+        <Link href="/sites" className="inline-block text-sm underline underline-offset-4">
+          Compare hosting options →
+        </Link>
       </header>
 
-      <SitePanel artistAddress={address} />
+      <SitePanel key={address} artistAddress={address} />
 
-      <p className="text-xs text-gray-500">
-        <Link
-          href="/sites"
-          className="underline underline-offset-4 hover:text-fg transition-colors"
-        >
-          About the template →
-        </Link>
-      </p>
+      <Link href={studioToolHref(address, "artist-page")} className="inline-block text-sm underline underline-offset-4">
+        Edit your artist page →
+      </Link>
     </div>
   )
 }

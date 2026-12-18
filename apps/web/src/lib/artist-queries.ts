@@ -543,8 +543,12 @@ export async function getArtistGalleryPage(
   artistAddress: string,
   page: number,
   pageSize: number,
+  selectedIds?: ReadonlySet<string>,
 ): Promise<GalleryPage> {
-  const refs = await getCachedTokenRefs(artistAddress)
+  const allRefs = await getCachedTokenRefs(artistAddress)
+  const refs = selectedIds
+    ? allRefs.filter(r => selectedIds.has(r.contract.toLowerCase() + ":" + r.tokenId))
+    : allRefs
   const total = refs.length
   const start = page * pageSize
   const slice = refs.slice(start, start + pageSize)

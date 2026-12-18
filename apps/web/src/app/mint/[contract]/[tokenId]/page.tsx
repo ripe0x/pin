@@ -1,15 +1,18 @@
 import type { Metadata } from "next"
 import Link from "next/link"
 import { notFound } from "next/navigation"
-import { OnchainArt } from "@/components/mint/OnchainArt"
+import { Icon } from "@/components/artist-page/PageChrome"
+import { PieceArt, PlayButton } from "@/components/discovery/PieceView"
 import { LifecyclePanelSlot } from "@/components/mint/mint-slots"
 import { TokenAttributes } from "@/components/mint/TokenAttributes"
 import { MetadataDrawer } from "@/components/mint/MetadataDrawer"
 import { HomageProvenance } from "@/components/mint/HomageProvenance"
-import { getMintSnapshot, getPieceToken } from "@/lib/mint-onchain"
+import { getCollectionTokens, getMintSnapshot, getPieceToken } from "@/lib/mint-onchain"
 import { getHomageProvenance, type HomageActivityEntry } from "@/lib/homage-queries"
 import { resolveMintCollection } from "@/lib/mint-collections"
 import { evmNowAddressUrl, shortAddress } from "@/lib/collection"
+import { mintLine } from "@/lib/discovery"
+import s from "@/components/discovery/pages.module.css"
 
 type Params = Promise<{ contract: string; tokenId: string }>
 
@@ -40,50 +43,58 @@ export default async function MintPiecePage({ params }: { params: Params }) {
   // Provenance is descriptor-driven (`provenanceSource`), never hardcoded to a
   // slug; it reads from the indexer and the section is omitted when the read
   // returns no rows or fails (null).
-  const [piece, snapshot, provenance] = await Promise.all([
+  const [piece, snapshot, provenance, tokens] = await Promise.all([
     getPieceToken(desc, id),
     getMintSnapshot(desc),
     desc.provenanceSource === "homage"
       ? getHomageProvenance(desc.address, id.toString())
       : Promise.resolve([] as HomageActivityEntry[]),
+    getCollectionTokens(desc).catch(() => []),
   ])
   if (!piece) notFound()
 
   const title = piece.name ?? `${desc.name} #${tokenId}`
-  const pieceAspect = desc.pieceAspect ?? "1 / 1"
+  const line = mintLine(snapshot, Math.floor(Date.now() / 1000))
+  // The NFT contract this token lives on: Homage's separate pooled
+  // collection, not the mint engine `desc.address` resolves to.
+  const tokenContract = desc.tokenContract?.address ?? desc.address
+  const at = tokens.findIndex((t) => t.tokenId === piece.tokenId)
+  const nearby = tokens.slice(Math.max(0, at - 4), Math.max(0, at - 4) + 8)
+  const noun = desc.tokenNoun.charAt(0).toUpperCase() + desc.tokenNoun.slice(1)
 
   return (
-    <div>
-      <div className="grid grid-cols-1 lg:grid-cols-[2fr_1fr] min-h-[calc(100vh-64px)]">
-        {/* Artwork */}
-        <div className="lg:sticky lg:top-16 lg:h-[calc(100vh-64px)] flex items-center justify-center bg-gray-100 dark:bg-bg p-6 lg:p-10">
-          <OnchainArt
-            imageUrl={piece.imageUrl}
-            animationUrl={piece.animationUrl}
-            title={title}
-            className="h-[64vh] max-h-[78vh] w-auto"
-            aspectRatio={pieceAspect}
-          />
-        </div>
-
-        {/* Sidebar */}
-        <aside className="lg:border-l border-gray-200 px-6 py-8 lg:px-8 lg:py-10">
-          <nav className="mb-4 text-[10px] font-mono uppercase tracking-wider text-gray-400">
-            <Link href={`/mint/${contract}`} className="underline hover:text-fg">
-              ← {desc.name}
-            </Link>
+    <section className={`${s.split} ${s.dark}`}>
+      <div className={s.showpiece}>
+        <PieceArt key={piece.tokenId} image={piece.imageUrl} program={piece.animationUrl} title={title} />
+        {nearby.length > 1 && (
+          <nav className={s.strip} aria-label={`More from ${desc.name}`}>
+            {nearby.map((t) => (
+              <Link key={t.tokenId} href={`/mint/${contract}/${t.tokenId}`} prefetch={false}
+                aria-current={t.tokenId === piece.tokenId ? "page" : undefined}>
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={t.imageUrl} alt={`${desc.name} #${t.tokenId}`} loading="lazy" />
+              </Link>
+            ))}
           </nav>
-
-          <header className="pb-5 border-b border-gray-100 space-y-2">
-            <h1 className="text-2xl font-medium tracking-tight">{title}</h1>
-            {piece.description && (
-              <p className="text-[11px] font-mono text-gray-500 leading-relaxed">{piece.description}</p>
-            )}
-          </header>
-
-          {/* Per-collection lifecycle panel (2.6): rendered from the registry
-              keyed by the descriptor, not hardcoded to Vouch's seat shape. */}
-          {desc.lifecyclePanel && (
+        )}
+      </div>
+      <div className={s.copy}>
+        <Link href={`/mint/${contract}`} className={s.back}><Icon name="arrow" angle={180} /> {desc.name}</Link>
+        <h1>{title}</h1>
+        {desc.artist && (
+          <Link href={desc.artist.href} className={s.credit}>
+            <bdi>{desc.artist.name}</bdi> <Icon name="arrow" />
+          </Link>
+        )}
+        {piece.description && <p className={s.about}>{piece.description}</p>}
+        <div className={s.playing}>
+        <span>{noun} #{piece.tokenId}</span>
+        {piece.animationUrl && piece.imageUrl && <PlayButton />}
+        </div>
+        {/* Per-collection lifecycle panel (2.6): rendered from the registry
+            keyed by the descriptor, not hardcoded to Vouch's seat shape. */}
+        {desc.lifecyclePanel && (
+          <div className={s.legacy}>
             <LifecyclePanelSlot
               panelKey={desc.lifecyclePanel}
               collectionId={contract}
@@ -94,45 +105,31 @@ export default async function MintPiecePage({ params }: { params: Params }) {
               freshnessBps={piece.freshnessBps}
               priceWei={snapshot.priceWei}
             />
-          )}
-
-          <TokenAttributes metadata={piece.metadata} />
-
-          {/* Indexer-backed provenance timeline (mint phase, transfers,
-              redeems, re-mints). Renders nothing until indexing is live. */}
-          <HomageProvenance entries={provenance ?? []} />
-
-          <section className="py-5 border-b border-gray-100 space-y-2 text-[11px] font-mono">
-            <Fact label={`${desc.tokenNoun} #`} value={String(piece.tokenId)} />
-            <Fact label="Owner" value={piece.owner ? shortAddress(piece.owner) : "—"} />
-            {/* The NFT contract this token lives on — Homage's separate pooled
-                collection, not the mint engine `desc.address` resolves to. */}
-            <Fact label="Contract" value={shortAddress(desc.tokenContract?.address ?? desc.address)} />
-            <Fact label="Art" value="Fully onchain" />
-            <div className="pt-1">
-              <a
-                href={evmNowAddressUrl(desc.tokenContract?.address ?? desc.address, desc.chainId)}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="text-[10px] uppercase tracking-wider text-gray-400 underline hover:text-fg"
-              >
-                View contract ↗
-              </a>
-            </div>
-          </section>
-
-          <MetadataDrawer rawTokenUri={piece.rawTokenUri} metadata={piece.metadata} />
-        </aside>
+          </div>
+        )}
+        <Link href={`/mint/${contract}`} className={s.row}>
+          All works in {desc.name} <Icon name="arrow" />
+        </Link>
+        {piece.owner && (
+          <Link href={`/artist/${piece.owner}`} className={s.row}>
+            <span>Owner</span><span>{shortAddress(piece.owner)}</span>
+          </Link>
+        )}
+        <details className={s.details}>
+          <summary className={s.row}>Playback &amp; provenance <Icon name="plus" /></summary>
+          <div className={s.legacy}>
+            <TokenAttributes metadata={piece.metadata} />
+            {/* Indexer-backed provenance timeline (mint phase, transfers,
+                redeems, re-mints). Renders nothing until indexing is live. */}
+            <HomageProvenance entries={provenance ?? []} />
+            <MetadataDrawer rawTokenUri={piece.rawTokenUri} metadata={piece.metadata} />
+          </div>
+        </details>
+        <a href={evmNowAddressUrl(tokenContract, desc.chainId)} target="_blank" rel="noopener noreferrer" className={s.row}>
+          <span>Contract · Fully onchain</span><span>{shortAddress(tokenContract)} <Icon name="open" /></span>
+        </a>
+        <small>{line.count} · {line.state}</small>
       </div>
-    </div>
-  )
-}
-
-function Fact({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="flex items-baseline justify-between gap-4">
-      <span className="text-gray-400 uppercase tracking-wider text-[10px]">{label}</span>
-      <span className="tabular-nums text-right">{value}</span>
-    </div>
+    </section>
   )
 }

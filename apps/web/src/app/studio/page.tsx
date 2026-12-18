@@ -1,22 +1,18 @@
 import type { Metadata } from "next"
+import { StudioArt } from "@/components/sites/StudioArt"
 import { StudioLanding } from "./StudioLanding"
-
-const TITLE = "Studio"
-const DESCRIPTION =
-  "One place to manage your work: listings, your Sovereign auction house, your onchain catalog, and your artist site."
+import "./landing.css"
 
 export const metadata: Metadata = {
-  title: TITLE,
-  description: DESCRIPTION,
-  // The landing redirects connected wallets and the per-address studio
-  // pages are owner workspaces — none of it is crawlable content.
+  title: "Studio",
+  description: "Find your artwork, check where your files are stored and manage your artist page, auctions and collections.",
   robots: { index: false, follow: false },
 }
 
 export default function StudioPage() {
   return (
-    <div className="mx-auto max-w-2xl px-6 py-12 space-y-8">
-      <StudioLanding />
-    </div>
+    <StudioLanding>
+      <StudioArt />
+    </StudioLanding>
   )
 }

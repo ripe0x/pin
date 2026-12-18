@@ -59,9 +59,32 @@ export const getCachedTokenRefs = unstable_cache(
   { revalidate: 86_400, tags: ["artist-refs"] },
 )
 
+// Next's data cache refuses entries over 2 MB, and a refused entry is
+// re-enriched on every request. Onchain works carry their media inline,
+// so large inline images become links to /api/media/token (served from the
+// token_metadata row enrichment reads or writes through to), and large
+// inline programs are dropped: no reader of these cached tokens plays them.
+const INLINE_LIMIT = 32_768
+
+function compactInlineMedia(token: DiscoveredToken): DiscoveredToken {
+  const meta = token.metadata
+  if (!meta) return token
+  const big = (uri: string | null | undefined) =>
+    !!uri && uri.startsWith("data:") && uri.length > INLINE_LIMIT
+  if (!big(meta.image) && !big(meta.animation_url)) return token
+  const image = big(meta.image)
+    ? `/api/media/token/${token.contract.toLowerCase()}/${token.tokenId}`
+    : meta.image
+  return {
+    ...token,
+    metadata: { ...meta, image, animation_url: big(meta.animation_url) ? null : meta.animation_url },
+    mediaHttpUrl: big(meta.image) ? image : token.mediaHttpUrl,
+  }
+}
+
 export const getCachedEnrichedPage = unstable_cache(
   async (refs: TokenRef[]): Promise<DiscoveredToken[]> => {
-    const enriched = await enrichTokens(refs)
+    const enriched = (await enrichTokens(refs)).map(compactInlineMedia)
     // Don't poison the 24h cache with an empty result when there were
     // refs to enrich — that's the symptom of a transient RPC/IPFS
     // hiccup during cold fill (multicall timeout + metadata gateway

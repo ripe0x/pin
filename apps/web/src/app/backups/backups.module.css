@@ -1,0 +1,166 @@
+.backups {
+  --muted: color-mix(in srgb, var(--ink) 68%, var(--paper));
+  color: var(--ink);
+  padding-inline: var(--pad);
+  overflow-wrap: anywhere;
+}
+
+.desk,
+.guide {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: clamp(16px, 1.7vw, 36px);
+  padding-block: clamp(54px, 5.8vw, 132px);
+}
+
+.desk { align-items: center }
+.intro { padding-right: 4.9vw }
+.guide { border-top: 1px solid var(--rule) }
+
+.backups :is(h1, h2) {
+  color: inherit;
+  font: 450 clamp(38px, 3.95vw, 96px) / 1.04 var(--serif);
+  letter-spacing: -.05em;
+  margin: 0;
+}
+
+.intro h1 { font-size: clamp(40px, 5.3vw, 124px) }
+
+.guide p,
+.intro p {
+  max-width: 30em;
+  font-size: clamp(16px, 1.38vw, 30px);
+  line-height: 1.45;
+}
+
+.guide p + p { margin-top: 1.2em }
+.intro p { margin: 1.35em 0 1.8em }
+.backups button { cursor: pointer; font-family: inherit }
+.backups button:disabled { cursor: default; opacity: .5 }
+.backups button:enabled:hover { opacity: .8 }
+.backups a:hover { text-decoration: underline; text-underline-offset: .24em }
+
+.primary,
+.row,
+.drop {
+  min-height: 3.5em;
+  display: flex;
+  align-items: center;
+  gap: 1.5em;
+  justify-content: space-between;
+}
+
+.row {
+  border-top: 1px solid var(--rule);
+  width: 100%;
+  padding-block: .85em;
+}
+
+.primary {
+  background: var(--ink);
+  color: var(--paper);
+  padding: .9em 1.3em;
+  border-radius: 5px;
+}
+
+.row > span[aria-hidden],
+.primary span,
+.drop span { font-size: 1.3em; line-height: 1 }
+
+.backups small {
+  display: block;
+  color: var(--muted);
+  font-size: .84em;
+  line-height: 1.48;
+  margin-top: .85em;
+}
+
+.intro small { margin: 1em 0 2em }
+
+.image {
+  display: block;
+  height: min(61svh, 60vw);
+}
+
+.image > div { background: transparent }
+.image img { width: 100%; height: 100%; object-fit: contain }
+.desk figcaption {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .5em 1.45em;
+  justify-content: center;
+  margin-top: 1.22em;
+  font-size: .95em;
+}
+
+.empty,
+.drop {
+  width: 100%;
+  border: 1px dashed var(--muted);
+  justify-content: center;
+  gap: .65em;
+  min-height: 4.5em;
+}
+
+.empty { display: grid; min-height: min(45svh, 25em); align-content: center }
+.empty span { font-size: 1.8em }
+.drawer {
+  width: min(100%, 495px);
+  max-width: 100%;
+  height: 100dvh;
+  max-height: 100%;
+  margin: 0 0 0 auto;
+  padding: 0 clamp(23px, 3vw, 50px) 3.5em;
+  background: var(--paper);
+  color: var(--ink);
+  font: 460 16px / 1.4 var(--sans);
+  letter-spacing: -.02em;
+  overscroll-behavior: contain;
+}
+
+.drawer::backdrop { background: #18191052 }
+.drawer header {
+  position: sticky;
+  top: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 1.34em 0;
+  background: var(--paper);
+}
+
+.drawer header span {
+  font: 500 12px / 1.4 ui-monospace, monospace;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+}
+
+.drawer h2 { font-size: clamp(38px, 3vw, 66px); margin: .36em 0 .52em }
+.drawer p { margin: 1.32em 0 1.65em }
+.drawer label { display: block; margin: 1.6em 0; font-weight: 530 }
+.drawer :is(input:not([hidden]), textarea) {
+  display: block;
+  background: transparent;
+  color: inherit;
+  font: 430 16px / 1.4 var(--sans);
+  width: 100%;
+  border: 1px solid color-mix(in srgb, var(--ink) 20%, var(--paper));
+  padding: .8em;
+  margin-top: .7em;
+  border-radius: 4px;
+}
+
+.drawer textarea { resize: vertical }
+.drawer .primary { width: 100%; margin-top: .65em }
+.drawer ul { max-height: 24svh; overflow-y: auto; margin-top: 1.25em }
+.drawer li small { font-size: .75em; margin-top: .3em }
+.drawer [role="status"]:not(:empty) { margin: 1em 0; font-size: .92em }
+.drawer :is(header, li) button { font-size: 1.4em; width: 44px; height: 44px; flex-shrink: 0 }
+
+@media (max-width: 760px) {
+  .desk, .guide { grid-template-columns: minmax(0, 1fr); gap: 2.6em; padding-block: clamp(30px, 8vw, 54px) }
+  .intro { padding-right: 0 }
+  .intro p { margin-block: 1.08em 1.48em }
+  .image { height: min(45svh, 100vw) }
+  .guide { gap: 1.4em }
+}

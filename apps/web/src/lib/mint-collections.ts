@@ -100,6 +100,9 @@ export type MintCollection = {
   slug: string
   name: string
   description?: string
+  /** Display credit and kind of work for the Collections pages. */
+  artist?: { name: string; href: string }
+  medium?: string
   chainId: number
   address: Address
   abi: Abi

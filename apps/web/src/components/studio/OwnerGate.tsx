@@ -16,8 +16,8 @@ function shortAddr(addr: string): string {
  * to the public profile.
  *
  * Like every owner gate in the app this is presentational only — the
- * data behind the studio is public and the writes are enforced
- * onchain. The gate keeps a collector who follows a studio link from
+ * data behind the studio is public and contracts check onchain writes.
+ * The artist page API separately verifies signed updates. The gate keeps a collector who follows a studio link from
  * seeing a wall of dead controls, nothing more.
  */
 export function OwnerGate({

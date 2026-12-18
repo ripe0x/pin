@@ -54,7 +54,7 @@ export function StudioBar({ artistAddress }: { artistAddress: string }) {
   return (
     <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border border-gray-200 rounded-md px-4 py-2.5">
       <p className="text-[11px] font-mono font-medium uppercase tracking-wider text-gray-500">
-        Your public page — this is what visitors see
+        Your artist page
       </p>
       <div className="flex items-center gap-2 overflow-x-auto">
         {showListingsChip && (
@@ -74,6 +74,7 @@ export function StudioBar({ artistAddress }: { artistAddress: string }) {
             No auction house yet
           </Link>
         )}
+        <Link href={studioToolHref(artistAddress,"artist-page")} className="shrink-0 text-sm underline">Edit page</Link>
         <Link
           href={studioToolHref(artistAddress)}
           className="shrink-0 text-[11px] font-mono font-medium uppercase tracking-wider px-3 py-1.5 bg-fg text-bg hover:opacity-80 transition-colors"

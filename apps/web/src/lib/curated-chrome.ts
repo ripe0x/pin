@@ -26,7 +26,7 @@
 
 export type SiteChrome = {
   /** "overlay-dark": transparent bg, no border, `dark`-scoped tokens. */
-  navbar: "solid" | "overlay-dark"
+  navbar: "solid" | "overlay-dark" | "gallery"
   /** Render the site footer? Immersive pages ship their own. */
   footer: boolean
   /** Offset <main> below the fixed 64px navbar? Immersive pages overlay it. */
@@ -63,6 +63,14 @@ export function chromeForPath(pathname: string): SiteChrome {
   const c = pathname.match(/^\/collections\/([^/]+)(?:\/[^/]+)?\/?$/)?.[1]?.toLowerCase()
   if (c && (c === "homage" || (homageCollection !== "" && c === homageCollection))) {
     return IMMERSIVE_CHROME
+  }
+  if (/^\/(?:artists|works|auctions|collections|sites|backups|guides|studio|studio\/(?:page-editor|files|plan\/(?:auction|collection))|studio\/[^/]+\/artist-page|artist\/[^/]+|auction\/0x[0-9a-fA-F]{40}\/[^/]+|mint\/[^/]+(?:\/\d+)?)?\/?$/.test(pathname)) {
+    return {navbar:"gallery", footer:false, padTop:false}
+  }
+  // Token pages: /<contract or Foundation handle>/<tokenId>. Exclude the
+  // app's own two-segment routes so a numeric id there keeps its chrome.
+  if (/^\/(?!(?:about|api|archive|artists?|auctions?|backups|catalog|collections|delist|dependency|docs|editions|guides|index-prev|log|mint|muri|preserve|sites|studio|works)\/)[^/]+\/\d+\/?$/.test(pathname)) {
+    return {navbar:"gallery", footer:false, padTop:false}
   }
   return DEFAULT_CHROME
 }

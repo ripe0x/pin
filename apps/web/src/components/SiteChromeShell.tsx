@@ -1,5 +1,6 @@
 "use client"
 
+import { PageFooter } from "./artist-page/PageChrome"
 import type { ReactNode } from "react"
 import { usePathname } from "next/navigation"
 import { chromeForPath } from "@/lib/curated-chrome"
@@ -12,8 +13,8 @@ import { chromeForPath } from "@/lib/curated-chrome"
 
 /** <main> with the fixed-navbar offset, dropped on immersive pages. */
 export function MainShell({ children }: { children: ReactNode }) {
-  const { padTop } = chromeForPath(usePathname())
-  return <main className={padTop ? "pt-16" : undefined}>{children}</main>
+  const { padTop, navbar } = chromeForPath(usePathname())
+  return <main className={padTop ? "pt-16" : navbar === "gallery" ? "pnd-shell" : undefined}>{children}</main>
 }
 
 /**
@@ -21,6 +22,7 @@ export function MainShell({ children }: { children: ReactNode }) {
  * this client boundary as `children`, so gating costs nothing server-side.
  */
 export function FooterGate({ children }: { children: ReactNode }) {
-  const { footer } = chromeForPath(usePathname())
+  const { footer, navbar } = chromeForPath(usePathname())
+  if (navbar === "gallery") return <PageFooter />
   return footer ? <>{children}</> : null
 }

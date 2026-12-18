@@ -600,9 +600,10 @@ export async function getCollectionTokens(
 export async function getPieceToken(
   desc: MintCollection,
   tokenId: bigint,
+  transport?: import("viem").Transport,
 ): Promise<PieceToken | null> {
   return pgCache(`mint-piece:${lc(desc.address)}:${tokenId.toString()}`, pieceTtlSec(desc, 45), async () => {
-    const client = getClient()
+    const client = transport ? createPublicClient({ chain: mainnet, transport }) : getClient()
     const base = { address: desc.address, abi: desc.abi } as const
     // tokenURI/ownerOf are TOKEN-level reads — Homage's separate pooled
     // collection, everyone else's own `address`/`abi` (tokenSide falls back).

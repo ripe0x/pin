@@ -8,6 +8,7 @@ import { useAccount } from "wagmi"
 import { ArtistActionLinks } from "@/components/ArtistActionLinks"
 import { GodModePanel } from "@/components/GodModePanel"
 import { HeaderSearch } from "@/components/HeaderSearch"
+import { PageHeader } from "./artist-page/PageChrome"
 import { Logo } from "@/components/Logo"
 import { MobileMenu } from "@/components/MobileMenu"
 import { WalletButton } from "@/components/WalletButton"
@@ -16,7 +17,8 @@ import { studioToolHref } from "@/lib/studio-tools"
 
 export function Navbar() {
   const { address } = useAccount()
-  const overlay = chromeForPath(usePathname()).navbar === "overlay-dark"
+  const variant = chromeForPath(usePathname()).navbar
+  const overlay = variant === "overlay-dark"
   const [menuOpen, setMenuOpen] = useState(false)
   const menuRef = useRef<HTMLDivElement | null>(null)
 
@@ -39,6 +41,7 @@ export function Navbar() {
     }
   }, [menuOpen])
 
+  if (variant === "gallery") return <PageHeader />
   return (
     // Overlay mode (curated immersive pages): transparent over the page's own
     // dark background, no border, and the scoped `dark` class re-tunes every

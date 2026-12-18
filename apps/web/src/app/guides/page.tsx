@@ -1,63 +1,44 @@
-import type { Metadata } from "next"
 import Link from "next/link"
+import { editorialWorks } from "@/lib/discovery-editorial"
+import { Arrow, Artwork } from "@/components/discovery/Artwork"
+import "./guides.css"
 
-const TITLE = "Guides"
-const DESCRIPTION =
-  "Plain-language explanations of how PND works. The contracts, the tools, and the tradeoffs."
-
-export const metadata: Metadata = {
-  title: TITLE,
-  description: DESCRIPTION,
-  openGraph: { title: TITLE, description: DESCRIPTION, type: "website" },
-  twitter: { card: "summary_large_image", title: TITLE, description: DESCRIPTION },
+export const metadata = {
+  title: "Guides",
+  description: "Back up files, publish an artist page, run auctions and release generative work.",
 }
 
-type Guide = {
-  href: string
-  title: string
-  blurb: string
-}
-
-const GUIDES: Guide[] = [
-  {
-    href: "/auctions",
-    title: "Artist-owned auction contracts",
-    blurb:
-      "How the auction contracts work, who deploys and owns them, how listing, bidding, and settlement happen, and what happens if PND's frontend disappears.",
-  },
-  {
-    href: "/guides/delist",
-    title: "Cancel marketplace listings in one transaction",
-    blurb:
-      "How the bulk delist tool works across Foundation and SuperRare, which listings it can cancel, what smart wallets can batch in one signature, and what the tool costs (gas only, no fees).",
-  },
+const guides = [
+  ["Backups", "Back up your artwork", "/backups", "Departure"],
+  ["Auctions", "Run an auction", "/auctions", "the burden of existence"],
+  ["Collections", "Show generative work", "/studio/plan/collection", "Form of Solitude"],
+  ["Sites", "Host your auction site", "/sites", "I'm Ghost"],
+  ["Artist page", "Build a gallery", "/studio/page-editor", "everywhere but here"],
+  ["Files", "Check your files and hosting", "/studio/files", "Singularity"],
+  ["Listings", "Cancel marketplace listings", "/guides/delist", "Love Thy Neighbour"],
 ]
-
 export default function GuidesIndexPage() {
+  const works = editorialWorks()
   return (
-    <div className="mx-auto max-w-2xl px-6 py-12 space-y-8">
-      <header className="space-y-4">
-        <h1 className="text-3xl font-semibold tracking-tight">Guides</h1>
-        <p className="text-base text-fg-muted leading-relaxed">
-          Plain-language explanations of how PND works. The contracts,
-          the tools, and the tradeoffs. More guides will land here as
-          common questions show up.
-        </p>
-      </header>
-
-      <ul className="space-y-6">
-        {GUIDES.map((g) => (
-          <li key={g.href}>
-            <Link
-              href={g.href}
-              className="group block space-y-2 border-l-2 border-gray-200 pl-4 transition-colors hover:border-fg"
-            >
-              <h2 className="text-lg font-medium text-fg group-hover:underline">
-                {g.title}
-              </h2>
-              <p className="text-sm text-fg-muted leading-relaxed">
-                {g.blurb}
-              </p>
+    <div className="pnd-guides">
+      <div>
+        <h1>Guides</h1>
+        <Link href="/docs">
+          Documentation <Arrow />
+        </Link>
+      </div>
+      <ul>
+        {guides.map(([category, title, href, art]) => (
+          <li key={href}>
+            <Link href={href} prefetch={false}>
+              <span>
+                <Artwork work={works.find((work) => work.title === art) || works[0]} />
+              </span>
+              <small>{category}</small>
+              <h2>{title}</h2>
+              <i>
+                <Arrow />
+              </i>
             </Link>
           </li>
         ))}

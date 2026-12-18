@@ -35,6 +35,8 @@ export function formOfSolitudeCollection(chainId: number): MintCollection | null
     name: "Form of Solitude",
     description:
       "A fully onchain generative work by Anton Dubrovin, drawn live with WebGL. Each piece's form and colour come from its seed, and pieces held in the same wallet move to one shared rhythm.",
+    artist: { name: "Anton Dubrovin", href: "/artist/anton-dubrovin" },
+    medium: "Generative art · WebGL",
     chainId,
     address: SALE,
     abi: fixedPriceSaleAbi as unknown as Abi,

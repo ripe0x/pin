@@ -2,7 +2,7 @@ import { ImageResponse } from "next/og"
 import { SITE_TITLE } from "@pin/shared"
 
 export const runtime = "nodejs"
-export const alt = "Run your own auction page"
+export const alt = "Choose where to host your auctions"
 export const size = { width: 1200, height: 630 }
 export const contentType = "image/png"
 
@@ -17,8 +17,8 @@ export default async function Image() {
           flexDirection: "column",
           justifyContent: "space-between",
           padding: 80,
-          background: "#FFFFFF",
-          color: "#000000",
+          background: "#f9f9f6",
+          color: "#181916",
           fontFamily: "system-ui, sans-serif",
         }}
       >
@@ -44,13 +44,13 @@ export default async function Image() {
               display: "flex",
             }}
           >
-            Run your own auctions,
+            Choose where to host
             <br />
-            on your own url.
+            your auctions
           </div>
           <div
             style={{
-              fontFamily: "monospace",
+              fontFamily: "system-ui, sans-serif",
               fontSize: 32,
               fontWeight: 500,
               color: "#374151",
@@ -60,10 +60,8 @@ export default async function Image() {
               lineHeight: 1.3,
             }}
           >
-            <span>your work.</span>
-            <span>your contracts.</span>
-            <span>your fees.</span>
-            <span>now, your url.</span>
+            <span>Host on PND or run your own site.</span>
+            <span>Both use your auction contract.</span>
           </div>
         </div>
       </div>

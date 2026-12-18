@@ -8,8 +8,9 @@ import { ConnectButton } from "@rainbow-me/rainbowkit"
  * instead of two copies of the RainbowKit custom render.
  *
  * `fullWidth` stretches it to fill the mobile panel; desktop leaves it auto.
+ * `className` replaces the default look (the gallery shell passes its own).
  */
-export function WalletButton({ fullWidth = false }: { fullWidth?: boolean }) {
+export function WalletButton({ fullWidth = false, className }: { fullWidth?: boolean; className?: string }) {
   return (
     <ConnectButton.Custom>
       {({
@@ -28,7 +29,7 @@ export function WalletButton({ fullWidth = false }: { fullWidth?: boolean }) {
           chain &&
           (!authenticationStatus || authenticationStatus === "authenticated")
 
-        const baseBtn = `inline-flex items-center gap-2 text-[11px] font-mono font-medium uppercase tracking-wider px-3 py-2 bg-fg text-bg hover:opacity-80 transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fg${
+        const baseBtn = className ?? `inline-flex items-center gap-2 text-[11px] font-mono font-medium uppercase tracking-wider px-3 py-2 bg-fg text-bg hover:opacity-80 transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fg${
           fullWidth ? " w-full justify-center" : ""
         }`
 

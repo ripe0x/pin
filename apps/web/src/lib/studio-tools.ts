@@ -62,6 +62,11 @@ export type StudioTool = {
 
 export const STUDIO_TOOLS: StudioTool[] = [
   {
+    id: "artist-page",
+    label: "Artist page",
+    description: "Choose featured works, edit notes and download your gallery.",
+  },
+  {
     id: "create",
     label: "Create a collection",
     description: "Deploy a collection contract onchain, configured through a step-by-step form.",
@@ -89,9 +94,9 @@ export const STUDIO_TOOLS: StudioTool[] = [
   },
   {
     id: "site",
-    label: "Artist site",
+    label: "Auction hosting",
     description:
-      "Deploy a self-hosted site that reads your auction house straight from the chain.",
+      "Set up your own auction site with the open source GitHub project.",
   },
   {
     id: "mint-gate",
@@ -131,6 +136,7 @@ export function studioTools(): StudioTool[] {
 }
 
 export function studioToolHref(address: string, toolId?: string): string {
+  if (toolId === "artist-page") return `/studio/page-editor?artist=${address.toLowerCase()}`
   const base = `/studio/${address.toLowerCase()}`
   return toolId ? `${base}/${toolId}` : base
 }
@@ -145,6 +151,8 @@ export function studioToolHref(address: string, toolId?: string): string {
 export const PUBLIC_ARTIST_LINKS: { href: string; label: string }[] = [
   { href: "/preserve", label: "Preserve work" },
   { href: "/delist", label: "Leave platforms" },
-  { href: "/sites", label: "Run your own site" },
+  { href: "/studio/page-editor", label: "Build a gallery" },
+  { href: "/sites", label: "Auction hosting" },
+  { href: "/backups", label: "Backups" },
   { href: "/guides", label: "Guides" },
 ]
