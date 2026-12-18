@@ -117,7 +117,7 @@ export function MintGateTool({ owned = [] }: { owned?: IndexedCollectionRow[] })
               </button>
             </div>
           </div>
-          <MintGatePanel collection={collection} />
+          <MintGatePanel key={collection} collection={collection} />
         </div>
       )}
     </div>

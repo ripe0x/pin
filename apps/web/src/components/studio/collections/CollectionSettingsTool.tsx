@@ -120,7 +120,7 @@ export function CollectionSettingsTool({
               </button>
             </div>
           </div>
-          <CollectionSettingsPanel collection={collection} />
+          <CollectionSettingsPanel key={collection} collection={collection} />
         </div>
       )}
     </div>

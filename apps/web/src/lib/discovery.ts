@@ -31,6 +31,27 @@ export function mintLine(
   return { state, count, open: state === "Minting now" || state === "Mint upcoming" }
 }
 
+// Registered mints have their own listing. Remaining primitive V2 pages
+// are read-only, and a custom V1 minter may have no readable sale window.
+export function surfaceMintState(
+  { primitiveV2, minted, cfg, sale }: {
+    primitiveV2: boolean
+    minted: bigint
+    cfg: { supplyCap: bigint }
+    sale: { mintStart: bigint; mintEnd: bigint } | null
+  },
+  now: number,
+) {
+  if (cfg.supplyCap > 0n && minted >= cfg.supplyCap) return "Minted out"
+  if (primitiveV2 || !sale) return "Collection"
+  return mintLine({
+    minted: String(minted),
+    cap: String(cfg.supplyCap),
+    mintStart: String(sale.mintStart),
+    mintEnd: String(sale.mintEnd),
+  }, now).state
+}
+
 /** A profile is keyed by its destination. Two artists may choose the same display name. */
 export function artistDirectory(works: GalleryWork[]) {
   const artists = new Map<string, GalleryWork & { artist: GalleryArtist }>()

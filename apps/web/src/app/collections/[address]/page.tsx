@@ -1,6 +1,7 @@
 import type { Metadata } from "next"
 import Link from "next/link"
-import { notFound } from "next/navigation"
+import { resolveMintCollection } from "@/lib/mint-collections"
+import { notFound, redirect } from "next/navigation"
 import { isAddress, type Address } from "viem"
 import { OptimizedImage } from "@/components/OptimizedImage"
 import { MintCollectionCTA } from "@/components/collections/MintCollectionCTA"
@@ -161,6 +162,23 @@ export default async function CollectionPage({
   const addr = address as Address
   const c = await getCollection(addr)
   if (!c) notFound()
+  // Only a registered token/sale pair can enter its dedicated mint flow.
+  // Other V2 tokens have no compatible legacy mint or withdrawal controls.
+  if (c.primitiveV2) {
+    const mint = c.sale && c.primaryMinter && resolveMintCollection(c.primaryMinter)
+    if (mint && mint.chainId === PND_CHAIN_ID && mint.tokenContract?.address.toLowerCase() === addr.toLowerCase()) {
+      redirect(`/mint/${mint.slug}`)
+    }
+    return (
+      <section className="mx-auto max-w-3xl px-4 py-10 space-y-4">
+        <h1 className="text-2xl font-medium">{c.name}</h1>
+        <p>{c.symbol} · {c.minted.toString()} minted</p>
+        <p>{c.sealed ? "Ownership renounced" : "The owner can change the renderer."}</p>
+        <p>Minting through PND is unavailable for this collection.</p>
+        {c.minted > 0n && <Link className="underline" href={`/collections/${addr}/1`}>View tokens</Link>}
+      </section>
+    )
+  }
   // Homage is a pooled collection driven by a bespoke HomageMinter — PND's generic
   // direct-sale path can't drive it, so when this is the registered homage collection
   // (verified on-chain) we render the homage mint instrument instead of the CTA.

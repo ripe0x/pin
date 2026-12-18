@@ -21,6 +21,9 @@ export async function GET(_req: Request, { params }: Params) {
   if (!c) {
     return NextResponse.json({ error: "Not a Surface collection." }, { status: 404 })
   }
+  if (c.primitiveV2) {
+    return NextResponse.json({ error: "This tool does not support Surface V2." }, { status: 422 })
+  }
   const s = c.sale
   return NextResponse.json({
     minter: c.primaryMinter,

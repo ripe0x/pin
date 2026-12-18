@@ -21,7 +21,7 @@ apps/indexer  Ponder. DISCOVERY ONLY for the long tail (which artist
               deployed which contract): mint_creators, tl_creators,
               fnd_collections — plus fully-indexed fixed contracts
               (pnd_*, fnd_*, srv2_artist_tokens, catalog_*). Writes the
-              schema named by INDEXER_SCHEMA (currently ponder_v2, see
+              schema named by INDEXER_SCHEMA (currently ponder_v5, see
               "Production database" below, never hardcode a schema name).
 ```
 
@@ -88,13 +88,12 @@ Full notes: `docs/muri-integration.md`.
 
 - **Prod = the `maglev` Railway DB** (`maglev.proxy.rlwy.net`). Schemas on
   maglev today: `public` + `ponder_sync` + `ponder_v1` + `ponder_v2` +
-  `ponder_v3` + `ponder_v4`, with **`INDEXER_SCHEMA=ponder_v4`** (current
-  as of 2026-10-11, mainnet only). The live indexer is the `indexer-v4`
-  service in the `pnd-v2` Railway project. The `indexer-v3` service was
-  deleted 2026-11-26 (crashed since October); the `ponder_v3` schema stays
-  as the data rollback. The `pnd-v2` project now holds only Postgres,
-  worker and indexer-v4.
-- `apps/web/.env.local` should point at maglev with `INDEXER_SCHEMA=ponder_v4`.
+  `ponder_v3` + `ponder_v4` + `ponder_v5`. Production targets
+  **`INDEXER_SCHEMA=ponder_v5`** on maglev, mainnet only. Railway project
+  `pnd-v2` runs Postgres, worker, indexer-v5, and the live indexer-v4 rollback.
+  Never redeploy V4 from post-rebind main. Check deployed health and
+  `public.known_artists` before assuming a cutover or rollback has completed.
+- `apps/web/.env.local` should point at maglev with `INDEXER_SCHEMA=ponder_v5`.
 - **`ponder_v1` is dead.** It stopped receiving new blocks around
   2026-07-15 (`_ponder_checkpoint.latest_checkpoint` decodes to block
   25535538) when the indexer cut over to `ponder_v2`. It is kept only for
@@ -113,8 +112,8 @@ Full notes: `docs/muri-integration.md`.
   `indexer` Railway service (the one writing `ponder_v2`) is retired.
   Do not point new work at it.
 - **Bumping the schema again:** a schema-changing indexer release bumps
-  the version (`ponder_v4` to `ponder_v5` is pending: the Surface v2
-  primitive rebind, runbook in `docs/ponder-schema-cutover.md`), and the version
+  the version (see the Surface V2
+  primitive rebind runbook in `docs/ponder-schema-cutover.md`), and the version
   must be flipped in Netlify's production context specifically (not just
   local `.env.local`) and on the Railway worker service (its scanners and
   drift check read `INDEXER_SCHEMA` tables too), each followed by a

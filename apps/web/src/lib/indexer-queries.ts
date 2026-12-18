@@ -1,7 +1,7 @@
 import "server-only"
 import { NFT_MARKET, MAINNET_CHAIN_ID } from "@pin/addresses"
 import { sql } from "./db"
-import { surfaceFactory } from "./collection"
+import { isPrimitiveV2IndexedRow, surfaceFactory } from "./collection"
 import { INDEXER_SCHEMA } from "./indexer-schema"
 
 /** Foundation NFTMarket address — used as the `[house]` segment for FND auctions. */
@@ -549,8 +549,8 @@ export type PlatformStats = {
   housesDeployed: number
   collectionsDeployed: number
   /** Auction seller proceeds plus Surface mint revenue net of referral
-   * shares — the ETH that reached artists, not gross volume. */
-  ethToArtistsWei: bigint
+   * shares. Includes amounts awaiting withdrawal and payout splits. */
+  netProceedsWei: bigint
 }
 
 /**
@@ -600,7 +600,7 @@ export async function getPlatformStats(): Promise<PlatformStats | null> {
     return {
       housesDeployed: Number(houseRows[0]?.count ?? 0),
       collectionsDeployed: Number(collectionRows[0]?.count ?? 0),
-      ethToArtistsWei:
+      netProceedsWei:
         BigInt(settledRows[0]?.total ?? "0") +
         BigInt(mintNetRows[0]?.total ?? "0"),
     }
@@ -1111,8 +1111,8 @@ export async function getActivityFeed(
             name,
             created_tx_hash::text,
             NULL::text
-          FROM ${schema}.collections
-          ${where(null, "created_at_time")}
+          FROM ${schema}.collections c
+          ${where(ATTRIBUTABLE_OWNER, "created_at_time")}
           ORDER BY created_at_time DESC
           LIMIT ${PER_SUBQUERY_LIMIT})`)
 
@@ -1148,9 +1148,10 @@ export async function getActivityFeed(
             WHERE s.collection = cm.collection
               AND s.block_number = cm.block_number
               AND s.first_token_id = cm.first_token_id
+              AND s.tx_hash = cm.tx_hash
             LIMIT 1
           ) cs ON true
-          ${where(null, "cm.block_time")}
+          ${where(ATTRIBUTABLE_OWNER, "cm.block_time")}
           ORDER BY cm.block_time DESC
           LIMIT ${PER_SUBQUERY_LIMIT})`)
     }
@@ -1645,6 +1646,11 @@ export type IndexedCollectionIdentity = {
   symbol: string | null
   idMode: number | null
   primaryMinter: string | null
+  /** The row is a primitive-first v2 Surface's (see
+   *  lib/collection.ts:isPrimitiveV2IndexedRow), which picks the v2 read.
+   *  protocolVersion 2 alone is not enough: older schemas used 2 for the
+   *  superseded SurfaceFactoryV2. */
+  primitiveV2: boolean
 }
 
 /**
@@ -1663,24 +1669,31 @@ export async function getCollectionRowFromIndexer(
 ): Promise<IndexedCollectionIdentity | null> {
   if (INDEXER_DISABLED || !sql) return null
   const db = sql
+  const schema = indexerSchema()
   return withTimeout(async () => {
     const rows = (await db.unsafe(
-      `SELECT name, symbol, id_mode, primary_minter
-       FROM ${indexerSchema()}.collections WHERE collection = $1 LIMIT 1`,
+      `SELECT name, symbol, id_mode, primary_minter,
+              (to_jsonb(c)->>'protocol_version')::integer AS protocol_version,
+              (to_jsonb(c)->>'owner_confirmed')::boolean AS owner_confirmed
+       FROM ${schema}.collections c WHERE collection = $1 LIMIT 1`,
       [collection.toLowerCase()],
     )) as Array<{
       name: string | null
       symbol: string | null
       id_mode: number | null
       primary_minter: string | null
+      protocol_version?: number | null
+      owner_confirmed?: boolean | null
     }>
     if (rows.length === 0) return null
     const r = rows[0]
+    const protocolVersion = r.protocol_version ?? 1
     return {
       name: r.name,
       symbol: r.symbol,
       idMode: r.id_mode,
       primaryMinter: r.primary_minter,
+      primitiveV2: isPrimitiveV2IndexedRow({ protocolVersion, ownerConfirmed: r.owner_confirmed }),
     }
   })
 }
@@ -1698,14 +1711,16 @@ export async function getCollectionAddressesFromIndexer(
 ): Promise<string[] | null> {
   if (INDEXER_DISABLED || !sql) return null
   const db = sql
+  const schema = indexerSchema()
   return withTimeout(async () => {
     const rows = (await db.unsafe(
-      `SELECT collection FROM ${indexerSchema()}.collections
+      `SELECT collection FROM ${schema}.collections c
+       WHERE ${CONFIRMED_OWNER}
        ORDER BY created_at_block DESC LIMIT $1`,
       [limit],
     )) as Array<{ collection: string }>
     return rows.map((r) => r.collection)
-  })
+  }, 2_000) // Allow a cold DB connection. Factory enumeration only covers V1.
 }
 
 export type IndexedCollectionRow = {
@@ -1715,35 +1730,18 @@ export type IndexedCollectionRow = {
   idMode: number | null
   primaryMinter: string | null
   /** 1 for a v1-factory collection, 2 for v2 (see SurfaceV2.version()).
-   *  Defaults to 1 when the indexer schema predates the column (see
-   *  protocolVersionColumnExists): every collection indexed before v2
-   *  shipped is a v1 collection. */
+   *  Schemas predating the column only contain V1 collections. */
   protocolVersion: number
 }
 
-/**
- * Does `collections.protocol_version` exist yet? The column ships with the
- * indexer release that adds v2 discovery; a web deploy can precede it, same
- * risk `surfaceTablesExist` guards against for the tables themselves. Sticky
- * once true for the process lifetime.
- */
-let protocolVersionColumnSeen = false
-async function protocolVersionColumnExists(db: NonNullable<typeof sql>, schema: string): Promise<boolean> {
-  if (protocolVersionColumnSeen) return true
-  try {
-    const rows = (await db.unsafe(
-      `SELECT EXISTS (
-         SELECT 1 FROM information_schema.columns
-         WHERE table_schema = $1 AND table_name = 'collections' AND column_name = 'protocol_version'
-       ) AS ok`,
-      [schema],
-    )) as Array<{ ok: boolean }>
-    if (rows[0]?.ok) protocolVersionColumnSeen = true
-    return protocolVersionColumnSeen
-  } catch {
-    return false
-  }
-}
+// V4 lacks this column. V5 leaves it null for legacy collections and
+// records consent for primitive V2. Never attribute a permissionless launch
+// to an address that has not acted. Only legacy rows feed Studio pickers.
+const CONFIRMED_OWNER = "(to_jsonb(c)->>'owner_confirmed')::boolean IS NOT FALSE"
+// These feed templates require an artist address. Keep renounced tokens
+// discoverable in Collections without crediting the zero address or
+// assuming the launch owner consented to a subsequent ownership transfer.
+const ATTRIBUTABLE_OWNER = `${CONFIRMED_OWNER} AND c.owner <> '0x0000000000000000000000000000000000000000'`
 
 /**
  * Collections owned by an address, newest first — the studio
@@ -1757,12 +1755,12 @@ export async function getCollectionsByOwnerFromIndexer(
   if (INDEXER_DISABLED || !sql) return null
   const db = sql
   const schema = indexerSchema()
-  const hasVersion = await protocolVersionColumnExists(db, schema)
   return withTimeout(async () => {
     const rows = (await db.unsafe(
-      `SELECT collection, name, symbol, id_mode, primary_minter${hasVersion ? ", protocol_version" : ""}
-       FROM ${schema}.collections
-       WHERE owner = $1 ORDER BY created_at_block DESC LIMIT 100`,
+      `SELECT collection, name, symbol, id_mode, primary_minter,
+              (to_jsonb(c)->>'protocol_version')::integer AS protocol_version
+       FROM ${schema}.collections c
+       WHERE owner = $1 AND (to_jsonb(c)->>'owner_confirmed') IS NULL ORDER BY created_at_block DESC LIMIT 100`,
       [owner.toLowerCase()],
     )) as Array<{
       collection: string

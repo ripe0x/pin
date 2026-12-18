@@ -1,5 +1,5 @@
 import { createConfig, factory } from "ponder"
-import { http, parseAbiItem } from "viem"
+import { http, parseAbiItem, type Transport } from "viem"
 import { sovereignAuctionHouseAbi } from "./abis/SovereignAuctionHouse"
 import { sovereignAuctionHouseFactoryAbi } from "./abis/SovereignAuctionHouseFactory"
 import { sovereignAuctionHouseV2Abi } from "./abis/SovereignAuctionHouseV2"
@@ -208,6 +208,28 @@ if (!RPC_URL && !SEPOLIA_ONLY_MODE) {
 const SEPOLIA_RPC_URL =
   process.env.SEPOLIA_RPC_URL ?? "https://ethereum-sepolia-rpc.publicnode.com"
 
+// The public gateway rejects oversized log ranges as "invalid params"
+// and reports rate limits as JSON-RPC errors, which Ponder 0.16 cannot
+// reliably adapt to. Pace starts before viem starts its request timeout.
+const publicTenderly = RPC_URL === "https://gateway.tenderly.co/public/mainnet" ||
+  RPC_URL === "https://mainnet.gateway.tenderly.co"
+
+const mainnetTransport: Transport = (options) => {
+  const transport = http(RPC_URL)(options)
+  if (!publicTenderly) return transport
+  let nextStart = 0
+  return {
+    ...transport,
+    request: async (args, config) => {
+      const now = Date.now()
+      const start = Math.max(now, nextStart)
+      nextStart = start + 200
+      if (start > now) await new Promise((resolve) => setTimeout(resolve, start - now))
+      return transport.request(args, config)
+    },
+  }
+}
+
 export default createConfig({
   // In sepolia-only mode `mainnet` is omitted entirely, not just
   // unsubscribed: a declared chain gets a `eth_getBlockByNumber latest`
@@ -220,7 +242,8 @@ export default createConfig({
       : {
           mainnet: {
             id: 1,
-            rpc: http(RPC_URL as string),
+            rpc: mainnetTransport,
+            ...(publicTenderly ? { ethGetLogsBlockRange: 1_000 } : {}),
             // 15s poll. Per-poll work scales linearly with the indexed-
             // contract surface, and a head-follow poll is one small
             // getLogs batch per filter over a few blocks: free-RPC
@@ -228,14 +251,6 @@ export default createConfig({
             // a live mint feed (homage mint history reads
             // collection_mints) needs rows within seconds, not minutes.
             pollingInterval: 15_000,
-            // drpc free tier caps eth_getLogs at 10K blocks per request
-            // and throttles at ~100 RPS. Hard limit, not soft throttle:
-            // requests over 10K return error code 35. Ponder
-            // auto-chunks on errors so backfill still completes;
-            // setting maxRequestsPerSecond keeps us comfortably under
-            // the rate limit so the auto-chunk loop doesn't burn cycles
-            // on retries. Steady-state head-following polls are tiny
-            // (<100 blocks per call) and unaffected.
             maxRequestsPerSecond: 25,
           },
         }),

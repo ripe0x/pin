@@ -7,8 +7,8 @@
  * chain read); every change is a wallet tx written straight to the
  * collection's owner-or-admin setters, authority enforced onchain. Each
  * write picks surfaceAbi or surfaceV2Abi by the collection's own
- * protocolVersion (see collectionAbi) — v1 and v2 share every selector this
- * panel uses except lockRoyalty/seal, which exist only on v2. One-way locks
+ * protocolVersion (see collectionAbi). Only legacy collections reach the
+ * setters. The settings API excludes primitive Surface V2. One-way locks
  * require typing the collection name to confirm; seal additionally requires
  * the collection owner specifically, not an admin.
  */
@@ -42,7 +42,7 @@ type Settings = {
   creators: { creator: Address; confirmed: boolean }[]
 }
 
-/** The write ABI for a collection: surfaceV2Abi for a v2 row (adds
+/** The write ABI for a collection: surfaceV2Abi for a legacy v2 row (adds
  *  lockRoyalty/seal/isRoyaltyLocked/permanence), surfaceAbi otherwise.
  *  Every selector this panel calls on v1 also exists on v2 with the same
  *  name and arguments, so this is the only branch point a write needs. */
@@ -50,11 +50,12 @@ export function collectionAbi(protocolVersion: number) {
   return protocolVersion === 2 ? surfaceV2Abi : surfaceAbi
 }
 
-async function fetchSettings(collection: string): Promise<Settings | null> {
+async function fetchSettings(collection: string): Promise<Settings | "primitiveV2" | null> {
   try {
     const res = await fetch(`/api/collections/${collection.toLowerCase()}/settings`, {
       cache: "no-store",
     })
+    if (res.status === 422) return "primitiveV2"
     if (!res.ok) return null
     return (await res.json()) as Settings
   } catch {
@@ -108,7 +109,7 @@ function Section({
 }
 
 export function CollectionSettingsPanel({ collection }: { collection: `0x${string}` }) {
-  const [s, setS] = useState<Settings | null | undefined>(undefined)
+  const [s, setS] = useState<Settings | "primitiveV2" | null | undefined>(undefined)
   const refetch = useCallback(() => {
     setS(undefined)
     void fetchSettings(collection).then(setS)
@@ -118,6 +119,7 @@ export function CollectionSettingsPanel({ collection }: { collection: `0x${strin
   }, [refetch])
 
   if (s === undefined) return <p className="text-sm text-gray-500">Loading settings…</p>
+  if (s === "primitiveV2") return <p className={ERROR}>Collection settings do not support Surface V2.</p>
   if (s === null) return <p className={ERROR}>Could not load this collection.</p>
 
   return (

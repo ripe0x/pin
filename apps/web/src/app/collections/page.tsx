@@ -6,13 +6,11 @@ import { resolveDisplayNames } from "@/lib/artist-queries"
 import { getContractMetadata, getRecentCollections } from "@/lib/collection-onchain"
 import { getContractThumbnails } from "@/lib/catalog-thumbs"
 import {
-  SurfaceStatus,
-  lifecycleStatus,
-  saleWindowOf,
+  ZERO_ADDRESS,
   shortAddress,
   surfaceFactory,
 } from "@/lib/collection"
-import { mintLine } from "@/lib/discovery"
+import { mintLine, surfaceMintState } from "@/lib/discovery"
 import { MINT_COLLECTIONS } from "@/lib/mint-collections"
 import { getCollectionTokens, getMintSnapshot } from "@/lib/mint-onchain"
 import s from "@/components/discovery/pages.module.css"
@@ -64,8 +62,9 @@ export default async function CollectionsHome() {
 
   const listed = new Set(curated.flatMap((d) => [d.address, d.tokenContract?.address].filter(Boolean).map((a) => a!.toLowerCase())))
   const surfaces = recent.filter((c) => !listed.has(c.address.toLowerCase()))
+  const owners = surfaces.filter((c) => !c.primitiveV2 && c.owner.toLowerCase() !== ZERO_ADDRESS)
   const [names, metas, thumbs] = await Promise.all([
-    resolveDisplayNames(surfaces.map((c) => c.owner)).catch(() => new Map<string, string>()),
+    resolveDisplayNames(owners.map((c) => c.owner)).catch(() => new Map<string, string>()),
     Promise.all(surfaces.map((c) => getContractMetadata(c.address, c.renderer).catch(() => null))),
     // First indexed piece per collection, for those whose metadata has no image.
     getContractThumbnails(surfaces.map((c) => c.address)).catch(() => ({} as Record<string, string>)),
@@ -73,13 +72,8 @@ export default async function CollectionsHome() {
   const rows: Row[] = [
     ...releases,
     ...surfaces.map((c, i) => {
-      const status = lifecycleStatus(saleWindowOf(c), c.minted, now)
       const cap = c.cfg.supplyCap
-      const state =
-        status === SurfaceStatus.Open ? "Minting now"
-        : status === SurfaceStatus.Scheduled ? "Mint upcoming"
-        : cap > 0n && c.minted >= cap ? "Minted out"
-        : "Mint closed"
+      const state = surfaceMintState(c, now)
       const owner = c.owner.toLowerCase()
       const thumb = thumbs[c.address.toLowerCase()]
       // An inline onchain image is sent twice (HTML and RSC payload); skip large ones.
@@ -88,7 +82,9 @@ export default async function CollectionsHome() {
         key: c.address,
         href: `/collections/${c.address}`,
         name: c.name,
-        artist: { name: names.get(owner) ?? shortAddress(c.owner), href: `/artist/${owner}` },
+        artist: c.primitiveV2 || owner === ZERO_ADDRESS
+          ? undefined
+          : { name: `Owner · ${names.get(owner) ?? shortAddress(c.owner)}`, href: `/artist/${owner}` },
         eyeline: state,
         about: metas[i]?.description ?? null,
         images: image ? [ipfsToHttp(image)] : [],
