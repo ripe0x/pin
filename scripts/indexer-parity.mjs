@@ -384,7 +384,8 @@ async function countSoldLogs(viem, rpcUrl, sale, fromBlock) {
     "event Sold(address indexed payer, address indexed to, address indexed referrer, uint256 quantity, uint256 paid, uint256 firstTokenId)",
   )
   let total = 0
-  const STEP = 10_000n
+  // Match the public Tenderly limit, including both endpoints.
+  const STEP = 1_000n
   for (let start = BigInt(fromBlock); start <= head; start += STEP) {
     const end = start + STEP - 1n > head ? head : start + STEP - 1n
     const logs = await client.getLogs({ address: sale, event, fromBlock: start, toBlock: end })
