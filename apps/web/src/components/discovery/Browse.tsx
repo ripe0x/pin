@@ -8,14 +8,16 @@ import { Arrow, Artwork, WorkCard } from "./Artwork"
 import s from "./discovery.module.css"
 
 export function Artists({ works }: { works: GalleryWork[] }) {
-  const artists = artistDirectory(works)
   const result = useRef<HTMLAnchorElement>(null)
   const { query, setQuery, submit } = useArtistSearch()
   const [selected, select] = useState(works.find(w => w.href === "/mint/form-of-solitude")?.artist?.href ?? works[0]?.artist?.href)
   const term = query.trim().toLowerCase()
   const direct = /^0x[a-f0-9]{40}$/.test(term) || /^[^\s/%.]+(?:\.[^\s/%.]+)+$/.test(term)
-  const matches = artists.filter(({ artist }) => artist.name.toLowerCase().includes(term)
-    || artist.href.toLowerCase().startsWith("/artist/" + term))
+  const matches = artistDirectory(works, term)
+  // A display name can resemble someone else's ENS. Only match verified aliases here.
+  const destination = direct
+    ? matches.find(({ artist }) => artist.href.toLowerCase() === "/artist/" + term || artist.ens?.toLowerCase() === term)
+    : term && matches.length === 1 ? matches[0] : undefined
   const preview = matches.find(a => a.artist.href === selected) ?? matches[0]
   return (
     <div className={s.directory}>
@@ -23,9 +25,9 @@ export function Artists({ works }: { works: GalleryWork[] }) {
         <header className={s.pageTitle}>
           <h1>Artists</h1>
           <form role="search" className={s.find} onSubmit={e => {
-            if (direct) return submit(e)
+            if (direct && !destination) return submit(e)
             e.preventDefault()
-            if (term && matches.length === 1) result.current?.click()
+            result.current?.click()
           }}>
             <button type="submit" aria-label="Find artist profile">
               <svg aria-hidden="true" width="18" height="18" viewBox="0 0 20 20" stroke="currentColor" strokeWidth="1.35" fill="none">
@@ -37,11 +39,11 @@ export function Artists({ works }: { works: GalleryWork[] }) {
           </form>
         </header>
         <ul>
-          {matches.map(({ artist, ...work }, i) => (
+          {matches.map(({ artist, ...work }) => (
             <li key={artist.href}>
               <Link
                 className={s.artistRow}
-                ref={i === 0 ? result : undefined}
+                ref={artist === destination?.artist ? result : undefined}
                 data-active={preview?.artist.href === artist.href}
                 href={artist.href}
                 prefetch={false}
@@ -59,7 +61,7 @@ export function Artists({ works }: { works: GalleryWork[] }) {
             </li>
           ))}
         </ul>
-        {direct && !matches.some(a => a.artist.href.toLowerCase() === "/artist/" + term) ? (
+        {direct && !destination ? (
           <Link href={`/artist/${encodeURIComponent(term)}`} prefetch={false} className={s.searchHint}>
             Open profile for {query.trim()} <Arrow />
           </Link>

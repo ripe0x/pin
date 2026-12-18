@@ -16,8 +16,9 @@ import { images } from "./solitude-gallery"
 import { editorialWorks } from "./discovery-editorial"
 
 export function editorialPage(id: string): ArtistPage {
-  const works = editorialWorks().filter((w) => w.artist?.href === "/artist/" + id.toLowerCase())
-  const page = emptyPage(id.toLowerCase(), works[0]?.artist?.name)
+  const slug = id.toLowerCase()
+  const works = editorialWorks().filter(w => w.artist?.href === "/artist/" + slug || w.artist?.ens === slug)
+  const page = emptyPage(works[0]?.artist?.href.slice("/artist/".length) || slug, works[0]?.artist?.name)
   if (id === "anton-dubrovin" && works.length) {
     page.url = "https://www.antondubrovin.xyz/formofsolitude/"
     page.statement =
