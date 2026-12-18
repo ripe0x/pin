@@ -121,7 +121,9 @@ export const hasIndex = Boolean(sql && process.env.INDEXER_DISABLED !== "1")
 export async function discovery(full = false) {
   const [pages, auctions, indexed] = await Promise.all([
     sql && withTimeout(publishedArtists, 900),
-    hasIndex ? withTimeout(() => auctionWorks(full), 1100) : null,
+    // Allow a cold shelf rebuild and artist lookup, but keep the rest of
+    // discovery available before the dedicated auction page's deadline.
+    hasIndex ? withTimeout(() => auctionWorks(full), 2_500) : null,
     hasIndex ? withTimeout(indexedWorks, 900) : null,
   ])
   const published = (pages ?? []).map(({ address, name, ...work }) => ({
