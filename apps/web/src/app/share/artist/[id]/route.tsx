@@ -1,5 +1,6 @@
 import { ImageResponse } from "next/og"
 import sharp from "sharp"
+import thumbnails from "../solitude-thumbnails.json"
 import { SITE_URL } from "@pin/shared"
 import { readBounded } from "@pnd/media/node"
 import { indexedArtistTokensSql } from "@/lib/onchain-discovery"
@@ -16,6 +17,7 @@ import { sql } from "@/lib/db"
 import { readEnsIdentity } from "@/lib/ens-identity-store"
 
 const background = "#181916"
+const editorialThumbnails = new Map(Object.entries(thumbnails))
 const anton = editorialPage("anton-dubrovin")
 const hero = SITE_URL + "/homage/article/01_hero_grid.gif"
 type Card = { name: string; covers: string[]; pending?: boolean }
@@ -88,16 +90,23 @@ async function coversFor(id: string, selected?: string[]) {
   return { covers, pending: missing.length > 0 }
 }
 
-// Only fetch PND derivatives and fixed editorial images, never token URIs.
-async function artwork(url: string) {
+async function artworkBytes(url: string) {
+  const preview = editorialThumbnails.get(url)
+  if (preview) return Buffer.from(preview, "base64")
+
+  // Only fetch PND derivatives and the fixed directory image, never token URIs.
   const derivative = isThumbnail(url)
-  const editorial = !derivative && anton.items.slice(0, maxWorks).some(item => item.img === url)
-  if (!derivative && !editorial && url !== hero) return
+  if (!derivative && url !== hero) return
   const res = await fetch(url, {
-    signal: AbortSignal.timeout(3500), redirect: editorial ? "follow" : "error", cache: "no-store",
+    signal: AbortSignal.timeout(3500), redirect: "error", cache: "no-store",
   })
   if (!res.ok) return
-  const bytes = await readBounded(res, (derivative ? 2 : 8) * 1024 * 1024)
+  return readBounded(res, (derivative ? 2 : 8) * 1024 * 1024)
+}
+
+async function artwork(url: string) {
+  const bytes = await artworkBytes(url)
+  if (!bytes) return
   const { data, info } = await sharp(bytes, { limitInputPixels: 20_000_000 })
     .rotate().resize(maxArtWidth, cardHeight, { fit: "inside" })
     .flatten({ background: "#2b2c29" }).raw().toBuffer({ resolveWithObject: true })
