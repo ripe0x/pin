@@ -1,5 +1,6 @@
 import type { Metadata } from "next"
 import { SITE_TITLE, SITE_URL } from "@pin/shared"
+import { cardWidth, cardHeight } from "./artist-grid"
 
 export const directory = {
   id: "directory",
@@ -19,8 +20,8 @@ export function artistMetadata({ id, name, description, revision = 0, empty = fa
   const url = SITE_URL + (index ? "/artists" : "/artist/" + slug)
   const image = {
     url: SITE_URL + "/share/artist/" + slug + (revision ? "?v=" + revision : ""),
-    width: 1200,
-    height: 630,
+    width: cardWidth,
+    height: cardHeight,
     type: "image/png",
     alt: index ? "Artists on PND" : name + " on PND",
   }

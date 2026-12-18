@@ -4,6 +4,7 @@ import { SITE_URL } from "@pin/shared"
 import { readBounded } from "@pnd/media/node"
 import { indexedArtistTokensSql } from "@/lib/onchain-discovery"
 import { withTimeout } from "@/lib/indexer-queries"
+import { artistGrid, cardHeight, cardWidth, maxArtWidth, maxWorks } from "@/lib/artist-grid"
 import { directory } from "@/lib/artist-metadata"
 import { Logo } from "@/components/Logo"
 import { readArtistPage } from "@/lib/artist-page-store"
@@ -12,7 +13,7 @@ import { shortAddress } from "@/lib/collection"
 import { sql } from "@/lib/db"
 import { readEnsIdentity } from "@/lib/ens-identity-store"
 
-const maxWorks = 4
+const background = "#181916"
 const anton = editorialPage("anton-dubrovin")
 const hero = SITE_URL + "/homage/article/01_hero_grid.gif"
 const thumbnail = /^https:\/\/pnd\.fyi\/cdn\/media-cache\/v1\/[a-f0-9]{2}\/[a-f0-9]{64}\.webp$/
@@ -57,7 +58,7 @@ async function coversFor(id: string, selected?: string[]) {
       WHERE o.owner IS DISTINCT FROM '0x0000000000000000000000000000000000000000'
         AND NOT coalesce(m.burned, false)
         AND ($2::text[] IS NULL OR r.contract || ':' || r.token_id = ANY($2::text[]))
-      ORDER BY position, r.mint_block DESC, r.mint_log_index DESC LIMIT 24
+      ORDER BY position, r.mint_block DESC, r.mint_log_index DESC, r.contract, r.token_id LIMIT 24
     )
     SELECT coalesce(d.thumbnail_url, d.poster_url) AS url
     FROM candidates c
@@ -65,7 +66,7 @@ async function coversFor(id: string, selected?: string[]) {
     JOIN token_metadata m USING (contract, token_id)
     WHERE d.status = 'ready'
       AND d.source_url = coalesce(nullif(m.image_url, ''), nullif(m.animation_url, ''))
-    ORDER BY c.position, c.mint_block DESC, c.mint_log_index DESC
+    ORDER BY c.position, c.mint_block DESC, c.mint_log_index DESC, c.contract, c.token_id
   `, [id, selected ?? null])
   const urls = rows.map(row => row.url).filter(url => thumbnail.test(url))
   return [...new Set(urls)].slice(0, maxWorks)
@@ -82,36 +83,33 @@ async function artwork(url: string) {
   if (!res.ok) return
   const bytes = await readBounded(res, (derivative ? 2 : 8) * 1024 * 1024)
   const { data, info } = await sharp(bytes, { limitInputPixels: 20_000_000 })
-    .resize(580, 534, { fit: "inside" }).png().toBuffer({ resolveWithObject: true })
-  return { src: "data:image/png;base64," + data.toString("base64"), width: info.width, height: info.height }
+    .rotate().resize(maxArtWidth, cardHeight, { fit: "inside" })
+    .flatten({ background: "#2b2c29" }).raw().toBuffer({ resolveWithObject: true })
+  return { data, width: info.width, height: info.height, channels: info.channels }
 }
 
 type Artwork = NonNullable<Awaited<ReturnType<typeof artwork>>>
 
-function gallery(works: Artwork[]) {
-  const gap = 12
-  const aspect = (work: Artwork) => work.width / work.height
-  // Stack two landscapes. Otherwise pair works in the artist's order.
-  const columns = works.length === 2 && works.every(work => aspect(work) > 1) ? 1 : 2
-  const rows = [works.slice(0, columns), works.slice(columns)].filter(row => row.length)
-  // Fit each row to the same width, then scale both together without cropping.
-  const heights = rows.map(row => Math.min(rows.length === 1 ? 534 : 340,
-    (580 - gap * (row.length - 1)) / row.reduce((sum, work) => sum + aspect(work), 0)))
-  const scale = Math.min(1, (534 - gap * (rows.length - 1)) / heights.reduce((sum, h) => sum + h, 0))
-  return (
-    <div style={{ display: "flex", width: 602, flexDirection: "column", alignItems: "center", gap }}>
-      {rows.map((row, i) => {
-        const height = Math.max(1, Math.floor(heights[i] * scale))
-        return (
-          <div key={i} style={{ display: "flex", gap }}>
-            {row.map((work, j) => (
-              <img key={j} alt="" src={work.src} width={Math.max(1, Math.round(aspect(work) * heights[i] * scale))} height={height} />
-            ))}
-          </div>
-        )
-      })}
-    </div>
-  )
+// Rasterize to the exact tile boundaries. SVG cover scaling can leave a
+// one-pixel seam on fractional aspect ratios, even at integer coordinates.
+async function gallery(art: Artwork[]) {
+  const { width, tiles } = artistGrid(art)
+  if (!tiles.length) return { width: 0, src: null }
+  const layers = await Promise.all(tiles.map(async (tile, i) => {
+    const { data, ...raw } = art[i]
+    const source = sharp(data, { raw })
+    const cover = source.clone().resize(tile.width, tile.height)
+    if (tile.fit === "contain") {
+      const { data: input, info } = await source.resize(tile.width, tile.height, { fit: "inside" })
+        .raw().toBuffer({ resolveWithObject: true })
+      cover.blur(18).modulate({ brightness: 0.55 }).composite([{ input, raw: info }])
+    }
+    const { data: input, info } = await cover.raw().toBuffer({ resolveWithObject: true })
+    return { input, raw: info, top: tile.top, left: tile.left }
+  }))
+  const panel = await sharp({ create: { width, height: cardHeight, channels: 3, background } })
+    .composite(layers).png().toBuffer()
+  return { width, src: "data:image/png;base64," + panel.toString("base64") }
 }
 
 export async function GET(_request: Request, { params }: { params: Promise<{ id: string }> }) {
@@ -121,18 +119,21 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
   }
   const card: Card = await profile(id)
   const images = await Promise.all(card.covers.map(url => artwork(url).catch(() => undefined)))
-  const art = images.filter((image): image is Artwork => !!image)
+  const art = images.filter(image => image !== undefined)
+  const grid = await gallery(art)
+  const panel = cardWidth - grid.width
   const complete = art.length > 0 && art.length === card.covers.length
   const name = Array.from(card.name).slice(0, 54).join("")
-  const size = name.length > 27 ? 42 : name.length > 15 ? 56 : name.length > 10 ? 68 : 88
+  const base = name.length > 27 ? 42 : name.length > 15 ? 56 : name.length > 10 ? 68 : 88
+  const size = Math.max(38, Math.round(base * Math.min(1, (panel - 96) / 470)))
   return new ImageResponse(
     <div style={{
       display: "flex", alignItems: "center", width: "100%", height: "100%",
-      background: "#181916", color: "#f9f9f6", padding: "48px 54px",
+      background, color: "#f9f9f6",
     }}>
       <div style={{
         display: "flex", flexDirection: "column", justifyContent: "space-between",
-        width: art.length ? 490 : "100%", height: "100%", padding: "8px 0",
+        width: panel, height: "100%", padding: "56px 42px 56px 54px", overflow: "hidden",
       }}>
         <Logo width={118} height={38} />
         <div style={{
@@ -143,10 +144,10 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
           {id === directory.id ? "pnd.fyi/artists" : "pnd.fyi"}
         </div>
       </div>
-      {art.length > 0 && gallery(art)}
+      {grid.src && <img src={grid.src} width={grid.width} height={cardHeight} alt="" />}
     </div>,
     {
-      width: 1200, height: 630,
+      width: cardWidth, height: cardHeight,
       headers: {
         "Cache-Control": complete ? "public, max-age=300, s-maxage=86400" : "public, max-age=60, s-maxage=600",
         "Netlify-CDN-Cache-Control": complete
