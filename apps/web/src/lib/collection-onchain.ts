@@ -17,11 +17,14 @@ import {
   surfaceFactoryAbi,
   surfaceFactoryV2Abi,
   fixedPriceMinterAbi,
+  fixedPriceSaleAbi,
+  surfaceTokenV2Abi,
+  cloneFactoryAbi,
   renderAssetsAbi,
   iBatchRenderRouterAbi,
   BATCH_RENDER_ROUTER_INTERFACE_ID,
 } from "@pin/abi"
-import { ARTIST_RECORD_REGISTRY, MAINNET_CHAIN_ID, getAddressOrNull } from "@pin/addresses"
+import { SALE_FACTORY_V2, ARTIST_RECORD_REGISTRY, MAINNET_CHAIN_ID, getAddressOrNull } from "@pin/addresses"
 import { fetchMetadataForUri } from "@pin/token-metadata"
 import { pgCache, pgCacheHas } from "./pg-cache"
 import { getMainnetTransport } from "./alchemy-rpc"
@@ -38,13 +41,18 @@ import {
   decodeCollectionConfig,
   decodeLocks,
   decodeMinterSaleConfig,
+  decodeSaleV2Config,
   renderAssetsAddress,
   surfaceFactory,
   surfaceFactoryV2,
+  surfaceTokenFactoryV2,
+  PND_CHAIN_ID,
+  isPrimitiveV2Live,
   type Collection,
   type MinterSaleConfig,
   type MulticallEntry,
   type PermanenceTuple,
+  type SurfaceV2ConfigTuple,
   type WorkConfig,
   IdMode,
   ZERO_ADDRESS,
@@ -107,6 +115,27 @@ function buildMinterContracts(minterAddr: Address) {
     { ...base, functionName: "allowlistRoot" },
     { ...base, functionName: "walletCap" },
     { ...base, functionName: "referralShareBps" },
+  ] as const
+}
+
+/** A v2 FixedPriceSale's getters, in the order decodeSaleV2Config expects. */
+function buildSaleV2Contracts(sale: Address): readonly ContractFunctionParameters[] {
+  const factory = getAddressOrNull(SALE_FACTORY_V2, PND_CHAIN_ID)
+  if (!factory) return []
+  const base = { address: sale, abi: fixedPriceSaleAbi } as const
+  return [
+    { ...base, functionName: "price" },
+    { ...base, functionName: "mintStart" },
+    { ...base, functionName: "mintEnd" },
+    { ...base, functionName: "payoutRecipient" },
+    { ...base, functionName: "maxMints" },
+    { ...base, functionName: "walletCap" },
+    { ...base, functionName: "REFERRAL_SHARE_BPS" },
+    { ...base, functionName: "gate" },
+    { ...base, functionName: "closed" },
+    { ...base, functionName: "totalMinted" },
+    { ...base, functionName: "collection" },
+    { address: factory, abi: cloneFactoryAbi, functionName: "isInstance", args: [sale] },
   ] as const
 }
 
@@ -297,7 +326,8 @@ export async function isFactoryCollection(address: Address): Promise<boolean> {
   }
   const factoryV1 = surfaceFactory()
   const factoryV2 = surfaceFactoryV2()
-  if (!factoryV1 && !factoryV2) return false
+  const tokenFactoryV2 = surfaceTokenFactoryV2()
+  if (!factoryV1 && !factoryV2 && !tokenFactoryV2) return false
   const live = await pgCache(`sc-issurface:${lc(address)}`, 60, async () => {
     const client = getClient()
     try {
@@ -309,6 +339,9 @@ export async function isFactoryCollection(address: Address): Promise<boolean> {
           : []),
         ...(factoryV2
           ? [{ address: factoryV2, abi: surfaceFactoryV2Abi, functionName: "isSurface" as const, args: [address] as const }]
+          : []),
+        ...(tokenFactoryV2
+          ? [{ address: tokenFactoryV2, abi: cloneFactoryAbi, functionName: "isInstance" as const, args: [address] as const }]
           : []),
       ]
       const results = await client.multicall({ allowFailure: true, contracts })
@@ -391,6 +424,28 @@ export async function readCollectionFullyLive(
     permanenceRes,
   ] = results
 
+  // A primitive-first v2 Surface shares name/symbol/owner/version with v1 but
+  // has none of the lock getters, so its reads above fail. Read it through
+  // its own ABI instead. version() == 2 alone is not the test: the superseded
+  // Sepolia SurfaceV2 answers 2 too and decodes through the v1 path below.
+  // The token factory's isInstance is the proof of origin; it is asked only
+  // of a version-2 contract, so v1 reads pay nothing extra.
+  const version = versionRes.status === "success" ? Number(versionRes.result) : null
+  const tokenFactoryV2 = surfaceTokenFactoryV2()
+  const tokenFactoryInstance =
+    version === 2 && tokenFactoryV2
+      ? await client
+          .readContract({ address: tokenFactoryV2, abi: cloneFactoryAbi, functionName: "isInstance", args: [address] })
+          .catch(() => null)
+      : null
+  const primitiveV2 = isPrimitiveV2Live({ version, tokenFactoryInstance })
+  if (primitiveV2 && nameRes.status === "success" && symbolRes.status === "success") {
+    return readCollectionV2(client, address, null, {
+      name: nameRes.result as string,
+      symbol: symbolRes.result as string,
+    })
+  }
+
   // Every field but permanence() must succeed; a real failure (bring-your-own
   // contract that doesn't fully implement the read surface, bad address)
   // surfaces as null, not a partially-filled Collection.
@@ -437,6 +492,7 @@ export async function readCollectionFullyLive(
   return {
     address,
     protocolVersion,
+    primitiveV2: false,
     isMinterLocked: locks.isMinterLocked,
     isRoyaltyLocked: locks.isRoyaltyLocked,
     sealed: locks.sealed,
@@ -542,6 +598,7 @@ export async function readCollectionFromIndexerRow(
   return {
     address,
     protocolVersion,
+    primitiveV2: false,
     isMinterLocked: locks.isMinterLocked,
     isRoyaltyLocked: locks.isRoyaltyLocked,
     sealed: locks.sealed,
@@ -560,6 +617,82 @@ export async function readCollectionFromIndexerRow(
   }
 }
 
+/**
+ * A primitive-first v2 Surface (contracts/src/surface/v2/Surface.sol). It has
+ * no locks: everything stays owner-settable until the owner renounces, which
+ * this reports as `sealed`. One multicall: owner + config(), the identity
+ * when not supplied, the RenderAssets cover, and the sale's getters when the
+ * caller already knows the sale (the indexed primary minter). config()
+ * returns the live minter; if it differs from that hint (a setMinter the
+ * indexer has not caught up with), its getters cost one more multicall.
+ */
+async function readCollectionV2(
+  client: ReturnType<typeof getClient>,
+  address: Address,
+  saleHint: Address | null,
+  identity: { name: string; symbol: string } | null,
+): Promise<Collection | null> {
+  const base = { address, abi: surfaceTokenV2Abi } as const
+  const assets = renderAssetsAddress()
+  const contracts: ContractFunctionParameters[] = [
+    { ...base, functionName: "owner" },
+    { ...base, functionName: "config" },
+    ...(identity ? [] : [{ ...base, functionName: "name" }, { ...base, functionName: "symbol" }]),
+    ...(assets ? [{ address: assets, abi: renderAssetsAbi, functionName: "coverOf", args: [address] }] : []),
+    ...(saleHint ? buildSaleV2Contracts(saleHint) : []),
+  ]
+  const results = (await client.multicall({ allowFailure: true, contracts })) as readonly MulticallEntry<unknown>[]
+  let idx = 0
+  const ownerRes = results[idx++]
+  const cfgRes = results[idx++]
+  const nameRes = identity ? null : results[idx++]
+  const symbolRes = identity ? null : results[idx++]
+  const coverRes = assets ? results[idx++] : undefined
+  const hintResults = saleHint ? results.slice(idx) : null
+
+  if (ownerRes?.status !== "success" || cfgRes?.status !== "success") return null
+  if (nameRes && nameRes.status !== "success") return null
+  if (symbolRes && symbolRes.status !== "success") return null
+
+  const [renderer, minterRaw, supplyCap, royaltyBps, royaltyReceiver, minted] = cfgRes.result as SurfaceV2ConfigTuple
+  const minter = minterRaw.toLowerCase() !== ZERO_ADDRESS ? minterRaw : null
+  let sale: MinterSaleConfig | null = null
+  if (minter && hintResults && saleHint && lc(saleHint) === lc(minter)) {
+    sale = decodeSaleV2Config(address, hintResults)
+  } else if (minter) {
+    const live = (await client
+      .multicall({ allowFailure: true, contracts: [...buildSaleV2Contracts(minter)] })
+      .catch(() => [])) as readonly MulticallEntry<unknown>[]
+    sale = decodeSaleV2Config(address, live)
+  }
+
+  const owner = ownerRes.result as Address
+  // No lock getters: every setter is onlyOwner, so a renounced owner fixes
+  // all of them at once. Report each lock as that one fact, so the page's
+  // "Locked forever / Swappable" facts stay true for a sealed collection.
+  const sealed = owner.toLowerCase() === ZERO_ADDRESS
+  return {
+    address,
+    protocolVersion: 2,
+    primitiveV2: true,
+    name: identity?.name ?? ((nameRes as { result: string }).result),
+    symbol: identity?.symbol ?? ((symbolRes as { result: string }).result),
+    owner,
+    isRendererLocked: sealed,
+    isSupplyLocked: sealed,
+    isMinterLocked: sealed,
+    isRoyaltyLocked: sealed,
+    sealed,
+    renderer,
+    cfg: { supplyCap, royaltyBps: Number(royaltyBps), royaltyReceiver, renderer, idMode: IdMode.Sequential },
+    primaryMinter: minter,
+    sale,
+    work: emptyWork(),
+    cover: coverRes?.status === "success" ? ((coverRes.result as string) ?? "") : "",
+    minted,
+  }
+}
+
 export async function getCollection(address: Address): Promise<Collection | null> {
   // Membership gate first (indexed set, RPC fallback, see
   // isFactoryCollection): an arbitrary pasted address that merely
@@ -567,7 +700,7 @@ export async function getCollection(address: Address): Promise<Collection | null
   // page, and a non-member costs one SELECT instead of a speculative
   // multicall against an unknown contract.
   if (!(await isFactoryCollection(address))) return null
-  return pgCache(`sc-collection:${lc(address)}`, 20, async () => {
+  return pgCache(`sc-collection-v2:${lc(address)}`, 20, async () => {
     const client = getClient()
     try {
       // Indexer-primary path on the canonical mainnet instance. Fork/sepolia
@@ -577,6 +710,14 @@ export async function getCollection(address: Address): Promise<Collection | null
       if (!FORK_MODE && !USE_SEPOLIA) {
         const id = await getCollectionRowFromIndexer(address)
         if (id && id.name !== null && id.symbol !== null && id.idMode !== null) {
+          // Only a token-factory row takes the primitive v2 read; a
+          // protocol_version 2 row from an older schema is the superseded
+          // SurfaceV2, which the v1-ABI read below decodes.
+          if (id.primitiveV2) {
+            const hint =
+              id.primaryMinter && id.primaryMinter.toLowerCase() !== ZERO_ADDRESS ? (id.primaryMinter as Address) : null
+            return await readCollectionV2(client, address, hint, { name: id.name, symbol: id.symbol })
+          }
           return await readCollectionFromIndexerRow(client, address, id)
         }
       }
@@ -624,11 +765,11 @@ export async function getCollectionToken(
       })
       // The seed is the was-ever-minted sentinel (tokenSeed reverts otherwise).
       if (seedRes.status !== "success") return null // never minted
+      const collection = await getCollection(address)
       const mintOrder =
-        modeRes.status === "success" && Number(modeRes.result) === IdMode.Sequential
+        collection?.primitiveV2 || (modeRes.status === "success" && Number(modeRes.result) === IdMode.Sequential)
           ? Number(tokenId)
           : null
-      const collection = ownerRes.status === "success" ? await getCollection(address) : null
       // Static image from renderer-land: the capture if one exists, else the
       // cover — the same resolution the bundled renderers apply.
       const assets = renderAssetsAddress()

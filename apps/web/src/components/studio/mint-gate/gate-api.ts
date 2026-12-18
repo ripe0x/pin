@@ -55,11 +55,12 @@ export function deriveGate(state: GateApiState | null): DerivedGate | null {
   }
 }
 
-export async function fetchGateState(collection: string): Promise<GateApiState | null> {
+export async function fetchGateState(collection: string): Promise<GateApiState | "primitiveV2" | null> {
   try {
     const res = await fetch(`/api/collections/${collection.toLowerCase()}/allowlist`, {
       cache: "no-store",
     })
+    if (res.status === 422) return "primitiveV2"
     if (!res.ok) return null
     return (await res.json()) as GateApiState
   } catch {

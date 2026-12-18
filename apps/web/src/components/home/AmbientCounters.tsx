@@ -30,8 +30,8 @@ export async function AmbientCounters() {
   if (stats.collectionsDeployed >= 1) {
     clauses.push(`${stats.collectionsDeployed} collections deployed.`)
   }
-  if (stats.ethToArtistsWei > 0n) {
-    clauses.push(`${formatEth(stats.ethToArtistsWei)} ETH to artists.`)
+  if (stats.netProceedsWei > 0n) {
+    clauses.push(`${formatEth(stats.netProceedsWei)} ETH in auction seller and mint proceeds after referrals.`)
   }
 
   if (clauses.length === 0) return null

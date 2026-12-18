@@ -110,7 +110,7 @@ export function SaleSettingsTool({ owned = [] }: { owned?: IndexedCollectionRow[
               </button>
             </div>
           </div>
-          <SaleSettingsPanel collection={collection} />
+          <SaleSettingsPanel key={collection} collection={collection} />
         </div>
       )}
     </div>

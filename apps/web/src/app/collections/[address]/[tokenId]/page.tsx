@@ -193,7 +193,7 @@ export default async function CollectionTokenPage({ params }: { params: Params }
             <TokenFact label="Standard" value="ERC721" />
             <TokenFact
               label="Renderer"
-              value={c.isRendererLocked ? "Locked forever" : "Swappable by the artist"}
+              value={c.isRendererLocked ? "Renderer address locked" : "Changeable by the owner"}
             />
             <div className="pt-1">
               <a
@@ -206,8 +206,7 @@ export default async function CollectionTokenPage({ params }: { params: Params }
               </a>
             </div>
             <p className="pt-2 text-[10px] font-mono text-gray-400 leading-relaxed">
-              The render is a pure function of chain state: this seed, this
-              code, forever. No server keeps this artwork alive.
+              The token stores its seed onchain. The collection’s renderer determines how it looks.
             </p>
             {hasWork && (
               <p className="pt-1 text-[10px] font-mono text-gray-400 leading-relaxed">

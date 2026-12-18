@@ -23,7 +23,7 @@ export const metadata: Metadata = {
 export const revalidate = 3600
 
 type CollectionGroup = {
-  key: "minting" | "upcoming" | "past"
+  key: "minting" | "upcoming" | "past" | "other"
   label: string
   items: Collection[]
 }
@@ -38,10 +38,12 @@ function groupByLifecycle(collections: Collection[], nowSec: number): Collection
     { key: "minting", label: "Minting now", items: [] },
     { key: "upcoming", label: "Upcoming", items: [] },
     { key: "past", label: "Past", items: [] },
+    { key: "other", label: "Other collections", items: [] },
   ]
   for (const c of collections) {
     const status = lifecycleStatus(saleWindowOf(c), c.minted, nowSec)
-    if (status === SurfaceStatus.Open) groups[0].items.push(c)
+    if (c.primitiveV2 && !c.sale) groups[3].items.push(c)
+    else if (status === SurfaceStatus.Open) groups[0].items.push(c)
     else if (status === SurfaceStatus.Scheduled) groups[1].items.push(c)
     else groups[2].items.push(c)
   }
@@ -96,13 +98,13 @@ export default async function CollectionsHome() {
                     status === SurfaceStatus.Closed &&
                     c.cfg.supplyCap > 0n &&
                     c.minted >= c.cfg.supplyCap
-                  const priceLabel = hasPriceStrategy(c.sale?.priceStrategy ?? ZERO_ADDRESS)
+                  const priceLabel = c.primitiveV2 && !c.sale ? "Sale unavailable" : hasPriceStrategy(c.sale?.priceStrategy ?? ZERO_ADDRESS)
                     ? "Live price"
                     : formatPriceLabel(c.sale?.price ?? 0n)
                   const mintedLabel =
                     c.cfg.supplyCap > 0n
                       ? `${Number(c.minted)} / ${Number(c.cfg.supplyCap)} minted`
-                      : `${Number(c.minted)} minted · open`
+                      : `${Number(c.minted)} minted · uncapped`
                   return (
                     <li key={c.address}>
                       <Link
@@ -113,7 +115,7 @@ export default async function CollectionsHome() {
                         <p className="mt-1 text-[10px] font-mono uppercase tracking-wider text-gray-400">
                           {c.symbol} · {shortAddress(c.address)}
                         </p>
-                        <div className="mt-2">
+                        {g.key !== "other" && <div className="mt-2">
                           <CollectionStatusChip
                             status={status}
                             soldOut={soldOut}
@@ -123,7 +125,7 @@ export default async function CollectionsHome() {
                                 : null
                             }
                           />
-                        </div>
+                        </div>}
                         <p className="mt-2 text-[10px] font-mono text-gray-500 tabular-nums">
                           {priceLabel} · {mintedLabel}
                         </p>
