@@ -2,7 +2,8 @@ import { ImageResponse } from "next/og"
 import sharp from "sharp"
 import { SITE_URL } from "@pin/shared"
 import { readBounded } from "@pnd/media/node"
-import { getCachedTokenRefs } from "@/lib/artist-cache"
+import { discoverArtistTokenRefs } from "@/lib/onchain-discovery"
+import { withTimeout } from "@/lib/indexer-queries"
 import { directory, workCount } from "@/lib/artist-metadata"
 import { tokenKey } from "@/lib/artist-page"
 import { readArtistPage } from "@/lib/artist-page-store"
@@ -26,10 +27,10 @@ async function profile(id: string): Promise<Card> {
 
   // A card request reads only the index. Never hydrate the gallery or run an auction scan.
   const [identity, refs, { selection }] = await Promise.all([
-    readEnsIdentity(id), getCachedTokenRefs(id), readArtistPage(id),
+    readEnsIdentity(id), discoverArtistTokenRefs(id, { indexOnly: true }), readArtistPage(id),
   ])
   const name = selection?.name || identity?.ensName || shortAddress(id)
-  const card = { name, subtitle: workCount(refs.length) }
+  const card = { name, subtitle: refs.length ? workCount(refs.length) + " indexed" : "Artist on PND" }
   if (!sql || !refs.length) return card
 
   // Respect a published selection even if the artist's newest work isn't in it.
@@ -72,7 +73,9 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
   if (id !== directory.id && id !== "anton-dubrovin" && !/^0x[a-f0-9]{40}$/.test(id)) {
     return new Response(null, { status: 404 })
   }
-  const card: Card = await profile(id).catch(() => ({ name: shortAddress(id), subtitle: "Artist on PND" }))
+  const card: Card = await withTimeout(() => profile(id), 2500) ?? {
+    name: shortAddress(id), subtitle: "Artist on PND",
+  }
   const art = await artwork(card.cover).catch(() => undefined)
   const name = Array.from(card.name).slice(0, 54).join("")
   const size = name.length > 27 ? 42 : name.length > 15 ? 56 : name.length > 10 ? 68 : 88
