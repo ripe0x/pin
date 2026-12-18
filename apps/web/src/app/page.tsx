@@ -2,7 +2,7 @@ import type { Metadata } from "next"
 import Link from "next/link"
 import { Suspense } from "react"
 import { Arrow, WorkCard } from "@/components/discovery/Artwork"
-import { Notes, Ownership, Solitude, Homage } from "@/components/discovery/Features"
+import { Hosting, Notes, Solitude, Homage } from "@/components/discovery/Features"
 import { Gallery } from "@/components/discovery/Gallery"
 import { ActivityFeed } from "@/components/home/v2/ActivityFeed"
 import { discovery, hasIndex } from "@/lib/discovery-data"
@@ -54,7 +54,19 @@ export default async function HomePage() {
       <Gallery works={gallery} />
       <div className={s.landing}>
         <section id="artist-tools" className={s.tools}>
-          <Ownership />
+          <div>
+            <h1>Own your contracts.<br /><i>Choose your host.</i></h1>
+            <p>Use PND to back up your artwork, release collections and run auctions. Publish your artist page on PND or download a gallery for your own site.</p>
+            <div className={s.explain}>
+              <strong>One auction on two sites</strong>
+              <p>Collectors can bid on PND and on a site you host. Both sites use the same auction contract.</p>
+            </div>
+            <div className={s.actions}>
+              <Link href="/studio/page-editor">Edit artist page <Arrow /></Link>
+              <Link href="/sites">Auction hosting <Arrow /></Link>
+            </div>
+          </div>
+          <Hosting work={gallery[0]} />
         </section>
         <Notes works={notes} />
         {solitude ? <Solitude work={solitude} /> : homage && <Homage work={homage} />}
