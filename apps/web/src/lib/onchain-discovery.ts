@@ -300,6 +300,13 @@ export const indexedArtistTokensSql = `SELECT lower(contract) AS contract, token
             block_number AS mint_block, log_index AS mint_log_index
      FROM ${INDEXER_SCHEMA}.srv2_artist_tokens WHERE lower(creator) = $1`
 
+// Include the Foundation seed without triggering per-collection scans.
+export const storedArtistTokensSql = `${indexedArtistTokensSql}
+      UNION ALL
+      SELECT '0x3b3ee1931dc30c1957379fac9aba94d1c48a5405', token_id, 'fnd-shared',
+             mint_block, mint_log_index
+      FROM fnd_shared_mints_seed WHERE creator = $1`
+
 /**
  * Legacy shim. v1's `discoverArtistTokenRefs` fanned out to every
  * platform adapter on cache miss. v2 reads from a single Postgres table.

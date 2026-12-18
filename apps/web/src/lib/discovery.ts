@@ -6,6 +6,7 @@ export type GalleryArtist = {
 }
 
 export type GalleryWork = {
+  thumbnailKey?: string
   title: string
   href: string
   image: string

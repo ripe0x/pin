@@ -1,5 +1,6 @@
 "use client"
 
+import { useThumbnailDemand } from "@/lib/use-thumbnail-demand"
 import { useEffect, useMemo, useRef, useState } from "react"
 import Link from "next/link"
 import { useAccount } from "wagmi"
@@ -220,6 +221,7 @@ function GalleryCard({
   const { kind, imgSrc, imgRef, onImgError, videoSrc, onVideoError } =
     useThumbnailMedia(item.imageUrl, 800)
 
+  const thumbnailRef = useThumbnailDemand(item.thumbnailKey)
   const isActive = item.auction?.bucket === "active"
 
   return (
@@ -236,6 +238,7 @@ function GalleryCard({
       }
     >
       <div
+        ref={thumbnailRef}
         className="relative overflow-hidden bg-gray-100"
         style={{ aspectRatio: ratio ?? 1 }}
       >

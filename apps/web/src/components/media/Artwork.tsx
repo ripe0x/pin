@@ -1,5 +1,6 @@
 "use client"
 
+import { useThumbnailDemand } from "@/lib/use-thumbnail-demand"
 import { useEffect, useRef, useState, type ReactNode, type SyntheticEvent } from "react"
 import { useIpfsGatewayFallback } from "@/lib/use-ipfs-fallback"
 import { useThumbnailMedia } from "@/lib/use-thumbnail-media"
@@ -23,12 +24,13 @@ type Props = {
  * none: a labelled placeholder.
  */
 export function Artwork({ media, alt, className }: Props) {
+  const thumbnailRef = useThumbnailDemand(media.thumbnailKey)
   if (media.kind === "none") return <Placeholder alt={alt} className={className} />
-  if (media.kind === "image") return <ImageArtwork src={media.src} alt={alt} className={className} />
+  if (media.kind === "image") return <ImageArtwork tileRef={thumbnailRef} src={media.src} alt={alt} className={className} />
   if (media.poster) {
     return <ImageArtwork src={media.poster} alt={alt} className={className} overlay={<PlayGlyph />} />
   }
-  return <VideoArtwork src={media.src} alt={alt} className={className} />
+  return <VideoArtwork tileRef={thumbnailRef} src={media.src} alt={alt} className={className} />
 }
 
 function Placeholder({ alt, className }: { alt: string; className?: string }) {
@@ -41,7 +43,10 @@ function Placeholder({ alt, className }: { alt: string; className?: string }) {
   )
 }
 
+type TileRef = ReturnType<typeof useThumbnailDemand>
+
 function ImageArtwork({
+  tileRef,
   src,
   alt,
   className,
@@ -50,6 +55,7 @@ function ImageArtwork({
   src: string
   alt: string
   className?: string
+  tileRef?: TileRef
   overlay?: ReactNode
 }) {
   const media = useThumbnailMedia(src, 720)
@@ -69,6 +75,7 @@ function ImageArtwork({
   if (media.kind === "video") {
     return (
       <VideoStill
+        tileRef={tileRef}
         src={media.videoSrc}
         alt={alt}
         className={className}
@@ -83,7 +90,7 @@ function ImageArtwork({
   }
 
   return (
-    <div className={cx("relative h-full w-full overflow-hidden bg-gray-100", className)}>
+    <div ref={tileRef} className={cx("relative h-full w-full overflow-hidden bg-gray-100", className)}>
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img
         ref={media.imgRef}
@@ -104,9 +111,9 @@ function ImageArtwork({
 }
 
 /** Video without a stored poster, with gateway rotation on its source. */
-function VideoArtwork({ src, alt, className }: { src: string; alt: string; className?: string }) {
+function VideoArtwork({ src, alt, className, tileRef }: { tileRef: TileRef; src: string; alt: string; className?: string }) {
   const { src: videoSrc, onError } = useIpfsGatewayFallback(src)
-  return <VideoStill src={videoSrc} alt={alt} className={className} onSourceError={onError} />
+  return <VideoStill tileRef={tileRef} src={videoSrc} alt={alt} className={className} onSourceError={onError} />
 }
 
 /**
@@ -117,6 +124,7 @@ function VideoArtwork({ src, alt, className }: { src: string; alt: string; class
  * true when it swapped in another source; false means give up.
  */
 function VideoStill({
+  tileRef,
   src,
   alt,
   className,
@@ -125,6 +133,7 @@ function VideoStill({
   src: string
   alt: string
   className?: string
+  tileRef?: TileRef
   onSourceError: () => boolean
 }) {
   const [loaded, setLoaded] = useState(false)
@@ -150,7 +159,7 @@ function VideoStill({
   if (failed) return <Placeholder alt={alt} className={className} />
 
   return (
-    <div className={cx("relative h-full w-full overflow-hidden bg-gray-100", className)}>
+    <div ref={tileRef} className={cx("relative h-full w-full overflow-hidden bg-gray-100", className)}>
       <video
         ref={videoRef}
         src={src}

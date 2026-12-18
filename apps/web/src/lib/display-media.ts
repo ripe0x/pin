@@ -7,11 +7,11 @@
 // declare `server-only` themselves, so the actual database access stays
 // server-only enforced.
 import { chooseDisplayMedia as chooseDisplayMediaCore } from "@pnd/media"
-import type { DisplayMedia, DisplayRef } from "@pnd/media"
+import type { DisplayMedia as CoreMedia, DisplayRef } from "@pnd/media"
 import type { MediaDelivery } from "./media-delivery"
 import type { TokenMetadataMedia } from "./indexer-queries"
 
-export type { DisplayMedia }
+export type DisplayMedia = CoreMedia & { thumbnailKey?: string }
 
 function tokenMediaUrl(ref: DisplayRef): string {
   return `/api/media/token/${encodeURIComponent(ref.contract)}/${encodeURIComponent(ref.tokenId)}`
@@ -24,10 +24,13 @@ function tokenMediaUrl(ref: DisplayRef): string {
  */
 export function chooseDisplayMedia(
   meta: Pick<TokenMetadataMedia, "imageUrl" | "animationUrl"> | null,
-  delivery: MediaDelivery | null,
+  delivery: MediaDelivery | null | undefined,
   ref: DisplayRef,
 ): DisplayMedia {
-  return chooseDisplayMediaCore(meta, delivery, ref, { inlineUrl: tokenMediaUrl })
+  const media = chooseDisplayMediaCore(meta, delivery ?? null, ref, { inlineUrl: tokenMediaUrl })
+  return delivery === null && media.kind !== "none"
+    ? { ...media, thumbnailKey: ref.contract.toLowerCase() + ":" + ref.tokenId }
+    : media
 }
 
 /**
@@ -48,7 +51,7 @@ export async function getDisplayMedia(refs: DisplayRef[]): Promise<Map<string, D
   ])
   for (const ref of refs) {
     const key = `${ref.contract.toLowerCase()}:${ref.tokenId}`
-    out.set(key, chooseDisplayMedia(metaMap.get(key) ?? null, deliveryMap.get(key) ?? null, ref))
+    out.set(key, chooseDisplayMedia(metaMap.get(key) ?? null, deliveryMap.get(key), ref))
   }
   return out
 }

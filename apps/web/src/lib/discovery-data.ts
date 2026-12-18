@@ -19,6 +19,7 @@ function profile(address: string, name?: string | null): GalleryArtist {
 function preview(media?: DisplayMedia) {
   if (!media || media.kind === "none") return { image: "" }
   return {
+    thumbnailKey: media.thumbnailKey,
     image: media.kind === "video" && media.poster ? media.poster : media.src,
     video: media.kind === "video" && !media.poster,
     ratio: media.width && media.height ? media.width / media.height : undefined,

@@ -509,6 +509,7 @@ const MARKET_ADDRESS = NFT_MARKET[MAINNET_CHAIN_ID]
 const ZERO_ADDRESS = "0x0000000000000000000000000000000000000000" as const
 
 export type GalleryItem = ReturnType<typeof tokenToDisplayData> & {
+  thumbnailKey?: string
   /**
    * Active buy-now listing on `NFTMarket`, or null. Price serialized as a
    * decimal string because JSON can't carry bigint.
@@ -579,8 +580,7 @@ export async function getArtistGalleryPage(
       (): Map<string, number> => new Map(),
     ),
     // Outside the 24h enrichment cache on purpose: a thumbnail derived
-    // after the page was cached still shows on the next render, and a
-    // token with no delivery row is queued for derivation here.
+    // after the page was cached still shows on the next render.
     getMediaDeliveries(slice).catch((): Map<string, MediaDelivery> => new Map()),
   ])
 
@@ -594,6 +594,7 @@ export async function getArtistGalleryPage(
       delivery?.status === "ready" && delivery.kind === "image" ? delivery.thumbnailUrl : null
     return {
       ...display,
+      thumbnailKey: delivery === null ? key : undefined,
       imageUrl: thumbnail ?? display.imageUrl,
       buyPrice: prices.get(key) ?? null,
       // Sovereign (PND's own house) takes precedence; a token is escrowed

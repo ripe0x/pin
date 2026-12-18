@@ -21,15 +21,9 @@
  */
 import { headers } from "next/headers"
 
-const CRAWLER_RE =
-  /bot\b|crawl|spider|preview|facebookexternalhit|slackbot|discord|twitterbot|whatsapp|telegram|linkedinbot|googlebot|bingbot|applebot|skypeuripreview|embedly/i
+import { isCrawlerUserAgent } from "./crawler-agent"
+export { isCrawlerUserAgent }
 
 export async function isCrawler(): Promise<boolean> {
-  const ua = (await headers()).get("user-agent") ?? ""
-  return CRAWLER_RE.test(ua)
-}
-
-export function isCrawlerUserAgent(ua: string | null | undefined): boolean {
-  if (!ua) return false
-  return CRAWLER_RE.test(ua)
+  return isCrawlerUserAgent((await headers()).get("user-agent"))
 }
