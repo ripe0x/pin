@@ -1,6 +1,6 @@
 import { test } from "node:test"
 import { strict as assert } from "node:assert"
-import { arrangeGallery, artistDirectory, distinctWorks, mintLine, surfaceMintState } from "./discovery.ts"
+import { arrangeGallery, profile, distinctWorks, mintLine, surfaceMintState } from "./discovery.ts"
 import { editorialWorks } from "./discovery-editorial.ts"
 
 test("the central work keeps its proportions and position for mixed formats", () => {
@@ -53,38 +53,15 @@ test("editorial selections link to real work pages with distinct creator links",
     assert.match(work.href, /^\/(0x[\da-f]{40}\/\d+|collections\/homage|archive\/singularity|mint\/form-of-solitude)$/)
     assert.equal(work.auction, undefined)
   }
-  const artists = artistDirectory(works)
-  assert.equal(artists.filter(work => work.artist.name === "b888b.eth").length, 1)
-  assert.equal(artists.find(work => work.artist.name === "b888b.eth")?.title, "Departure")
 })
 
-test("editorial, ENS and wallet searches share one profile without losing the first credit", () => {
-  const works = editorialWorks()
-  const address = "0xcb43078c32423f5348cab5885911c3b5fae217f9"
-  const href = "/artist/" + address
-  const cover = works.find(work => work.href === "/collections/homage")!
-  const indexed = { ...cover, artist: { name: "ripe0x.eth", address, href } }
-  const published = { ...cover, artist: { name: "Studio", address, href } }
-  for (const entries of [[...works, indexed], [published, ...works, indexed]]) {
-    const row = artistDirectory(entries).filter(work => work.artist.href === href)
-    assert.equal(row.length, 1)
-    assert.equal(row[0].artist.name, entries[0] === published ? "Studio" : "ripe")
-    assert.equal(row[0].artist.ens, "ripe0x.eth")
-    for (const term of ["ripe", "RIPE0X.ETH", address]) {
-      assert.deepEqual(artistDirectory(entries, term).map(work => work.artist.href), [href])
-    }
-  }
-  assert.equal(cover.artist?.name, "ripe")
-  assert.equal(indexed.artist.name, "ripe0x.eth")
-})
-
-test("an identical label never merges distinct wallets or grants an ENS alias", () => {
+test("artist identity uses the wallet even for identical display names", () => {
   const [first, second] = editorialWorks()
-  const works = [first, second].map(work => ({ ...work, artist: { ...work.artist!, name: "ripe0x.eth" } }))
-  const rows = artistDirectory(works, "ripe0x.eth")
-  assert.equal(rows.length, 2)
-  assert.notEqual(rows[0].artist.href, rows[1].artist.href)
-  assert.ok(rows.every(row => !row.artist.ens))
+  const a = profile(first.artist!.href.slice(8), "Studio")
+  const b = profile(second.artist!.href.slice(8), "Studio")
+  assert.notEqual(a.href, b.href)
+  assert.equal(a.ens, undefined)
+  assert.equal(a.href, first.artist!.href)
 })
 
 test("mint line names the state a collector can act on", () => {

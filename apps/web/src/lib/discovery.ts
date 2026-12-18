@@ -1,3 +1,5 @@
+import type { DisplayMedia } from "./display-media"
+
 export type GalleryArtist = {
   name: string
   href: string
@@ -53,27 +55,18 @@ export function surfaceMintState(
   }, now).state
 }
 
-/** Keep the first cover and credit, but search every name attached to the same wallet. */
-export function artistDirectory(works: GalleryWork[], term = "") {
-  const artists = new Map<string, GalleryWork & { artist: GalleryArtist; names: Set<string> }>()
-  for (const work of works) {
-    const artist = work.artist
-    if (!artist) continue
-    const href = artist.address ? "/artist/" + artist.address.toLowerCase() : artist.href
-    const key = href.toLowerCase()
-    const row = artists.get(key) ?? { ...work, artist: { ...artist, href }, names: new Set<string>() }
-    row.names.add(artist.name.toLowerCase())
-    if (artist.ens) {
-      row.artist.ens = artist.ens
-      row.names.add(artist.ens.toLowerCase())
-    }
-    artists.set(key, row)
+export function profile(address: string, name?: string | null): GalleryArtist {
+  const id = address.toLowerCase()
+  return { address: id, name: name?.trim() || `${id.slice(0, 6)}…${id.slice(-4)}`, href: `/artist/${id}` }
+}
+
+export function preview(media?: DisplayMedia) {
+  if (!media || media.kind === "none") return { image: "" }
+  return {
+    image: media.kind === "video" && media.poster ? media.poster : media.src,
+    video: media.kind === "video" && !media.poster,
+    ratio: media.width && media.height ? media.width / media.height : undefined,
   }
-  const query = term.trim().toLowerCase()
-  return [...artists.values()]
-    .filter(({ artist, names }) => artist.href.toLowerCase().startsWith("/artist/" + query)
-      || [...names].some(name => name.includes(query)))
-    .sort((a, b) => a.artist.name.localeCompare(b.artist.name, "en"))
 }
 
 export function distinctWorks(works: GalleryWork[]) {

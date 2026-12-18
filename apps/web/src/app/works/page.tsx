@@ -1,10 +1,12 @@
 import { Works } from "@/components/discovery/Browse"
-import { discovery } from "@/lib/discovery-data"
+import { browse } from "@/lib/browse-data"
+import { parseBrowse, type Params } from "@/lib/browse"
 
 export const metadata = { title: "All works" }
 export const dynamic = "force-dynamic"
 
-export default async function WorksPage() {
-  const { works } = await discovery(true)
-  return <Works works={works} />
+export default async function WorksPage({ searchParams }: { searchParams: Promise<Params> }) {
+  const query = parseBrowse("works", await searchParams)
+  const results = await browse("works", query)
+  return <Works query={query} {...results} />
 }

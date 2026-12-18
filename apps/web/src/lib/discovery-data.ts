@@ -2,28 +2,13 @@ import "server-only"
 import { unstable_cache } from "next/cache"
 import { formatEther, zeroAddress } from "viem"
 import { publishedArtists } from "@/lib/artist-page-store"
-import { shortAddress } from "@/lib/collection"
 import { sql } from "@/lib/db"
-import { distinctWorks, type GalleryArtist, type GalleryWork } from "@/lib/discovery"
-import { getDisplayMedia, type DisplayMedia } from "@/lib/display-media"
+import { distinctWorks, preview, profile, type GalleryArtist, type GalleryWork } from "@/lib/discovery"
+import { getDisplayMedia } from "@/lib/display-media"
 import { withTimeout } from "@/lib/indexer-queries"
 import { INDEXER_SCHEMA } from "@/lib/indexer-schema"
-import { getAuctionShelf, getOpenAuctions } from "@/lib/landing-auctions"
+import { getAuctionShelf } from "@/lib/landing-auctions"
 import { editorialWorks } from "@/lib/discovery-editorial"
-
-function profile(address: string, name?: string | null): GalleryArtist {
-  const id = address.toLowerCase()
-  return { address: id, name: name?.trim() || shortAddress(id), href: `/artist/${id}` }
-}
-
-function preview(media?: DisplayMedia) {
-  if (!media || media.kind === "none") return { image: "" }
-  return {
-    image: media.kind === "video" && media.poster ? media.poster : media.src,
-    video: media.kind === "video" && !media.poster,
-    ratio: media.width && media.height ? media.width / media.height : undefined,
-  }
-}
 
 type AttributedToken = {
   contract: string
@@ -100,10 +85,10 @@ export async function artistCredits(tokens: { contract: string; tokenId: string 
   ]))
 }
 
-async function auctionWorks(full: boolean): Promise<GalleryWork[]> {
+async function auctionWorks(): Promise<GalleryWork[]> {
   if (!sql) return []
   const now = Date.now() / 1000
-  const cards = (await (full ? getOpenAuctions() : getAuctionShelf()))
+  const cards = (await getAuctionShelf())
     .filter(card => !card.endTime || card.endTime > now)
   if (!cards.length) return []
   const creators = await artistCredits(cards.map(c => ({ contract: c.tokenContract, tokenId: c.tokenId })))
@@ -118,12 +103,12 @@ async function auctionWorks(full: boolean): Promise<GalleryWork[]> {
 
 export const hasIndex = Boolean(sql && process.env.INDEXER_DISABLED !== "1")
 
-export async function discovery(full = false) {
+export async function discovery() {
   const [pages, auctions, indexed] = await Promise.all([
     sql && withTimeout(publishedArtists, 900),
     // Allow a cold shelf rebuild and artist lookup, but keep the rest of
     // discovery available before the dedicated auction page's deadline.
-    hasIndex ? withTimeout(() => auctionWorks(full), 2_500) : null,
+    hasIndex ? withTimeout(auctionWorks, 2_500) : null,
     hasIndex ? withTimeout(indexedWorks, 900) : null,
   ])
   const published = (pages ?? []).map(({ address, name, ...work }) => ({

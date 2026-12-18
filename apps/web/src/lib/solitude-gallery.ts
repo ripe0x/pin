@@ -1,3 +1,6 @@
+export const solitudeToken = "0x4490f1dadefa3234961404f5cc58056296eb4a89"
+export const solitudeArtist = { name: "Anton Dubrovin", href: "/artist/anton-dubrovin" }
+
 // Immutable image references from the six tokenURI records. Read their
 // current WebGL documents only when someone chooses to play the pair.
 export const images = [

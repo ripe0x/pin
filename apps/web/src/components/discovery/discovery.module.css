@@ -85,7 +85,7 @@
 }
 
 .views, .views > *, .stepper, .credit, .promise a, .preview > span,
-.toggle, .toggle > *, .find, .find button, .artistRow, .searchHint {
+.toggle, .toggle > *, .find, .artistRow, .searchHint {
   display: flex;
   align-items: center;
   gap: 10px;
@@ -205,17 +205,59 @@
 }
 
 .directory ul { list-style: none; padding: 0; margin: 0; border-bottom: var(--line); }
-.find {
-  border-bottom: 1px solid color-mix(in srgb, currentColor 26%, transparent);
-  width: 42%;
-  margin-bottom: .35em;
-  gap: 4px;
+.filters, .pages, .pages a, .pages form {
+  display: flex;
+  align-items: center;
+  gap: 1em;
 }
-
-.find:focus-within { border-color: currentColor; }
-.find button { height: 44px; padding-right: 5px; }
-.find input { min-width: 0; width: 100%; font: inherit; background: none; border: 0; outline: none; }
+.filters, .pages { flex-wrap: wrap; row-gap: .6em; }
+.filters { margin-bottom: 1.25em; }
+.find, .filters select {
+  height: 44px;
+  border-bottom: 1px solid color-mix(in srgb, currentColor 32%, transparent);
+  background: transparent;
+  color: inherit;
+  min-width: 0;
+}
+.find { flex: 1 1 17em; }
+.find:focus-within, .filters select:focus-visible, .pages input:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 3px;
+}
+.find input { min-width: 0; width: 100%; height: 100%; font: inherit; background: none; border: 0; outline: none; }
 .find input::placeholder { opacity: 1; color: var(--muted); }
+.filters select { cursor: pointer; padding-right: .45em; }
+.directory .find { flex-basis: 100%; }
+.directory .filters select { flex-grow: 1; }
+.filters button {
+  padding: 0 1.5em;
+  height: 44px;
+  color: var(--paper);
+  background: var(--ink);
+  border-radius: 4px;
+}
+.filters button:hover { opacity: .85; }
+.filters a, .pages button, .searchHint a { text-decoration: underline; text-underline-offset: .2em; }
+.filters a, .pages button { padding-block: .8em; }
+.pages {
+  justify-content: center;
+  margin: 2em 0 0;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+.pages:has([role="status"]) { margin: 0 0 1.25em; }
+.pages [role="status"] { margin-right: auto; }
+.pages a, .pages form { color: var(--ink); gap: .6em; }
+.pages a { min-height: 44px; }
+.pages form { white-space: nowrap; }
+.pages input {
+  width: 5em;
+  height: 36px;
+  border: var(--line);
+  border-radius: 3px;
+  text-align: center;
+}
+.pages a:hover, .searchHint[href]:hover { text-decoration: underline; text-underline-offset: .2em; }
 .artistRow {
   border-top: var(--line);
   min-height: clamp(65px, 5.32vw, 100px);
@@ -237,7 +279,8 @@
   margin-inline-start: 1em;
 }
 
-.searchHint { padding-block: 1.5em; color: var(--muted); overflow-wrap: anywhere; }
+.searchHint { flex-wrap: wrap; padding-block: 1.5em; color: var(--muted); overflow-wrap: anywhere; }
+.searchHint[href] { flex-wrap: nowrap; }
 .round { border: 0; }
 .preview {
   display: block;
@@ -258,9 +301,9 @@
 .mobileArt { display: none; }
 .toggle { gap: 1.6em; }
 .toggle > * { min-height: 36px; }
-.toggle a { margin-left: 1.2em; }
-.toggle button { color: var(--muted); }
-.toggle button[aria-pressed="true"] { color: var(--ink); text-decoration: underline; text-underline-offset: .5em; }
+.toggle a:last-child { margin-left: 1.2em; }
+.toggle a { color: var(--muted); }
+.toggle a[aria-current] { color: var(--ink); text-decoration: underline; text-underline-offset: .5em; }
 
 .wall { display: grid; gap: clamp(36px, 4.3vw, 84px); }
 .wallRow { display: flex; gap: var(--gap); }
@@ -286,6 +329,7 @@
 .index .cardLink { display: flex; align-items: center; gap: 2vw; }
 .index .cardImage { width: 5vw; height: 5vw; min-width: 5vw; margin: 0; }
 .index .card .credit { justify-self: end; }
+.index .missing, .mobileArt .missing { font-size: 0; }
 
 .tools, .faq, .pair, .seriesText {
   display: grid;
@@ -450,10 +494,16 @@
   .artistRow { gap: 3vw; }
   .artistRow > span:nth-child(2) { font-size: clamp(20px, 5.5vw, 32px); margin-right: auto; }
   .artistRow small { display: block; margin: .3em 0 0; }
-  .find { width: 48%; margin: 0; }
+  .find { flex-basis: 100%; }
+  .find input, .pages input { font-size: 16px; }
+  .filters select { flex-grow: 1; }
+  .pages { gap: .75em; }
+  .pages [role="status"] { text-align: center; flex-basis: 100%; }
+  .pages a { gap: .25em; }
+  .pages input { width: 4em; }
   .works .pageTitle { flex-wrap: wrap; gap: 18px; }
   .toggle { gap: 1em; }
-  .toggle a { margin-left: 0; }
+  .toggle a:last-child { margin-left: 0; }
   .wall { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 32px 14px; }
   .wallRow { display: contents; }
   .wallRow .cardImage { aspect-ratio: auto!important; }
