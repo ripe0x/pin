@@ -19,7 +19,7 @@ export function artistMetadata({ id, name, description, revision = 0, empty = fa
   const index = slug === directory.id
   const url = SITE_URL + (index ? "/artists" : "/artist/" + slug)
   const image = {
-    url: SITE_URL + "/share/artist/" + slug + (revision ? "?v=" + revision : ""),
+    url: SITE_URL + "/share/artist/" + slug + "?v=grid-" + revision,
     width: cardWidth,
     height: cardHeight,
     type: "image/png",
