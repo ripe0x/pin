@@ -12,6 +12,7 @@
 import { extractArweavePath, extractCid } from "@pin/shared"
 import { derivativeKey } from "@pnd/media"
 import {
+  MediaLimitError,
   UnsupportedMediaError,
   deriveMedia,
   s3ConfigFromEnv,
@@ -69,28 +70,28 @@ export async function findCandidates(): Promise<Candidate[]> {
        )`
     : ""
   return (await sql.unsafe(
-    `WITH discovered(contract, token_id) AS (
-       SELECT contract, token_id FROM token_media_requests
-     ), candidates AS (
-       SELECT DISTINCT d.contract, d.token_id,
+    `WITH candidates AS (
+       SELECT d.contract, d.token_id, d.requested_at,
               COALESCE(NULLIF(m.image_url, ''), NULLIF(m.animation_url, '')) AS source_url
-         FROM discovered d
-         JOIN token_metadata m
-           ON m.contract = d.contract AND m.token_id = d.token_id
+         FROM token_media_requests d
+         JOIN token_metadata m USING (contract, token_id)
         WHERE NOT m.burned
           AND COALESCE(NULLIF(m.image_url, ''), NULLIF(m.animation_url, '')) IS NOT NULL
           ${excludeSurface}
      )
      SELECT c.contract, c.token_id AS "tokenId", c.source_url AS "sourceUrl"
        FROM candidates c
-       LEFT JOIN token_media_delivery d
-         ON d.contract = c.contract AND d.token_id = c.token_id
+       LEFT JOIN token_media_delivery d USING (contract, token_id)
       WHERE d.contract IS NULL
          OR d.source_url <> c.source_url
          OR (d.status = 'pending' AND d.last_attempt_at < NOW() - INTERVAL '20 minutes')
-         OR (d.status = 'failed' AND d.attempt_count < $1
-             AND COALESCE(d.next_attempt_at, NOW()) <= NOW())
-      ORDER BY COALESCE(d.last_attempt_at, '-infinity'::timestamptz)
+         OR (d.status = 'failed' AND d.attempt_count < $1 AND d.next_attempt_at <= NOW())
+      -- Queue by eligibility so new requests cannot keep pushing due retries to the back.
+      ORDER BY CASE
+                 WHEN d.contract IS NULL OR d.source_url <> c.source_url THEN c.requested_at
+                 WHEN d.status = 'pending' THEN d.last_attempt_at + INTERVAL '20 minutes'
+                 ELSE d.next_attempt_at
+               END, c.contract, c.token_id
       LIMIT $2`,
     [MAX_ATTEMPTS, BATCH_SIZE],
   )) as Candidate[]
@@ -163,6 +164,10 @@ async function reuseExactSource(candidate: Candidate): Promise<boolean> {
   return true
 }
 
+export function isFixedMediaSource(url: string): boolean {
+  return url.startsWith("data:") || !!extractCid(url) || !!extractArweavePath(url)
+}
+
 async function processCandidate(
   candidate: Candidate,
   storageConfig: S3StoreConfig,
@@ -190,6 +195,9 @@ async function processCandidate(
     `
   } catch (error) {
     const unsupported = error instanceof UnsupportedMediaError
+    // A regular HTTP or IPNS URL may serve different bytes on the next attempt.
+    const fixedLimit = error instanceof MediaLimitError && isFixedMediaSource(candidate.sourceUrl)
+    const retry = !unsupported && !fixedLimit && attempt < MAX_ATTEMPTS
     const delayHours = Math.min(2 ** Math.max(attempt - 1, 0), 24)
     const message = (error as Error).message.slice(0, 1_000)
     await sql`
@@ -197,7 +205,7 @@ async function processCandidate(
         status = ${unsupported ? "unsupported" : "failed"},
         media_kind = ${unsupported ? "animation" : "unknown"},
         last_error = ${message},
-        next_attempt_at = ${unsupported || attempt >= MAX_ATTEMPTS ? null : new Date(Date.now() + delayHours * 3_600_000)},
+        next_attempt_at = ${retry ? new Date(Date.now() + delayHours * 3_600_000) : null},
         updated_at = NOW()
       WHERE contract = ${candidate.contract} AND token_id = ${candidate.tokenId}
     `
