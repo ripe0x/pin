@@ -72,17 +72,17 @@ const getCachedPlatformStats = unstable_cache(
   async (): Promise<{
     housesDeployed: number
     collectionsDeployed: number
-    ethToArtistsWeiStr: string
+    netProceedsWeiStr: string
   }> => {
     const stats = await getPlatformStats()
     if (!stats) throw new IndexerUnavailable()
     return {
       housesDeployed: stats.housesDeployed,
       collectionsDeployed: stats.collectionsDeployed,
-      ethToArtistsWeiStr: stats.ethToArtistsWei.toString(),
+      netProceedsWeiStr: stats.netProceedsWei.toString(),
     }
   },
-  ["platform-stats-v2"],
+  ["platform-stats-v3"],
   { revalidate: 30, tags: ["activity-feed"] },
 )
 
@@ -90,7 +90,7 @@ async function CountersInline() {
   let cached: {
     housesDeployed: number
     collectionsDeployed: number
-    ethToArtistsWeiStr: string
+    netProceedsWeiStr: string
   }
   try {
     cached = await getCachedPlatformStats()
@@ -100,7 +100,7 @@ async function CountersInline() {
   const stats = {
     housesDeployed: cached.housesDeployed,
     collectionsDeployed: cached.collectionsDeployed,
-    ethToArtistsWei: BigInt(cached.ethToArtistsWeiStr),
+    netProceedsWei: BigInt(cached.netProceedsWeiStr),
   }
 
   const clauses: string[] = []
@@ -114,8 +114,8 @@ async function CountersInline() {
       `${stats.collectionsDeployed} ${stats.collectionsDeployed === 1 ? "collection" : "collections"} deployed`,
     )
   }
-  if (stats.ethToArtistsWei > 0n) {
-    clauses.push(`${formatEth(stats.ethToArtistsWei)} ETH to artists`)
+  if (stats.netProceedsWei > 0n) {
+    clauses.push(`${formatEth(stats.netProceedsWei)} ETH in auction seller and mint proceeds after referrals`)
   }
   if (clauses.length === 0) return null
   // Auction-scoped on purpose: Surface mints through a hosted interface

@@ -153,11 +153,11 @@ export default function HomePage() {
 async function PlatformSignals() {
   const stats = await getPlatformStats().catch(() => null)
   if (!stats) return null
-  const eth = Number(formatEther(stats.ethToArtistsWei))
+  const eth = Number(formatEther(stats.netProceedsWei))
   const values = [
     { value: stats.housesDeployed.toLocaleString("en-US"), label: "artist-owned auction houses" },
     { value: stats.collectionsDeployed.toLocaleString("en-US"), label: "PND Surface collections" },
-    { value: `${eth.toLocaleString("en-US", { maximumFractionDigits: 3 })} ETH`, label: "paid directly to artists" },
+    { value: `${eth.toLocaleString("en-US", { maximumFractionDigits: 3 })} ETH`, label: "auction seller and mint proceeds after referrals" },
     { value: "0%", label: "PND platform fee on auctions" },
   ]
   return (

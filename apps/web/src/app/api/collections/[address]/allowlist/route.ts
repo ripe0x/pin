@@ -17,7 +17,7 @@
 import { NextResponse } from "next/server"
 import { isAddress, type Address } from "viem"
 import { allowlistCount, eligibilityFor, publishAllowlist } from "@/lib/allowlist"
-import { getMinterGate } from "@/lib/collection-onchain"
+import { getCollection, getMinterGate } from "@/lib/collection-onchain"
 
 const ZERO_ROOT = "0x" + "0".repeat(64)
 
@@ -48,11 +48,18 @@ export async function GET(req: Request, { params }: Params) {
   if (!isAddress(address)) {
     return NextResponse.json({ error: "Bad collection address." }, { status: 400 })
   }
+  const wallet = new URL(req.url).searchParams.get("wallet")
+  // Studio uses the summary to target legacy minter setters. Surface V2
+  // uses a separate gate. Publishing lists remains permissionless.
+  const c = await getCollection(address as Address)
+  if (!c) {
+    return NextResponse.json({ error: "Not a Surface collection." }, { status: 404 })
+  }
+  if (c.primitiveV2) {
+    return NextResponse.json({ error: "This tool does not support Surface V2." }, { status: 422 })
+  }
   const gate = await getMinterGate(address as Address)
   const gated = !!gate && gate.allowlistRoot.toLowerCase() !== ZERO_ROOT
-
-  const url = new URL(req.url)
-  const wallet = url.searchParams.get("wallet")
 
   if (!gated) {
     return NextResponse.json({

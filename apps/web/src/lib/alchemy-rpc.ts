@@ -64,6 +64,9 @@ export function getMainnetPrimaryUrl(): string {
  * URLs can build their own fallback transport.
  */
 export function getMainnetRpcUrls(): string[] {
+  if (process.env.MAINNET_RPC_URL === "https://mainnet.gateway.tenderly.co") {
+    return [process.env.MAINNET_RPC_URL]
+  }
   const seen = new Set<string>()
   const out: string[] = []
   for (const url of PUBLIC_PROVIDERS) {

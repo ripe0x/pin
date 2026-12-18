@@ -69,7 +69,7 @@ function Field({
 }
 
 export function SaleSettingsPanel({ collection }: { collection: `0x${string}` }) {
-  const [state, setState] = useState<SaleState | null | undefined>(undefined)
+  const [state, setState] = useState<SaleState | "primitiveV2" | null | undefined>(undefined)
   const refetch = useCallback(() => {
     setState(undefined)
     void fetchSaleState(collection).then(setState)
@@ -79,8 +79,8 @@ export function SaleSettingsPanel({ collection }: { collection: `0x${string}` })
   }, [refetch])
 
   const loading = state === undefined
-  const minter = state?.minter ?? null
-  const sale = state?.sale ?? null
+  const minter = state === "primitiveV2" ? null : state?.minter ?? null
+  const sale = state === "primitiveV2" ? null : state?.sale ?? null
 
   // Local form fields, seeded from current state.
   const [price, setPrice] = useState("")
@@ -109,6 +109,7 @@ export function SaleSettingsPanel({ collection }: { collection: `0x${string}` })
   if (loading) {
     return <p className="text-[11px] font-mono text-gray-400">Reading current sale settings…</p>
   }
+  if (state === "primitiveV2") return <p className={ERROR}>Sale settings do not support Surface V2.</p>
   if (!minter) {
     return (
       <p className={ERROR}>

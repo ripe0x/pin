@@ -81,9 +81,9 @@ async function buildVenueModel(): Promise<VenueModel | null> {
   if (!factory) return null
 
   const programmedEditorial = featuredReleaseEditorial()
-  const [recent, programmed, mintPages] = await Promise.all([
+  const [discovered, programmed, mintPages] = await Promise.all([
     getRecentCollections(factory, RECENT_LIMIT).catch(() => [] as Collection[]),
-    // Mint-page entries are not Surface collections; getMintPageReleases builds them.
+    // Dedicated mint pages have their own release data.
     Promise.all(
       programmedEditorial.filter((entry) => !entry.mintPage).map((entry) =>
         getCollection(entry.collection as Address).catch(() => null),
@@ -92,6 +92,11 @@ async function buildVenueModel(): Promise<VenueModel | null> {
     getMintPageReleases(),
   ])
 
+  // V5 also discovers releases already represented by their dedicated page.
+  const dedicated = new Set(mintPages.map(({ release }) => release.address.toLowerCase()))
+  const recent = discovered.filter((c) =>
+    !dedicated.has(c.address.toLowerCase()) && (!c.primitiveV2 || c.sale !== null),
+  )
   const byAddress = new Map<string, Collection>()
   for (const c of [...recent, ...programmed.filter((c): c is Collection => c !== null)]) {
     byAddress.set(c.address.toLowerCase(), c)
@@ -113,7 +118,7 @@ async function buildVenueModel(): Promise<VenueModel | null> {
       address: c.address,
       href: `/collections/${c.address}`,
       name: c.name,
-      artistLabel: identity?.ensName ?? `${c.owner.slice(0, 6)}…${c.owner.slice(-4)}`,
+      artistLabel: c.owner.toLowerCase() === ZERO_ADDRESS ? "Ownership renounced" : identity?.ensName ?? `${c.owner.slice(0, 6)}…${c.owner.slice(-4)}`,
       mintStart: Number(window.mintStart),
       mintEnd: Number(window.mintEnd),
       minted: c.minted.toString(),
@@ -126,7 +131,7 @@ async function buildVenueModel(): Promise<VenueModel | null> {
   }
 
   const label = (owner: string) =>
-    identities.get(owner.toLowerCase())?.ensName ?? `${owner.slice(0, 6)}…${owner.slice(-4)}`
+    owner.toLowerCase() === ZERO_ADDRESS ? "Ownership renounced" : identities.get(owner.toLowerCase())?.ensName ?? `${owner.slice(0, 6)}…${owner.slice(-4)}`
   const mintReleases = mintPages.map(({ owner, release }) => ({ ...release, artistLabel: label(owner) }))
   const mintByAddress = new Map(mintReleases.map((r) => [r.address.toLowerCase(), r]))
 

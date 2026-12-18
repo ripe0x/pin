@@ -17,6 +17,7 @@ import {
   RENDER_ASSETS,
   SURFACE_FACTORY,
   SURFACE_FACTORY_V2,
+  SURFACE_TOKEN_FACTORY_V2,
   getAddressOrNull,
 } from "@pin/addresses"
 
@@ -52,6 +53,15 @@ export function surfaceFactoryV2(chainId: number = PND_CHAIN_ID): Address | null
   const env = process.env.NEXT_PUBLIC_SURFACE_FACTORY_V2
   if (env && isAddress(env)) return env as Address
   return getAddressOrNull(SURFACE_FACTORY_V2, chainId)
+}
+
+/** The Surface v2 token CloneFactory (the primitive-first contracts in
+ *  contracts/src/surface/v2; env override for local dev wins). Distinct from
+ *  the superseded SurfaceFactoryV2 above, which only Sepolia ever had. */
+export function surfaceTokenFactoryV2(chainId: number = PND_CHAIN_ID): Address | null {
+  const env = process.env.NEXT_PUBLIC_SURFACE_TOKEN_FACTORY_V2
+  if (env && isAddress(env)) return env as Address
+  return getAddressOrNull(SURFACE_TOKEN_FACTORY_V2, chainId)
 }
 
 /** The RenderAssets registry address (env override for local dev wins). */
@@ -183,8 +193,16 @@ export type Collection = {
    *  v2 Surface. Read live off the collection itself (a bytecode constant,
    *  free of the indexer), never inferred from which factory deployed it.
    *  Selects which factory/ABI a write flow (mint gate, sale settings)
-   *  targets for this collection. */
+   *  targets for this collection. 2 alone does NOT mean the
+   *  primitive-first contracts: the superseded Sepolia-only SurfaceV2 also
+   *  answers 2. Branch on `primitiveV2` for those. */
   protocolVersion: number
+  /** A primitive-first v2 Surface (contracts/src/surface/v2/Surface.sol):
+   *  made by the v2 token CloneFactory, sold by a FixedPriceSale, no lock
+   *  getters, permanence = renounced ownership. Proven by origin (the
+   *  indexed token-factory row or the factory's isInstance), never by
+   *  version() alone; see isPrimitiveV2IndexedRow / isPrimitiveV2Live. */
+  primitiveV2: boolean
   name: string
   symbol: string
   owner: Address
@@ -390,6 +408,31 @@ export function decodeMinterSaleConfig(
   }
 }
 
+/** Surface v2 Surface.config() return: renderer, minter, supplyCap,
+ *  royaltyBps, royaltyReceiver, minted (ever, burns included). */
+export type SurfaceV2ConfigTuple = readonly [Address, Address, bigint, number, Address, bigint]
+
+export function decodeSaleV2Config(collection: Address, results: readonly MulticallEntry<unknown>[]): MinterSaleConfig | null {
+  if (results.length !== 12 || results.some((r) => r?.status !== "success")) return null
+  const v = results.map((r) => (r as { result: unknown }).result)
+  const [price, mintStart, mintEnd, payout, maxMints, walletCap, referralShareBps, gate, closed, sold, target, isSale] = v
+  // A token can point to any minter, including another collection's sale.
+  if (isSale !== true || (target as Address).toLowerCase() !== collection.toLowerCase()) return null
+  if ((gate as Address).toLowerCase() !== ZERO_ADDRESS) return null
+  const soldOut = BigInt(maxMints as bigint) > 0n && BigInt(sold as bigint) >= BigInt(maxMints as bigint)
+  return {
+    price: price as bigint,
+    priceStrategy: ZERO_ADDRESS,
+    mintStart: BigInt(mintStart as bigint),
+    mintEnd: closed || soldOut ? 1n : BigInt(mintEnd as bigint),
+    payout: payout as Address,
+    maxMints: maxMints as bigint,
+    allowlistRoot: ("0x" + "0".repeat(64)) as `0x${string}`,
+    walletCap: walletCap as bigint,
+    referralShareBps: Number(referralShareBps),
+  }
+}
+
 /** The studio Collection Settings tool's /settings API response shape. */
 export type CollectionSettings = {
   name: string
@@ -502,8 +545,11 @@ export function formatBps(bps: number): string {
  * minter's window (mintStart/mintEnd, via saleWindowOf) plus the token's own
  * cap state — never from stored state. */
 export function lifecycleStatus(cfg: SaleWindow, minted: bigint, nowSec: number): SurfaceStatus {
-  if (cfg.mintStart !== 0n && BigInt(nowSec) < cfg.mintStart) return SurfaceStatus.Scheduled
+  // An ended window is Closed even when mintStart is still ahead: it can
+  // never open. That is how a closed v2 FixedPriceSale reads (decoded as
+  // mintEnd 1, see decodeSaleV2Config), whatever start it was scheduled for.
   if (cfg.mintEnd !== 0n && BigInt(nowSec) >= cfg.mintEnd) return SurfaceStatus.Closed
+  if (cfg.mintStart !== 0n && BigInt(nowSec) < cfg.mintStart) return SurfaceStatus.Scheduled
   if (cfg.supplyCap !== 0n && minted >= cfg.supplyCap) return SurfaceStatus.Closed
   return SurfaceStatus.Open
 }
@@ -513,6 +559,36 @@ export function isMintable(cfg: SaleWindow, minted: bigint, nowSec: number): boo
   if (cfg.mintEnd !== 0n && BigInt(nowSec) >= cfg.mintEnd) return false
   if (cfg.supplyCap !== 0n && minted >= cfg.supplyCap) return false
   return true
+}
+
+// ── Surface v2 (primitive-first) gates ──────────────────────────────────────
+
+/**
+ * Does an indexed `collections` row describe a primitive-first v2 Surface?
+ * protocol_version 2 means the v2 token CloneFactory only in the schema
+ * the primitive-first rebind writes (ponder_v5 on); an older schema (ponder_v4 and before) used 2 for
+ * the superseded SurfaceFactoryV2. The token-factory handler is the only
+ * writer of owner_confirmed (non-null for its rows, null for v1, absent as a
+ * column before that schema), so 2 plus a boolean owner_confirmed is the
+ * row's proof of origin.
+ */
+export function isPrimitiveV2IndexedRow(row: {
+  protocolVersion: number
+  ownerConfirmed?: boolean | null
+}): boolean {
+  return row.protocolVersion === 2 && typeof row.ownerConfirmed === "boolean"
+}
+
+/**
+ * The fully live equivalent: the v2 token CloneFactory's isInstance(address)
+ * is the proof of origin (that factory only clones the primitive v2 Surface
+ * implementation). version() == 2 is required too, but is not enough alone:
+ * the superseded Sepolia SurfaceV2 also answers 2 and reads through the v1
+ * path. A failed or skipped isInstance read (null: no token factory
+ * configured) keeps the v1 path.
+ */
+export function isPrimitiveV2Live(reads: { version: number | null; tokenFactoryInstance: boolean | null }): boolean {
+  return reads.version === 2 && reads.tokenFactoryInstance === true
 }
 
 /** True when the collection sells exclusively through an authorized minter

@@ -42,19 +42,28 @@ function GateStatusCard({ loading, derived }: { loading: boolean; derived: Deriv
 }
 
 export function MintGatePanel({ collection }: { collection: `0x${string}` }) {
-  const [state, setState] = useState<GateApiState | null | undefined>(undefined)
+  const [state, setState] = useState<GateApiState | "primitiveV2" | null | undefined>(undefined)
+  // Keep the editor mounted across receipt refreshes so the draft survives.
+  const [legacyCollection, setLegacyCollection] = useState<string | null>(null)
   const [publishedRoot, setPublishedRoot] = useState<`0x${string}` | null>(null)
 
   const refetch = useCallback(() => {
     setState(undefined)
-    void fetchGateState(collection).then(setState)
+    void fetchGateState(collection).then((next) => {
+      if (next && next !== "primitiveV2") setLegacyCollection(collection)
+      setState(next)
+    })
   }, [collection])
 
   useEffect(() => {
     refetch()
   }, [refetch])
 
+  if (state === "primitiveV2") {
+    return <p className="text-sm text-gray-500">This mint gate tool does not support Surface V2.</p>
+  }
   const loading = state === undefined
+  if (legacyCollection !== collection) return <GateStatusCard loading={loading} derived={null} />
   const derived = loading ? null : deriveGate(state)
 
   return (

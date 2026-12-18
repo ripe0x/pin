@@ -23,11 +23,12 @@ export type SaleState = {
   } | null
 }
 
-export async function fetchSaleState(collection: string): Promise<SaleState | null> {
+export async function fetchSaleState(collection: string): Promise<SaleState | "primitiveV2" | null> {
   try {
     const res = await fetch(`/api/collections/${collection.toLowerCase()}/sale`, {
       cache: "no-store",
     })
+    if (res.status === 422) return "primitiveV2"
     if (!res.ok) return null
     return (await res.json()) as SaleState
   } catch {
