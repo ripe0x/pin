@@ -51,17 +51,18 @@ export default async function StudioOverviewPage({
       </div>
 
       <section className="space-y-3">
-        <h2 className="text-[11px] font-mono font-medium uppercase tracking-wider text-gray-500">
+        <h2 className="pnd-tool-heading">
           Tools
         </h2>
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-8">
           {studioTools().map((tool) => (
             <Link
               key={tool.id}
+              prefetch={false}
               href={studioToolHref(address, tool.id)}
-              className="group border border-gray-200 rounded-md p-4 space-y-1.5 hover:border-gray-400 transition-colors"
+              className="group border-t border-gray-200 py-5 space-y-2 hover:border-fg transition-colors"
             >
-              <p className="text-sm font-medium group-hover:underline underline-offset-4">
+              <p className="text-base font-medium group-hover:underline underline-offset-4">
                 {tool.label} →
               </p>
               <p className="text-sm text-gray-500 leading-relaxed">
@@ -78,7 +79,7 @@ export default async function StudioOverviewPage({
       </section>
 
       <section className="space-y-2 border-t border-gray-100 pt-6">
-        <h2 className="text-[11px] font-mono font-medium uppercase tracking-wider text-gray-500">
+        <h2 className="pnd-tool-heading">
           Also yours
         </h2>
         <p className="text-sm text-gray-500 leading-relaxed">

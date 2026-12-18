@@ -51,11 +51,11 @@ export function CreateAuctionModal({
       onClick={onClose}
     >
       <div
-        className="w-full max-w-md bg-surface rounded-lg shadow-xl overflow-hidden"
+        className="pnd-shell pnd-tools w-full max-w-md max-h-[90svh] rounded-lg shadow-xl overflow-y-auto"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="px-5 pt-5 pb-2 border-b border-gray-100">
-          <h2 className="text-lg font-semibold tracking-tight">
+          <h2 className="pnd-tool-heading">
             Start an auction
           </h2>
           {tokenTitle && (
@@ -79,7 +79,7 @@ export function CreateAuctionModal({
                 // refetch SSR'd auction data.
                 window.location.reload()
               }}
-              className="block w-full text-center text-[11px] font-mono font-medium uppercase tracking-wider py-3 bg-fg text-bg hover:opacity-80 transition-colors"
+              className="pnd-tool-action w-full"
             >
               Done
             </button>

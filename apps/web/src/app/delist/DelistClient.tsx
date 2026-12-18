@@ -1,5 +1,6 @@
 "use client"
 
+import { ToolHeader, ToolPage } from "@/components/artist-page/ToolPage"
 import { useEffect, useState } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
@@ -48,7 +49,7 @@ export function DelistClient({
   //      delist panel (same component used on /artist/[address]).
   if (!initialAddress) {
     return (
-      <PageShell>
+      <ToolPage>
         <Hero />
         <AddressInputForm
           input={input}
@@ -57,7 +58,7 @@ export function DelistClient({
           error={error}
           invalidEns={initialInput.length > 0 && !initialAddress}
         />
-      </PageShell>
+      </ToolPage>
     )
   }
 
@@ -66,7 +67,7 @@ export function DelistClient({
     connectedAddress.toLowerCase() === initialAddress.toLowerCase()
 
   return (
-    <PageShell>
+    <ToolPage>
       <Hero />
       <AddressInputForm
         input={input}
@@ -84,23 +85,14 @@ export function DelistClient({
           connectedAddress={connectedAddress}
         />
       )}
-    </PageShell>
-  )
-}
-
-function PageShell({ children }: { children: React.ReactNode }) {
-  return (
-    <div className="mx-auto max-w-2xl px-6 py-12 space-y-8">{children}</div>
+    </ToolPage>
   )
 }
 
 function Hero() {
   return (
-    <header className="space-y-4">
-      <h1 className="text-3xl font-semibold tracking-tight">
-        Delist from platforms
-      </h1>
-      <p className="text-base text-fg-muted leading-relaxed">
+    <ToolHeader title="Delist from platforms">
+      <p>
         If you&rsquo;re done selling on Foundation or SuperRare, your
         listings stay live there until you cancel each one. This tool
         cancels them all in a single transaction, straight against the
@@ -111,7 +103,7 @@ function Hero() {
         Paste any address or ENS to see what&rsquo;s still listed.
         Connect that wallet to take it down.
       </p>
-    </header>
+    </ToolHeader>
   )
 }
 
@@ -132,15 +124,16 @@ function AddressInputForm({
     <form onSubmit={onSubmit} className="space-y-3">
       <div className="flex gap-2">
         <input
+          aria-label="Wallet address or ENS name"
           type="text"
           value={input}
           onChange={(e) => setInput(e.target.value)}
           placeholder="0x... or name.eth"
-          className="flex-1 border border-gray-200 rounded-lg px-4 py-3 text-sm font-mono focus:outline-none focus:border-fg transition-colors"
+          className="pnd-tool-field flex-1"
         />
         <button
           type="submit"
-          className="inline-flex items-center text-[11px] font-mono font-medium uppercase tracking-wider px-5 py-3 bg-fg text-bg hover:opacity-80 transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fg"
+          className="pnd-tool-action"
         >
           Preview
         </button>

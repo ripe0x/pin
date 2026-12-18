@@ -28,7 +28,7 @@ export function MintGateTool({ owned = [] }: { owned?: IndexedCollectionRow[] })
   return (
     <div className="space-y-6">
       <header className="space-y-1.5">
-        <h2 className="text-xl font-semibold tracking-tight">Mint gate</h2>
+        <h2 className="pnd-tool-heading">Mint gate</h2>
         <p className="text-sm text-gray-500 leading-relaxed">
           Gate a collection&apos;s mint with an allowlist and a per-wallet
           limit, configured directly on its canonical FixedPriceMinter

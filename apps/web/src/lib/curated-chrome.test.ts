@@ -17,14 +17,14 @@
 
 import { strict as assert } from "node:assert"
 import { test } from "node:test"
-import { chromeForPath } from "./curated-chrome.ts"
+import { chromeForPath, discoverSection, studioSection } from "./curated-chrome.ts"
 
 const HOMAGE = "0x1111111111111111111111111111111111111111"
 const HOMAGE_COLLECTION = "0x2222222222222222222222222222222222222222"
 process.env.NEXT_PUBLIC_HOMAGE_MINTER_ADDRESS = HOMAGE
 process.env.NEXT_PUBLIC_HOMAGE_COLLECTION_ADDRESS = HOMAGE_COLLECTION
 
-const DEFAULT = chromeForPath("/studio/0xabc/catalog")
+const DEFAULT = chromeForPath("/docs")
 
 test("gallery navigation covers discovery, artist pages and public Studio tools", () => {
   for (const path of [
@@ -104,10 +104,18 @@ test("homage token detail + redeem sub-pages are immersive (one segment deep)", 
   assert.deepEqual(chromeForPath(`/collections/${HOMAGE_COLLECTION}/3104/live`), DEFAULT)
 })
 
-test("other /collections/<address> pages keep standard chrome", () => {
-  assert.deepEqual(chromeForPath("/collections/0x3333333333333333333333333333333333333333"), DEFAULT)
-  // Token sub-pages under a NON-homage collection stay standard.
-  assert.deepEqual(chromeForPath("/collections/0x3333333333333333333333333333333333333333/7"), DEFAULT)
+test("public tools, records, reading pages and owner workspaces share gallery navigation", () => {
+  const collection = "/collections/0x3333333333333333333333333333333333333333"
+  for (const path of [
+    collection, collection + "/7", collection + "/batch/0",
+    "/catalog", "/catalog/12", "/dependency", "/dependency/artist.eth", "/auction/new",
+    "/preserve", "/muri", "/delist", "/guides/delist", "/about", "/log", "/archive/singularity",
+    ...["", "/auctions", "/catalog", "/catalog/import", "/collections", "/create", "/listings",
+      "/migrate", "/mint-gate", "/sale", "/site"].map((suffix) => "/studio/0xabc" + suffix),
+  ]) {
+    assert.deepEqual(chromeForPath(path), chromeForPath("/"), path)
+    assert.deepEqual(chromeForPath(path + "/"), chromeForPath("/"), path)
+  }
 })
 
 test("public listing, collection and work pages use the gallery shell", () => {
@@ -125,7 +133,31 @@ test("public listing, collection and work pages use the gallery shell", () => {
     assert.deepEqual(chromeForPath(path), GALLERY_SHELL, path)
   }
   // App routes with a numeric second segment keep their own chrome.
-  for (const path of ["/editions/5", "/auction/new", "/catalog/12", "/docs/3", "/mint/form-of-solitude/3/live"]) {
+  for (const path of ["/editions/5", "/collections/deploy/homage", "/docs/3", "/mint/form-of-solitude/3/live"]) {
     assert.deepEqual(chromeForPath(path), DEFAULT, path)
   }
+})
+
+test("Studio keeps the same section from planning to the owner tools", () => {
+  const owner = "/studio/0xabc"
+  for (const path of ["/studio/plan/auction", "/auction/new", owner + "/auctions", owner + "/listings", owner + "/migrate"]) {
+    assert.equal(studioSection(path), "Auctions")
+  }
+  for (const path of ["/studio/plan/collection", owner + "/create", owner + "/mint-gate", owner + "/sale", owner + "/collections"]) {
+    assert.equal(studioSection(path), "Collections")
+  }
+  assert.equal(studioSection(owner + "/catalog/import"), "My work")
+  assert.equal(studioSection(owner + "/site"), "Sites")
+  assert.equal(studioSection("/preserve"), "Backups")
+  assert.equal(studioSection("/collections"), null)
+})
+
+test("auction setup keeps Auctions active in both the Discover and Studio strips", () => {
+  for (const path of ["/auction/new", "/auction/new/", "/auction/new?tokenId=1"]) {
+    assert.equal(discoverSection(path), "/auctions")
+    assert.equal(studioSection(path), "Auctions")
+  }
+  assert.equal(discoverSection("/artist/artist.eth"), "/artists")
+  assert.equal(discoverSection("/collections/0xabc/1"), "/collections")
+  assert.notEqual(discoverSection("/studio/plan/auction"), "/auctions")
 })

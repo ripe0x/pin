@@ -29,7 +29,7 @@ export function TokenCard({
     ? "border-fg group-hover:border-fg"
     : "border-gray-200 group-hover:border-gray-400"
   return (
-    <Link
+    <Link prefetch={false}
       href={href}
       className={`group block border transition-colors ${borderClass}`}
     >

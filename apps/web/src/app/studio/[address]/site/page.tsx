@@ -15,7 +15,7 @@ export default async function StudioSitePage({ params }: { params: Params }) {
   return (
     <div className="space-y-6">
       <header className="space-y-1.5">
-        <h2 className="text-xl font-semibold tracking-tight">Auction hosting</h2>
+        <h2 className="pnd-tool-heading">Auction hosting</h2>
         <p className="text-sm text-gray-500 leading-relaxed">
           PND hosts your auctions. You can also run a site that accepts bids on
           the same auction contract.

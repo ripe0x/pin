@@ -26,7 +26,7 @@ export function Hosting({ work }: { work: GalleryWork }) {
           <button type="button" aria-pressed={!own} onClick={() => setOwn(false)}>On PND</button>
           <button type="button" aria-pressed={own} onClick={() => setOwn(true)}>Your site</button>
         </div>
-        <Link href={own ? "/sites" : "/studio/page-editor"}>
+        <Link prefetch={false} href={own ? "/sites" : "/studio/page-editor"}>
           {own ? "Set up your site" : "Edit artist page"} <Arrow />
         </Link>
       </div>
@@ -42,7 +42,7 @@ export function Notes({ works }: { works: GalleryWork[] }) {
     <section className={s.section}>
       <div className={s.head}>
         <h2>Artist notes</h2>
-        <Link href="/artists">All artists <Arrow /></Link>
+        <Link prefetch={false} href="/artists">All artists <Arrow /></Link>
       </div>
       <div className={s.pair}>
         <Link href={work.href} prefetch={false} className={s.noteArt} key={work.href}>

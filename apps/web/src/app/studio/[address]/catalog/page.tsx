@@ -1,3 +1,4 @@
+import { SectionHeader } from "@/components/artist-page/ToolPage"
 import { Suspense } from "react"
 import Link from "next/link"
 import { notFound } from "next/navigation"
@@ -98,9 +99,9 @@ async function CatalogManageBody({ address }: { address: Address }) {
   return (
     <div className="space-y-10">
       <header className="space-y-3">
-        <div className="flex items-start justify-between gap-4">
+        <div className="flex flex-col sm:flex-row items-start justify-between gap-4">
           <div className="space-y-1.5">
-            <h2 className="text-xl font-semibold tracking-tight">Catalog</h2>
+            <h2 className="pnd-tool-heading">Catalog</h2>
             <p className="text-sm text-gray-500 leading-relaxed">
               Your onchain record of contracts, tokens, and token ranges.
               Edits are transactions you sign; the{" "}
@@ -162,6 +163,7 @@ async function CatalogManageBody({ address }: { address: Address }) {
       {record.contracts.length > 0 && (
         <section className="space-y-3">
           <SectionHeader
+            as="h3"
             title="Contracts"
             right={`${record.contracts.length} ${
               record.contracts.length === 1 ? "entry" : "entries"
@@ -178,6 +180,7 @@ async function CatalogManageBody({ address }: { address: Address }) {
       {record.tokens.length > 0 && (
         <section className="space-y-3">
           <SectionHeader
+            as="h3"
             title="Tokens"
             right={`${record.tokens.length} ${
               record.tokens.length === 1 ? "entry" : "entries"
@@ -190,6 +193,7 @@ async function CatalogManageBody({ address }: { address: Address }) {
       {record.tokenRanges.length > 0 && (
         <section className="space-y-3">
           <SectionHeader
+            as="h3"
             title="Token ranges"
             right={`${record.tokenRanges.length} ${
               record.tokenRanges.length === 1 ? "entry" : "entries"
@@ -209,17 +213,6 @@ async function CatalogManageBody({ address }: { address: Address }) {
         Adding a pointer means this address added it to its public
         catalog. It does not prove authorship, ownership, or endorsement.
       </p>
-    </div>
-  )
-}
-
-function SectionHeader({ title, right }: { title: string; right?: string }) {
-  return (
-    <div className="flex items-baseline justify-between">
-      <h3 className="text-sm font-medium text-gray-700">{title}</h3>
-      {right && (
-        <span className="text-[11px] font-mono text-gray-500">{right}</span>
-      )}
     </div>
   )
 }

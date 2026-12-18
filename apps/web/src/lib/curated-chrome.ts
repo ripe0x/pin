@@ -64,7 +64,16 @@ export function chromeForPath(pathname: string): SiteChrome {
   if (c && (c === "homage" || (homageCollection !== "" && c === homageCollection))) {
     return IMMERSIVE_CHROME
   }
-  if (/^\/(?:artists|works|auctions|collections|sites|backups|guides|studio|studio\/(?:page-editor|files|plan\/(?:auction|collection))|studio\/[^/]+\/artist-page|artist\/[^/]+|auction\/0x[0-9a-fA-F]{40}\/[^/]+|mint\/[^/]+(?:\/\d+)?)?\/?$/.test(pathname)) {
+  const page = pathname.replace(/\/$/, "")
+  if (
+    /^\/(?:artists|works|auctions|collections|sites|backups|guides|guides\/delist|delist|preserve|muri|about|log|archive\/singularity)$/.test(page) ||
+    /^\/studio(?:\/plan\/(?:auction|collection)|\/[^/]+(?:\/(?:artist-page|auctions|catalog(?:\/import)?|collections|create|listings|migrate|mint-gate|sale|site))?)?$/.test(page) ||
+    /^\/(?:catalog|dependency)(?:\/[^/]+)?$/.test(page) ||
+    /^\/collections\/0x[0-9a-f]{40}(?:\/(?:batch\/)?\d+)?$/i.test(page) ||
+    /^\/auction\/(?:new|0x[0-9a-fA-F]{40}\/[^/]+)$/.test(page) ||
+    /^\/(?:artist\/[^/]+|mint\/[^/]+(?:\/\d+)?)$/.test(page) ||
+    page === ""
+  ) {
     return {navbar:"gallery", footer:false, padTop:false}
   }
   // Token pages: /<contract or Foundation handle>/<tokenId>. Exclude the
@@ -73,4 +82,41 @@ export function chromeForPath(pathname: string): SiteChrome {
     return {navbar:"gallery", footer:false, padTop:false}
   }
   return DEFAULT_CHROME
+}
+
+// The Studio strip and the owner tools use the same section for a deep link.
+export function studioSection(path: string) {
+  const page = path.split("?")[0].replace(/\/$/, "")
+  if (page === "/auction/new" || page === "/delist" || page === "/studio/plan/auction") return "Auctions"
+  if (page === "/studio/plan/collection") return "Collections"
+  if (page === "/sites") return "Sites"
+  if (page === "/backups" || page === "/muri" || page === "/preserve") return "Backups"
+  if (page === "/dependency" || page.startsWith("/dependency/")) return "My work"
+  if (page === "/studio/page-editor") return "Artist page"
+  if (page !== "/studio" && !page.startsWith("/studio/")) return null
+  switch (page.split("/")[3]) {
+    case "artist-page":
+      return "Artist page"
+    case "auctions":
+    case "listings":
+    case "migrate":
+      return "Auctions"
+    case "collections":
+    case "create":
+    case "mint-gate":
+    case "sale":
+      return "Collections"
+    case "site":
+      return "Sites"
+    default:
+      return "My work"
+  }
+}
+
+export function discoverSection(path: string) {
+  const page = path.split("?")[0].replace(/\/$/, "")
+  if (page.startsWith("/artist/")) return "/artists"
+  if (page.startsWith("/auction/")) return "/auctions"
+  if (page.startsWith("/collections/")) return "/collections"
+  return page
 }

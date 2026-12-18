@@ -50,7 +50,7 @@ export default async function ImportPage({
     // crash if the provider list is ever pruned.
     return (
       <div className="py-16 text-center">
-        <h2 className="text-2xl font-semibold">No import source available</h2>
+        <h2 className="pnd-tool-heading">No import source available</h2>
         <p className="text-gray-500 mt-3">
           We don&rsquo;t have any import source configured for{" "}
           <span className="font-mono text-xs">{address}</span>.
@@ -111,10 +111,10 @@ function SourcePicker({
 }) {
   return (
     <div className="pt-2 pb-4">
-      <p className="text-xs uppercase tracking-widest text-gray-500 mb-2">
+      <p className="pnd-tool-label mb-2">
         Source
       </p>
-      <div className="inline-flex border border-gray-200 rounded-md overflow-hidden text-xs">
+      <div className="inline-flex flex-wrap border border-gray-200 rounded-md overflow-hidden text-xs">
         {sources.map((s) => {
           const active = s.id === currentId
           return (

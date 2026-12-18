@@ -1,3 +1,4 @@
+import { ToolPage } from "@/components/artist-page/ToolPage"
 import type { Metadata } from "next"
 import Link from "next/link"
 import { notFound } from "next/navigation"
@@ -56,17 +57,17 @@ export default async function BatchPage({ params }: { params: Params }) {
   }
 
   return (
-    <div className="px-6 py-10 lg:px-12 lg:py-14">
-      <nav className="mb-6 text-[10px] font-mono uppercase tracking-wider text-gray-400">
+    <ToolPage width="full">
+      <nav className="pnd-tool-label">
         <Link href={`/collections/${addr}`} className="hover:text-fg">
           ← {c.name}
         </Link>
       </nav>
-      <header className="mb-8 space-y-1">
-        <h1 className="text-2xl font-medium tracking-tight sm:text-3xl">
+      <header className="space-y-3">
+        <h1 className="pnd-tool-title">
           {batch.label || `Batch ${index + 1}`}
         </h1>
-        <p className="text-[11px] font-mono uppercase tracking-wider text-gray-400">
+        <p className="pnd-tool-label">
           #{batch.startId.toString()}–{batch.endId.toString()} ·{" "}
           <a
             href={evmNowAddressUrl(batch.renderer, PND_CHAIN_ID)}
@@ -80,32 +81,35 @@ export default async function BatchPage({ params }: { params: Params }) {
       </header>
 
       {ids.length === 0 ? (
-        <p className="text-[11px] font-mono uppercase tracking-wider text-gray-400">
+        <p className="pnd-tool-label">
           Nothing minted in this batch yet.
         </p>
       ) : (
-        <div className="grid grid-cols-2 gap-px bg-gray-200 sm:grid-cols-4 lg:grid-cols-6 dark:bg-gray-800">
+        <div className="grid grid-cols-2 gap-[var(--gap)] sm:grid-cols-4 lg:grid-cols-6">
           {ids.map((id) => (
             <Link
               key={id.toString()}
+              prefetch={false}
               href={`/collections/${addr}/${id.toString()}`}
-              className="group relative flex aspect-square flex-col justify-end overflow-hidden bg-surface"
+              className="group min-w-0 space-y-2"
             >
-              {image ? (
-                <OptimizedImage
-                  src={image}
-                  alt={`Token #${id.toString()}`}
-                  width={400}
-                  className="absolute inset-0 h-full w-full object-cover transition-opacity group-hover:opacity-80"
-                />
-              ) : null}
-              <p className="relative z-10 bg-gradient-to-t from-black/70 to-transparent px-2 py-1.5 text-[10px] font-mono text-white">
+              <div className="relative aspect-square bg-gray-100">
+                {image ? (
+                  <OptimizedImage
+                    src={image}
+                    alt={`Token #${id.toString()}`}
+                    width={400}
+                    className="absolute inset-0 h-full w-full object-contain transition-opacity group-hover:opacity-80"
+                  />
+                ) : null}
+              </div>
+              <p className="text-sm tabular-nums group-hover:underline">
                 #{id.toString()}
               </p>
             </Link>
           ))}
         </div>
       )}
-    </div>
+    </ToolPage>
   )
 }

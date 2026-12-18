@@ -10,7 +10,7 @@ export function CatalogSummary({
   const total = contracts + tokens + ranges
   if (total === 0) return null
   return (
-    <div className="text-[11px] font-mono text-gray-500">
+    <div className="pnd-tool-label tabular-nums">
       <strong className="font-medium text-fg">{total}</strong>{" "}
       {total === 1 ? "entry" : "entries"} declared
     </div>

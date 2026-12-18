@@ -239,18 +239,18 @@ export function ImportPlanner({
   // continues past them and provides its own bottom space.
   const containerClass = embedded
     ? ""
-    : "mx-auto max-w-5xl px-6 py-10 pb-32"
+    : "pb-32"
 
   return (
     <div className={containerClass}>
       {!embedded && (
         <header className="mb-8">
-          <p className="text-xs uppercase tracking-widest text-gray-500">
+          <p className="pnd-tool-label">
             Catalog import
           </p>
-          <h1 className="text-3xl font-semibold mt-1">
+          <h2 className="pnd-tool-heading">
             Import {sourceName}&rsquo;s registry to Catalog
-          </h1>
+          </h2>
           <p className="text-gray-600 mt-3 text-sm leading-relaxed">
             Source:{" "}
             <a
@@ -500,7 +500,7 @@ function NothingToDo({
 }) {
   return (
     <div className="mt-10 border border-gray-200 rounded-md bg-gray-50 p-8 text-center">
-      <h2 className="text-lg font-semibold">Nothing left to import.</h2>
+      <h2 className="pnd-tool-heading">Nothing left to import.</h2>
       <p className="text-sm text-gray-600 mt-2">
         {alreadyIndexed > 0 && (
           <>
@@ -685,7 +685,7 @@ function BatchAddRow({
           setErr(null)
         }}
         placeholder="0x... contract address"
-        className="w-full border border-gray-200 rounded-md px-3 py-2 font-mono text-xs focus:outline-none focus:border-gray-400"
+        className="pnd-tool-field w-full"
       />
       <div className="flex items-center gap-2">
         <div className="inline-flex border border-gray-200 rounded overflow-hidden text-[11px] font-mono">
@@ -720,7 +720,7 @@ function BatchAddRow({
               setErr(null)
             }}
             placeholder={scope === "single" ? "Token ID" : "1-100"}
-            className="flex-1 border border-gray-200 rounded-md px-3 py-1.5 font-mono text-xs focus:outline-none focus:border-gray-400"
+            className="pnd-tool-field flex-1"
           />
         )}
         <button

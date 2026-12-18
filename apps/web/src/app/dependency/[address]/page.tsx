@@ -1,10 +1,11 @@
+import { SectionHeader, ToolHeader, ToolPage } from "@/components/artist-page/ToolPage"
 import type { Metadata } from "next"
 import { Suspense } from "react"
 import { redirect } from "next/navigation"
 import type { Address } from "viem"
 import { resolveEnsAddress } from "@/lib/artist-queries"
 import { getDependencyReport } from "@/lib/dependency-check"
-import { AddressZorb } from "@/components/AddressZorb"
+import { ArtistAvatar } from "@/components/ArtistAvatar"
 import { InventoryTotals } from "@/components/dependency/InventoryTotals"
 import { ContractMapTable } from "@/components/dependency/ContractMapTable"
 import { DependencyReadCard } from "@/components/dependency/DependencyReadCard"
@@ -66,8 +67,8 @@ export default async function DependencyResultPage({
 
   if (!address) {
     return (
-      <div className="mx-auto max-w-3xl px-6 py-12 text-center">
-        <h1 className="text-2xl font-semibold">Could not resolve input</h1>
+      <div className="pnd-tools pnd-tool-page text-center">
+        <h1 className="pnd-tool-heading">Could not resolve input</h1>
         <p className="text-gray-500 mt-2">
           &ldquo;{decoded}&rdquo; is not a valid Ethereum address or ENS name.
         </p>
@@ -86,20 +87,13 @@ export default async function DependencyResultPage({
   }
 
   return (
-    <div className="mx-auto max-w-3xl px-6 py-10 space-y-8">
-      <header className="space-y-1">
-        <div className="text-xs uppercase tracking-wide text-gray-500">
-          Artist systems report
-        </div>
-        <h1 className="text-3xl font-semibold tracking-tight">
-          Artist dependency report
-        </h1>
-      </header>
+    <ToolPage width="report">
+      <ToolHeader label="Artist systems report" title="Artist dependency report" />
 
       <Suspense fallback={<ScanFallback address={address} />}>
         <ScanBody address={address as Address} />
       </Suspense>
-    </div>
+    </ToolPage>
   )
 }
 
@@ -109,19 +103,7 @@ async function ScanBody({ address }: { address: Address }) {
   return (
     <div className="space-y-10">
       <div className="flex items-center gap-4">
-        {identity.avatarUrl ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img
-            src={identity.avatarUrl}
-            alt={identity.displayName}
-            className="h-14 w-14 rounded-full object-cover"
-          />
-        ) : (
-          <AddressZorb
-            address={identity.address as Address}
-            className="h-14 w-14 rounded-full"
-          />
-        )}
+        <ArtistAvatar address={identity.address as Address} src={identity.avatarUrl} className="h-14 w-14 rounded-full" />
         <div className="min-w-0">
           <div className="text-lg font-semibold truncate">
             {identity.displayName}
@@ -207,21 +189,6 @@ async function ScanBody({ address }: { address: Address }) {
           in this report.
         </p>
       </div>
-    </div>
-  )
-}
-
-function SectionHeader({
-  title,
-  right,
-}: {
-  title: string
-  right?: string
-}) {
-  return (
-    <div className="flex items-baseline justify-between">
-      <h2 className="text-lg font-semibold">{title}</h2>
-      {right && <span className="text-xs text-gray-500">{right}</span>}
     </div>
   )
 }

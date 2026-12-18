@@ -30,11 +30,11 @@ export function CollectionMintHistory({
 }) {
   if (history.unsupported === "pooled") {
     return (
-      <section className="py-5 border-b border-gray-100">
-        <h2 className="text-[10px] font-mono font-medium uppercase tracking-wider text-gray-400 mb-3">
+      <section className="pnd-tool-section">
+        <h2 className="pnd-tool-heading mb-4">
           Mint history
         </h2>
-        <p className="text-[11px] font-mono text-gray-500 leading-relaxed">
+        <p className="text-sm text-gray-500 leading-relaxed">
           Pooled collections mint through an authorized minter with arbitrary
           token ids, so mint history is not reconstructable from a direct
           onchain read. It will appear here once the indexer picks up this
@@ -49,8 +49,8 @@ export function CollectionMintHistory({
   const now = Math.floor(Date.now() / 1000)
 
   return (
-    <section className="py-5 border-b border-gray-100">
-      <h2 className="text-[10px] font-mono font-medium uppercase tracking-wider text-gray-400 mb-3">
+    <section className="pnd-tool-section">
+      <h2 className="pnd-tool-heading mb-4">
         Mint history
       </h2>
       <ol className="space-y-2">
@@ -58,7 +58,7 @@ export function CollectionMintHistory({
           const last = e.firstTokenId + BigInt(e.count) - 1n
           const range = e.count === 1 ? `#${e.firstTokenId}` : `#${e.firstTokenId}–#${last}`
           return (
-            <li key={i} className="flex items-baseline justify-between gap-3 text-[11px] font-mono">
+            <li key={i} className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 text-sm">
               <a
                 href={evmNowAddressUrl(e.holder, chainId)}
                 target="_blank"
@@ -67,7 +67,7 @@ export function CollectionMintHistory({
               >
                 <ArtistName address={e.holder} />
               </a>
-              <span className="flex items-baseline gap-3 shrink-0">
+              <span className="flex flex-wrap items-baseline gap-3">
                 <span className="tabular-nums text-fg">
                   {range}
                   {e.count > 1 ? ` · ${e.count}` : ""}

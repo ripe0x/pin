@@ -1,3 +1,4 @@
+import { ToolPage } from "@/components/artist-page/ToolPage"
 import type { Metadata } from "next"
 import Link from "next/link"
 import { redirect } from "next/navigation"
@@ -5,7 +6,7 @@ import { getArtistIdentity, resolveEnsAddress } from "@/lib/artist-queries"
 import { getIndexerFreshness } from "@/lib/indexer-health"
 import { isFreshnessStale } from "@/lib/indexer-freshness-status"
 import { formatRelativeTime } from "@/lib/format-eth"
-import { AddressZorb } from "@/components/AddressZorb"
+import { ArtistAvatar } from "@/components/ArtistAvatar"
 import { CopyAddressButton } from "@/components/CopyAddressButton"
 import { StudioNav } from "@/components/studio/StudioNav"
 import { OwnerGate } from "@/components/studio/OwnerGate"
@@ -47,8 +48,8 @@ export default async function StudioLayout({
 
   if (!address) {
     return (
-      <div className="mx-auto max-w-5xl px-6 py-12 text-center">
-        <h1 className="text-2xl font-semibold">Not Found</h1>
+      <div className="pnd-tools pnd-tool-page text-center">
+        <h1 className="pnd-tool-heading">Not Found</h1>
         <p className="text-gray-500 mt-2">
           Could not resolve &ldquo;{decoded}&rdquo; to an Ethereum address.
         </p>
@@ -74,7 +75,7 @@ export default async function StudioLayout({
   const isStale = freshness ? isFreshnessStale(freshness.ageSeconds) : false
 
   return (
-    <div className="mx-auto max-w-5xl px-6 py-12 space-y-8">
+    <ToolPage width="workspace">
       {isStale && freshness && (
         <div className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
           Indexed data is stale (last update{" "}
@@ -82,26 +83,14 @@ export default async function StudioLayout({
         </div>
       )}
       <header className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-        <div className="flex items-center gap-4 min-w-0">
-          {avatarUrl ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img
-              src={avatarUrl}
-              alt={displayName}
-              className="h-12 w-12 shrink-0 rounded-full object-cover"
-            />
-          ) : (
-            <AddressZorb
-              address={address}
-              className="h-12 w-12 shrink-0 rounded-full"
-            />
-          )}
+        <div className="flex items-center gap-4 min-w-0 max-w-full">
+          <ArtistAvatar address={address} src={avatarUrl} className="h-14 w-14 sm:h-20 sm:w-20 shrink-0 rounded-full" />
           <div className="min-w-0 space-y-0.5">
-            <p className="text-[11px] font-mono font-medium uppercase tracking-wider text-gray-500">
+            <p className="pnd-tool-label">
               Studio
             </p>
             <div className="flex items-center gap-2 min-w-0">
-              <h1 className="text-base font-mono font-medium tracking-tight truncate">
+              <h1 className="pnd-tool-title min-w-0">
                 {displayName}
               </h1>
               <CopyAddressButton address={address} />
@@ -109,14 +98,15 @@ export default async function StudioLayout({
           </div>
         </div>
         <Link
+          prefetch={false}
           href={`/artist/${address.toLowerCase()}`}
-          className="shrink-0 text-xs border border-gray-200 px-3 py-1.5 rounded-full hover:border-gray-400 transition-colors"
+          className="pnd-wallet shrink-0"
         >
           View public page →
         </Link>
       </header>
 
-      <div className="md:grid md:grid-cols-[10rem_1fr] md:gap-10 space-y-6 md:space-y-0">
+      <div className="pnd-tool-section grid gap-8 lg:grid-cols-[14rem_minmax(0,1fr)] lg:gap-12">
         <StudioNav address={address} />
         <div className="min-w-0">
           <OwnerGate address={address} displayName={displayName}>
@@ -124,6 +114,6 @@ export default async function StudioLayout({
           </OwnerGate>
         </div>
       </div>
-    </div>
+    </ToolPage>
   )
 }

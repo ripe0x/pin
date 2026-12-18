@@ -292,7 +292,7 @@ export default async function TokenPage({
         <header className={s.head}><h1>Token not found</h1></header>
         <p className={s.empty}>
           Token #{tokenId} doesn&rsquo;t exist on contract {data.contract}.{" "}
-          <Link href="/works" className={s.text}>All works</Link>
+          <Link prefetch={false} href="/works" className={s.text}>All works</Link>
         </p>
       </div>
     )
@@ -423,10 +423,10 @@ export default async function TokenPage({
         </div>
 
         <div className={s.copy}>
-          <Link href="/works" className={s.back}><Icon name="arrow" angle={180} /> All works</Link>
+          <Link prefetch={false} href="/works" className={s.back}><Icon name="arrow" angle={180} /> All works</Link>
           <h1>{data.title}</h1>
           {data.creator && (
-            <Link href={`/artist/${data.creator}`} className={s.credit}>
+            <Link prefetch={false} href={`/artist/${data.creator}`} className={s.credit}>
               <bdi>{data.creatorHandle}</bdi> <Icon name="arrow" />
             </Link>
           )}
@@ -487,7 +487,7 @@ export default async function TokenPage({
                 <span>{escrowPlatformLabel(auction!)}&rsquo;s auction contract <Icon name="open" /></span>
               </a>
             ) : (
-              <Link href={`/artist/${data.owner}`} className={s.row}>
+              <Link prefetch={false} href={`/artist/${data.owner}`} className={s.row}>
                 <span>Owner</span><span>{data.ownerHandle}</span>
               </Link>
             ))}

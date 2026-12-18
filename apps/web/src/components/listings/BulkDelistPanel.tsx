@@ -230,7 +230,7 @@ export function BulkDelistPanel({
     <Section>
       <header className="flex items-center justify-between mb-4">
         <div>
-          <h2 className="text-sm font-semibold text-gray-900">
+          <h2 className="pnd-tool-label">
             Manage listings
           </h2>
           <p className="text-xs text-gray-500 mt-0.5">
@@ -354,7 +354,7 @@ export function BulkDelistPanel({
           <button
             onClick={handleCancel}
             disabled={selected.size === 0}
-            className="text-[11px] font-mono font-medium uppercase tracking-wider px-4 py-2 bg-fg text-bg hover:opacity-80 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+            className="pnd-tool-action"
           >
             {cancelButtonLabel(selected.size, mode)}
           </button>

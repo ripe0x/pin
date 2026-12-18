@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react"
 import Link from "next/link"
 import { useAccount } from "wagmi"
-import { ConnectButton } from "@rainbow-me/rainbowkit"
+import { WalletButton } from "@/components/WalletButton"
 
 function shortAddr(addr: string): string {
   return `${addr.slice(0, 6)}…${addr.slice(-4)}`
@@ -48,11 +48,11 @@ export function OwnerGate({
 
   if (mounted && isConnected && connected) {
     return (
-      <div className="rounded-lg border border-gray-200 bg-surface p-6 space-y-3">
-        <p className="text-sm font-medium">
+      <div className="max-w-xl space-y-3">
+        <p className="pnd-tool-heading">
           This studio belongs to {displayName}.
         </p>
-        <p className="text-xs text-gray-500">
+        <p className="text-base text-gray-600">
           You are connected as {shortAddr(connected)}. Switch to{" "}
           {shortAddr(address)} to manage this work.
         </p>
@@ -67,22 +67,13 @@ export function OwnerGate({
   }
 
   return (
-    <div className="rounded-lg border border-gray-200 bg-surface p-6 space-y-4">
-      <p className="text-sm text-gray-600">
+    <div className="max-w-xl space-y-4">
+      <h2 className="pnd-tool-heading">Open your studio</h2>
+      <p className="text-base text-gray-600 leading-relaxed">
         Connect the wallet that owns this studio to manage listings,
         auctions, your catalog, and your site.
       </p>
-      <ConnectButton.Custom>
-        {({ openConnectModal }) => (
-          <button
-            type="button"
-            onClick={openConnectModal}
-            className="text-[11px] font-mono font-medium uppercase tracking-wider px-4 py-2 bg-fg text-bg hover:opacity-80 transition-colors"
-          >
-            Connect wallet
-          </button>
-        )}
-      </ConnectButton.Custom>
+      <WalletButton className="pnd-tool-action" />
     </div>
   )
 }
