@@ -1,6 +1,9 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
-import { artistGrid } from "./artist-grid"
+import sharp from "sharp"
+import thumbnails from "../app/share/artist/solitude-thumbnails.json"
+import { images } from "./solitude-gallery"
+import { artistGrid, cardHeight, maxWorks } from "./artist-grid"
 
 const square = { width: 800, height: 800 }
 const tall = { width: 800, height: 1422 }
@@ -63,4 +66,13 @@ test("all ordered combinations fill three edges without collisions, slivers, or 
     if (works.length < 4) for (const shape of shapes) check([...works, shape])
   }
   for (const shape of shapes) check([shape])
+})
+
+test("the four Form of Solitude card works are distinct, decodable local thumbnails", async () => {
+  assert.deepEqual(Object.keys(thumbnails).sort(), images.slice(0, maxWorks).map(id => "https://arweave.net/" + id).sort())
+  assert.equal(new Set(Object.values(thumbnails)).size, maxWorks)
+  for (const thumbnail of Object.values(thumbnails)) {
+    const { info } = await sharp(Buffer.from(thumbnail, "base64")).raw().toBuffer({ resolveWithObject: true })
+    assert.deepEqual([info.width, info.height], [cardHeight, cardHeight])
+  }
 })
