@@ -10,9 +10,9 @@ export type MediaDelivery = MediaRecord
  * delivery row is queued for the worker. One batched insert per render,
  * only for misses; a failure here never blocks the page.
  */
-async function requestMissing(
+export async function requestMissing(
   refs: readonly { contract: string; tokenId: string }[],
-  present: Set<string>,
+  present: Set<string> = new Set(),
 ): Promise<void> {
   const missing = refs.filter((ref) => !present.has(`${ref.contract.toLowerCase()}:${ref.tokenId}`))
   if (!sql || missing.length === 0) return

@@ -288,6 +288,18 @@ export async function resolveTokenMetadataDirect(
   }
 }
 
+// $1 is the lowercase artist wallet. Share cards use this without on-demand scans.
+export const indexedArtistTokensSql = `SELECT lower(contract) AS contract, token_id, platform, mint_block, mint_log_index
+     FROM artist_tokens WHERE artist = $1
+     UNION ALL
+     SELECT lower(contract), token_id::text, 'fnd-shared' AS platform,
+            block_number AS mint_block, log_index AS mint_log_index
+     FROM ${INDEXER_SCHEMA}.fnd_artist_tokens WHERE lower(creator) = $1
+     UNION ALL
+     SELECT lower(contract), token_id::text, 'srv2-shared' AS platform,
+            block_number AS mint_block, log_index AS mint_log_index
+     FROM ${INDEXER_SCHEMA}.srv2_artist_tokens WHERE lower(creator) = $1`
+
 /**
  * Legacy shim. v1's `discoverArtistTokenRefs` fanned out to every
  * platform adapter on cache miss. v2 reads from a single Postgres table.
@@ -298,7 +310,6 @@ export async function resolveTokenMetadataDirect(
  */
 export async function discoverArtistTokenRefs(
   artistAddress: string,
-  { indexOnly = false }: { indexOnly?: boolean } = {},
 ): Promise<TokenRef[]> {
   if (!sql) return []
   const artist = artistAddress.toLowerCase()
@@ -308,17 +319,7 @@ export async function discoverArtistTokenRefs(
   // attaches creator = artist (the address whose page is being viewed)
   // — same convention v1 used.
   const rows = (await sql.unsafe(
-    `SELECT lower(contract) AS contract, token_id, platform, mint_block, mint_log_index
-     FROM artist_tokens WHERE artist = $1
-     UNION ALL
-     SELECT lower(contract), token_id::text, 'fnd-shared' AS platform,
-            block_number AS mint_block, log_index AS mint_log_index
-     FROM ${INDEXER_SCHEMA}.fnd_artist_tokens WHERE lower(creator) = $1
-     UNION ALL
-     SELECT lower(contract), token_id::text, 'srv2-shared' AS platform,
-            block_number AS mint_block, log_index AS mint_log_index
-     FROM ${INDEXER_SCHEMA}.srv2_artist_tokens WHERE lower(creator) = $1
-     ORDER BY mint_block DESC, mint_log_index DESC`,
+    `${indexedArtistTokensSql} ORDER BY mint_block DESC, mint_log_index DESC`,
     [artist],
   )) as Array<{
     contract: string
@@ -349,7 +350,6 @@ export async function discoverArtistTokenRefs(
     artist,
     new Set(indexed.map((r) => `${r.contract}:${r.tokenId}`)),
     new Set(indexed.map((r) => r.contract as string)),
-    indexOnly,
   ).catch(() => [] as TokenRef[])
 
   const merged = [...indexed, ...seeded].sort((a, b) => {
@@ -414,7 +414,6 @@ async function discoverSeedTokenRefs(
   artist: string,
   haveToken: Set<string>,
   haveContract: Set<string>,
-  indexOnly: boolean,
 ): Promise<TokenRef[]> {
   if (!sql) return []
   const FND_SHARED = "0x3b3ee1931dc30c1957379fac9aba94d1c48a5405"
@@ -449,9 +448,6 @@ async function discoverSeedTokenRefs(
       mintBlock: m.mint_block,
     })
   }
-
-  // Share images must never trigger an on-demand collection scan.
-  if (indexOnly) return refs
 
   // Worker-scanned collections already contribute their tokens via
   // artist_tokens — only enumerate collections the index doesn't cover.

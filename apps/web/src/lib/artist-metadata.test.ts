@@ -13,7 +13,7 @@ test("profile, canonical and both social cards share one lowercase identity", ()
   assert.equal(meta.twitter?.description, meta.description)
   assert.deepEqual(meta.twitter?.images, meta.openGraph?.images)
   assert.deepEqual(meta.openGraph?.images, [{
-    url: "https://pnd.fyi/share/artist/" + id + "?v=3",
+    url: "https://pnd.fyi/share/artist/" + id + "?v=grid-3",
     width: 1200, height: 630, type: "image/png", alt: "ripe0x.eth on PND",
   }])
   assert.equal(meta.robots, undefined)
