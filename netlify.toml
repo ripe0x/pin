@@ -54,6 +54,17 @@
   status = 301
   force = true
 
+# Limit bursts across all artist cards before they reach the Next.js handler.
+# This rule does not cap monthly usage or apply to artist pages.
+[[redirects]]
+  from = "/share/artist/*"
+  to = "/share/artist/:splat"
+  status = 200
+  [redirects.rate_limit]
+    window_limit = 20
+    window_size = 60
+    aggregate_by = ["ip", "domain"]
+
 # Token thumbnails (derive-token-media worker -> R2 bucket pnd-media).
 # pnd.fyi DNS lives on Netlify, so R2 can't take a custom domain; this
 # proxies its r2.dev URL instead and Netlify's CDN caches the immutable,
