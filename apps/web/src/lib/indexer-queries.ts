@@ -333,6 +333,38 @@ export async function getTokenAuctionSales(
   return result ?? []
 }
 
+// A new serverless connection can take up to four seconds (db.ts). Give
+// both list views one shared deadline including at most one reconnect.
+// Only these idempotent SELECTs retry, never a slow query still in flight.
+const auctionReadTimeout = 5_000
+const connectionErrors = new Set([
+  "CONNECTION_CLOSED", "CONNECTION_DESTROYED", "CONNECT_TIMEOUT",
+  "ECONNRESET", "EPIPE", "ETIMEDOUT", "08003", "08006", "57P01",
+])
+
+async function readAuctionList<T>(view: "open" | "settled", read: () => Promise<T[]>) {
+  const start = Date.now()
+  let failed = false
+  const rows = await withTimeout(async () => {
+    for (let attempt = 1; ; attempt++) {
+      try {
+        return await read()
+      } catch (error) {
+        const code = (error as { code?: string } | null)?.code ?? "unknown"
+        const elapsedMs = Date.now() - start
+        const retry = attempt === 1 && connectionErrors.has(code) && elapsedMs < auctionReadTimeout
+        console.warn("[auctions] list read failed", { view, code, elapsedMs, retry })
+        if (!retry) {
+          failed = true
+          return null
+        }
+      }
+    }
+  }, auctionReadTimeout)
+  if (rows === null && !failed) console.warn("[auctions] list read timed out", { view, elapsedMs: Date.now() - start })
+  return rows
+}
+
 export type ActivePndAuction = {
   house: string
   auctionId: string
@@ -360,22 +392,18 @@ export async function getActivePndAuctions(
   if (INDEXER_DISABLED || !sql) return null
   const db = sql
 
-  // Longer timeout than the per-token reads: the home-page square renders
-  // in a Suspense boundary below the hero, so paying ~700ms-1s on the
-  // first uncached load is fine. The hero still streams immediately.
-  return withTimeout(async () => {
-    const schema = INDEXER_SCHEMA
-    const v2Cols = await hasV2AuctionColumns(schema)
-
+  // Read the optional V2 fields by key so a cold load needs no separate
+  // schema probe. Missing V1 keys return NULL and retain the defaults below.
+  return readAuctionList("open", async () => {
     const rows = (await db.unsafe(
       `SELECT auction_id::text AS auction_id, house, token_contract,
               token_id::text AS token_id, seller,
               amount::text AS amount, reserve_price::text AS reserve_price,
               end_time::text AS end_time,
               first_bid_time::text AS first_bid_time,
-              created_at_time::text AS created_at_time
-              ${v2Cols ? ", standard, quantity::text AS quantity" : ""}
-       FROM ${schema}.pnd_auctions
+              created_at_time::text AS created_at_time,
+              to_jsonb(a)->>'standard' AS standard, to_jsonb(a)->>'quantity' AS quantity
+       FROM ${INDEXER_SCHEMA}.pnd_auctions a
        WHERE status = 'active'
        ORDER BY
          CASE WHEN end_time = 0 THEN 1 ELSE 0 END,
@@ -411,7 +439,7 @@ export async function getActivePndAuctions(
       tokenStandard: r.standard === "erc1155" ? "erc1155" : "erc721",
       quantity: BigInt(r.quantity ?? "1"),
     }))
-  }, 2_000)
+  })
 }
 
 // REMOVED in v2: getActiveSrV2Auctions, getActiveTlAuctions,
@@ -1887,7 +1915,7 @@ export type RecentSettledAuction = {
 export async function getRecentSettledAuctions(limit = 40): Promise<RecentSettledAuction[] | null> {
   if (INDEXER_DISABLED || !sql) return null
   const db = sql
-  return withTimeout(async () => {
+  return readAuctionList("settled", async () => {
     const rows = (await db.unsafe(
       `SELECT lower(a.house) AS house, a.auction_id::text AS auction_id,
               lower(a.token_contract) AS token_contract, a.token_id::text AS token_id,
