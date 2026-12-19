@@ -3,7 +3,7 @@ import sharp from "sharp"
 import thumbnails from "../solitude-thumbnails.json"
 import { SITE_URL } from "@pin/shared"
 import { readBounded } from "@pnd/media/node"
-import { indexedArtistTokensSql } from "@/lib/onchain-discovery"
+import { storedArtistTokensSql } from "@/lib/onchain-discovery"
 import { withTimeout } from "@/lib/indexer-queries"
 import { artistGrid, cardHeight, cardWidth, maxArtWidth, maxWorks } from "@/lib/artist-grid"
 import { cardWorks, isThumbnail, type CardWork } from "@/lib/artist-card-works"
@@ -47,11 +47,7 @@ async function coversFor(id: string, selected?: string[]) {
   // Keep token lists in Postgres. A published order can include older work.
   const rows = await sql.unsafe<CardWork[]>(`
     WITH refs AS (
-      ${indexedArtistTokensSql}
-      UNION ALL
-      SELECT '0x3b3ee1931dc30c1957379fac9aba94d1c48a5405', token_id, 'fnd-shared',
-             mint_block, mint_log_index
-      FROM fnd_shared_mints_seed WHERE creator = $1
+      ${storedArtistTokensSql}
     ), candidates AS (
       SELECT DISTINCT r.contract, r.token_id, r.mint_block, r.mint_log_index,
              array_position($2::text[], r.contract || ':' || r.token_id) AS position,

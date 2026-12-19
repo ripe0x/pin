@@ -34,7 +34,7 @@ export function CollectionSettingsTool({
   return (
     <div className="space-y-6">
       <header className="space-y-1.5">
-        <h2 className="text-xl font-semibold tracking-tight">Collection settings</h2>
+        <h2 className="pnd-tool-heading">Collection settings</h2>
         <p className="text-sm text-gray-500 leading-relaxed">
           Manage the collection contract itself: swap or lock the renderer, set
           or lock the supply cap, adjust the royalty, edit the cover, grant

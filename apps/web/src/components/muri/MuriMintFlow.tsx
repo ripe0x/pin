@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react"
 import { useAccount } from "wagmi"
-import { ConnectButton } from "@rainbow-me/rainbowkit"
+import { WalletButton } from "@/components/WalletButton"
 import type { Address } from "viem"
 import { sha256HexOfBlob, ipfsCidToFallbackUrls } from "@pin/shared"
 import { PinataProvider } from "@/lib/pinning/pinata"
@@ -65,7 +65,7 @@ function MuriMintFlowInner() {
           Connect the wallet that administers your Manifold contract to mint a
           MURI-preserved piece.
         </p>
-        <ConnectButton />
+        <WalletButton className="pnd-tool-action" />
       </Panel>
     )
   }
@@ -81,7 +81,7 @@ function MuriMintFlowInner() {
 
   return (
     <Panel>
-      <h2 className="mb-1 text-sm font-medium">Choose a collection</h2>
+      <h2 className="pnd-tool-heading mb-3">Choose a collection</h2>
       <p className="mb-4 text-xs text-gray-500">
         Your indexed Manifold Creator Core contracts. MURI mints a new
         onchain-preserved token on the one you pick. Existing tokens can&rsquo;t
@@ -263,7 +263,7 @@ function MintForContract({
                   value={jwt}
                   onChange={(e) => setJwt(e.target.value)}
                   placeholder="Pinata JWT token"
-                  className="mt-1 w-full rounded border border-gray-300 px-2 py-1.5 text-sm"
+                  className="pnd-tool-field mt-1 w-full"
                 />
               </label>
               <input
@@ -274,7 +274,7 @@ function MintForContract({
               <button
                 onClick={() => void onUpload()}
                 disabled={!file || !jwt || uploading}
-                className="self-start rounded bg-fg px-3 py-1.5 text-xs text-bg disabled:opacity-40"
+                className="self-start pnd-tool-action"
               >
                 {uploading ? "Uploading…" : "Upload artwork"}
               </button>
@@ -291,7 +291,7 @@ function MintForContract({
                 <input
                   value={name}
                   onChange={(e) => setName(e.target.value)}
-                  className="mt-1 w-full rounded border border-gray-300 px-2 py-1.5 text-sm"
+                  className="pnd-tool-field mt-1 w-full"
                 />
               </label>
               <label className="text-xs text-gray-600">
@@ -300,7 +300,7 @@ function MintForContract({
                   value={description}
                   onChange={(e) => setDescription(e.target.value)}
                   rows={3}
-                  className="mt-1 w-full rounded border border-gray-300 px-2 py-1.5 text-sm"
+                  className="pnd-tool-field mt-1 w-full"
                 />
               </label>
               <label className="flex items-center gap-2 text-xs text-gray-600">
@@ -315,7 +315,7 @@ function MintForContract({
               <button
                 onClick={doMint}
                 disabled={!name.trim() || mint.busy}
-                className="self-start rounded bg-fg px-4 py-2 text-sm text-bg disabled:opacity-40"
+                className="self-start pnd-tool-action"
               >
                 {mint.busy ? "Minting…" : "Mint MURI-native token"}
               </button>
@@ -361,7 +361,7 @@ function MintForContract({
 
 function Panel({ children }: { children: React.ReactNode }) {
   return (
-    <div className="mx-auto max-w-md rounded-lg border border-gray-200 p-5">
+    <div className="pnd-tool-section">
       {children}
     </div>
   )

@@ -366,10 +366,12 @@ function Panel({ artistAddress }: Props) {
   return (
     <Card title="Upgrade your auction house">
       <p className="text-sm text-gray-600 mb-4">
-        Moves your open listings from your V1 house to a V2 house. Each
-        listing is cancelled on V1 and recreated on V2 with the same reserve
-        price and duration. Listings that already have a bid stay on V1
-        until they settle.
+        If delivery fails, V2 lets the winner try another wallet.
+      </p>
+      <p className="text-sm text-gray-600 mb-4">
+        The upgrade cancels listings without bids on V1 and recreates them
+        on V2 with the same reserve price and duration. Listings with bids
+        stay on V1 until they settle.
       </p>
 
       {loadError && (

@@ -73,14 +73,14 @@ export function StudioActionQueue({ address }: { address: string }) {
 
   return (
     <section className="space-y-2">
-      <h2 className="text-[11px] font-mono font-medium uppercase tracking-wider text-gray-500">
+      <h2 className="pnd-tool-heading">
         Needs attention
       </h2>
       <ul className="space-y-2">
         {items.map((item) => (
           <li
             key={item.key}
-            className={`flex items-center justify-between gap-4 rounded-md border p-3 ${
+            className={`flex flex-wrap items-center justify-between gap-4 rounded-md border p-3 ${
               item.urgent
                 ? "border-amber-200 bg-amber-50"
                 : "border-gray-200 bg-surface"
@@ -93,7 +93,7 @@ export function StudioActionQueue({ address }: { address: string }) {
             </p>
             <Link
               href={item.href}
-              className="shrink-0 text-[11px] font-mono font-medium uppercase tracking-wider px-3 py-1.5 bg-fg text-bg hover:opacity-80 transition-colors"
+              className="pnd-tool-action"
             >
               {item.cta} →
             </Link>

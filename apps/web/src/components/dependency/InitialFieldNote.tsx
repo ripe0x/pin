@@ -1,7 +1,7 @@
 export function InitialFieldNote() {
   return (
-    <div className="border border-gray-200 rounded-md p-5 space-y-3">
-      <h2 className="font-semibold">Understand the systems around the work</h2>
+    <div className="pnd-tool-section space-y-3">
+      <h2 className="pnd-tool-heading">Understand the systems around the work</h2>
       <p className="text-sm text-gray-600">
         Onchain work can live across contracts, metadata, media, sale
         systems, and public context. PND is trying to make those layers

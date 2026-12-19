@@ -4,6 +4,7 @@ import type { GalleryItem } from "./artist-queries"
 import { isVideoUrl } from "./media-url"
 
 export type PageWork = {
+  thumbnailKey?: string
   id: string
   title: string
   img: string
@@ -67,7 +68,7 @@ function mediaUrl(raw: string) {
 }
 
 export function fromToken(
-  token: Pick<GalleryItem, "contract" | "tokenId" | "title" | "imageUrl" | "auction"> & {
+  token: Pick<GalleryItem, "contract" | "tokenId" | "title" | "imageUrl" | "auction" | "thumbnailKey"> & {
     animationUrl?: string | null
   },
 ): PageWork {
@@ -79,6 +80,7 @@ export function fromToken(
   const reserve = lot?.bucket === "listed"
   return {
     id,
+    thumbnailKey: token.thumbnailKey,
     title: token.title || `#${token.tokenId}`,
     text: "",
     visible: true,

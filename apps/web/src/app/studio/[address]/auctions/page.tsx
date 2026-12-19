@@ -28,7 +28,7 @@ export default async function StudioAuctionsPage({
   return (
     <div className="space-y-6">
       <header className="space-y-1.5">
-        <h2 className="text-xl font-semibold tracking-tight">
+        <h2 className="pnd-tool-heading">
           Your auction house
         </h2>
         <p className="text-sm text-gray-500 leading-relaxed">

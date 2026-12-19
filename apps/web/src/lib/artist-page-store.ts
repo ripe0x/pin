@@ -72,6 +72,7 @@ export async function publishedArtists() {
           name,
           title: title || "#" + tokenId,
           image: poster || display.src,
+          thumbnailKey: display.thumbnailKey,
           video: display.kind === "video" && !poster,
           note: items.find((w) => w.id === id)?.text,
           href: `/${contract}/${tokenId}`,

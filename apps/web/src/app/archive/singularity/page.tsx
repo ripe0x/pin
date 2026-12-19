@@ -1,3 +1,4 @@
+import { ToolHeader, ToolPage } from "@/components/artist-page/ToolPage"
 import type { Metadata } from "next"
 
 const artwork = "/archive/singularity.gif"
@@ -17,14 +18,13 @@ export const metadata: Metadata = {
 
 export default function SingularityArchivePage() {
   return (
-    <article className="mx-auto max-w-5xl space-y-8 px-6 py-12">
-      <header className="space-y-2">
-        <h1 className="text-3xl font-semibold tracking-tight">Singularity</h1>
+    <ToolPage as="article" width="workspace">
+      <ToolHeader title="Singularity">
         <p>by ripe · Base · Token #1</p>
-        <p className="text-fg-muted">
+        <p>
           Exhibited in <cite>Minimal</cite>, curated by ranxdeer.
         </p>
-      </header>
+      </ToolHeader>
       {/* A same-origin copy of the token's original GIF, not the portfolio rendition. */}
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img className="h-auto w-full" src={artwork} width={2378} height={530} alt="Singularity by ripe" />
@@ -48,6 +48,6 @@ export default function SingularityArchivePage() {
           </a>
         </li>
       </ul>
-    </article>
+    </ToolPage>
   )
 }

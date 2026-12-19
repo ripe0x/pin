@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react"
 import type { ArtistIdentity } from "@/lib/artist-queries"
 import { useResolvedArtistHouse } from "@/components/auction/useResolvedArtistHouse"
-import { AddressZorb } from "@/components/AddressZorb"
+import { ArtistAvatar } from "@/components/ArtistAvatar"
 import { CopyAddressButton } from "@/components/CopyAddressButton"
 
 export function ArtistHeader({
@@ -30,18 +30,7 @@ export function ArtistHeader({
   return (
     <div className="flex flex-col sm:flex-row items-start sm:items-center gap-6">
       {/* Avatar */}
-      {identity.avatarUrl ? (
-        <img
-          src={identity.avatarUrl}
-          alt={identity.displayName}
-          className="h-20 w-20 shrink-0 rounded-full object-cover"
-        />
-      ) : (
-        <AddressZorb
-          address={identity.address}
-          className="h-20 w-20 shrink-0 rounded-full"
-        />
-      )}
+      <ArtistAvatar address={identity.address} src={identity.avatarUrl} className="h-20 w-20 shrink-0 rounded-full" />
 
       {/* Info */}
       <div className="space-y-3 min-w-0">

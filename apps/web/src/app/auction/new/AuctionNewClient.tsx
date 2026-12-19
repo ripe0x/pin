@@ -1,15 +1,16 @@
 "use client"
 
+import { ToolHeader, ToolPage } from "@/components/artist-page/ToolPage"
 import { useCallback, useEffect, useRef, useState } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { parseAbi } from "viem"
 import { useAccount, useReadContract } from "wagmi"
-import { ConnectButton } from "@rainbow-me/rainbowkit"
+import { WalletButton } from "@/components/WalletButton"
 import { useResolvedArtistHouse } from "@/components/auction/useResolvedArtistHouse"
-import { studioToolHref } from "@/lib/studio-tools"
 import { AuctionTermsForm } from "@/components/auction/AuctionTermsForm"
 import { TokenPreview } from "@/components/auction/TokenPreview"
+import { studioToolHref } from "@/lib/studio-tools"
 import type { GalleryItem, GalleryPage } from "@/lib/artist-queries"
 
 const ADDRESS_RE = /^0x[a-fA-F0-9]{40}$/
@@ -25,25 +26,22 @@ export function AuctionNewClient() {
   // behind a mount flag (mirrors StartAuctionCTA / ArtistHeader pattern).
   const [mounted, setMounted] = useState(false)
   useEffect(() => setMounted(true), [])
-  if (!mounted) return <PageShell />
+  if (!mounted) return <AuctionSetup />
 
   return <Inner />
 }
 
-function PageShell({ children }: { children?: React.ReactNode }) {
+function AuctionSetup({ children }: { children?: React.ReactNode }) {
   return (
-    <div className="mx-auto max-w-2xl px-6 py-12">
-      <div className="mb-8">
-        <h1 className="text-2xl font-semibold tracking-tight">
-          Start an auction
-        </h1>
-        <p className="text-sm text-gray-500 mt-1">
+    <ToolPage>
+      <ToolHeader title="Start an auction">
+        <p>
           List any ERC-721 or ERC-1155 you own through your sovereign auction
           house.
         </p>
-      </div>
+      </ToolHeader>
       {children}
-    </div>
+    </ToolPage>
   )
 }
 
@@ -54,39 +52,30 @@ function Inner() {
 
   if (!address) {
     return (
-      <PageShell>
-        <div className="rounded border border-gray-200 bg-surface p-5 space-y-3">
+      <AuctionSetup>
+        <div className="pnd-tool-section space-y-4">
           <p className="text-sm text-gray-500">
             Connect your wallet to list a token.
           </p>
-          <ConnectButton.Custom>
-            {({ openConnectModal }) => (
-              <button
-                onClick={openConnectModal}
-                className="block w-full text-center text-[11px] font-mono font-medium uppercase tracking-wider py-3 bg-fg text-bg hover:opacity-80 transition-colors"
-              >
-                Connect wallet
-              </button>
-            )}
-          </ConnectButton.Custom>
+          <WalletButton fullWidth className="pnd-tool-action w-full" />
         </div>
-      </PageShell>
+      </AuctionSetup>
     )
   }
 
   if (houseLoading) {
     return (
-      <PageShell>
+      <AuctionSetup>
         <p className="text-sm text-gray-400">Checking your auction house…</p>
-      </PageShell>
+      </AuctionSetup>
     )
   }
 
   if (!houseAddress) {
     return (
-      <PageShell>
-        <div className="rounded border border-gray-200 bg-surface p-5 space-y-3">
-          <h2 className="text-base font-semibold tracking-tight">
+      <AuctionSetup>
+        <div className="pnd-tool-section space-y-4">
+          <h2 className="pnd-tool-heading">
             Deploy your auction house first
           </h2>
           <p className="text-sm text-gray-500">
@@ -94,24 +83,25 @@ function Inner() {
             token. It&apos;s a one-time deploy.
           </p>
           <Link
+            prefetch={false}
             href={studioToolHref(address, "auctions")}
-            className="block w-full text-center text-[11px] font-mono font-medium uppercase tracking-wider py-3 bg-fg text-bg hover:opacity-80 transition-colors"
+            className="pnd-tool-action w-full"
           >
             Go to your auction house →
           </Link>
         </div>
-      </PageShell>
+      </AuctionSetup>
     )
   }
 
   return (
-    <PageShell>
+    <AuctionSetup>
       <ListForm
         connected={address as `0x${string}`}
         houseAddress={houseAddress}
         houseVersion={version ?? 1}
       />
-    </PageShell>
+    </AuctionSetup>
   )
 }
 
@@ -176,7 +166,7 @@ function ListForm({
     <div className="space-y-10">
       <section className="space-y-4">
         <div>
-          <h2 className="text-base font-semibold tracking-tight">
+          <h2 className="pnd-tool-heading">
             List any token you own
           </h2>
           <p className="text-sm text-gray-500 mt-1">
@@ -186,7 +176,7 @@ function ListForm({
         </div>
         <div className="grid grid-cols-1 gap-3">
           <label className="block">
-            <span className="text-xs uppercase tracking-wider text-gray-500">
+            <span className="pnd-tool-label">
               Contract address
             </span>
             <input
@@ -194,7 +184,7 @@ function ListForm({
               onChange={(e) => setContractInput(e.target.value)}
               placeholder="0x…"
               spellCheck={false}
-              className="mt-1 w-full px-3 py-2.5 text-sm font-mono border border-gray-200 focus:border-gray-400 transition-colors rounded outline-none bg-transparent"
+              className="pnd-tool-field mt-2 w-full"
             />
             {contractInput && !contractValid && (
               <p className="text-xs text-red-500 mt-1">
@@ -203,7 +193,7 @@ function ListForm({
             )}
           </label>
           <label className="block">
-            <span className="text-xs uppercase tracking-wider text-gray-500">
+            <span className="pnd-tool-label">
               Token ID
             </span>
             <input
@@ -211,7 +201,7 @@ function ListForm({
               onChange={(e) => setTokenIdInput(e.target.value)}
               placeholder="0"
               spellCheck={false}
-              className="mt-1 w-full px-3 py-2.5 text-sm font-mono border border-gray-200 focus:border-gray-400 transition-colors rounded outline-none bg-transparent"
+              className="pnd-tool-field mt-2 w-full"
             />
             {tokenIdInput && !tokenIdValid && (
               <p className="text-xs text-red-500 mt-1">
@@ -314,7 +304,7 @@ function Picker({
   return (
     <section className="space-y-4">
       <div>
-        <h2 className="text-base font-semibold tracking-tight">
+        <h2 className="pnd-tool-heading">
           Or pick from your indexed works
         </h2>
         <p className="text-xs text-gray-500 mt-1">

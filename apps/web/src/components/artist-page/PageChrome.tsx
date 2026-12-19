@@ -7,6 +7,7 @@ import { useAccount } from "wagmi"
 import { Logo } from "@/components/Logo"
 import { WalletButton } from "@/components/WalletButton"
 import { useArtistSearch } from "@/components/useArtistSearch"
+import { discoverSection, studioSection } from "@/lib/curated-chrome"
 import { studioToolHref } from "@/lib/studio-tools"
 
 const paths = {
@@ -138,7 +139,8 @@ export function PageHeader() {
   const close = () => show(null)
   const { query, setQuery, submit } = useArtistSearch(close)
   const own = address && path.toLowerCase() === "/artist/" + address.toLowerCase()
-  const inStudio = path.startsWith("/studio") || path === "/sites"
+  const inStudio = studioSection(path)
+  const discovery = discoverSection(path)
   const tools = [
     ["My work", "/studio"],
     ["Artist page", address ? studioToolHref(address, "artist-page") : "/studio/page-editor"],
@@ -151,7 +153,7 @@ export function PageHeader() {
   return (
     <header className={`pnd-shell pnd-head${inStudio ? " in-studio" : ""}`}>
       <div className="pnd-top">
-        <Link href="/" aria-label="PND home" className="pnd-mark">
+        <Link prefetch={false} href="/" aria-label="PND home" className="pnd-mark">
           <Logo />
           <span>
             Tools for
@@ -161,11 +163,11 @@ export function PageHeader() {
         </Link>
         <nav aria-label="Discover">
           {primary.map(([name, href]) => (
-            <Link
+            <Link prefetch={false}
               key={href}
               href={href}
               aria-current={
-                path === href || (href === "/artists" && path.startsWith("/artist/")) ? "page" : undefined
+                path === href ? "page" : discovery === href ? "location" : undefined
               }
             >
               {name}
@@ -179,7 +181,7 @@ export function PageHeader() {
           <button aria-label="Saved artists" onClick={() => show("saved")}>
             <Icon name="save" />
           </button>
-          <Link className="pnd-studio" href={own ? studioToolHref(address, "artist-page") : "/studio"}>
+          <Link prefetch={false} className="pnd-studio" href={own ? studioToolHref(address, "artist-page") : "/studio"}>
             {own ? "Edit page" : "Artist studio"} <Icon name="arrow" />
           </Link>
         </div>
@@ -187,15 +189,10 @@ export function PageHeader() {
       {inStudio && (
         <nav aria-label="Studio" className="pnd-strip">
           {tools.map(([label, href]) => (
-            <Link
+            <Link prefetch={false}
               key={label}
               href={href}
-              aria-current={
-                path === href ||
-                (label === "Artist page" && path.startsWith("/studio/page-editor"))
-                  ? "page"
-                  : undefined
-              }
+              aria-current={inStudio === label ? (path === href ? "page" : "location") : undefined}
             >
               {label}
             </Link>
@@ -219,13 +216,13 @@ export function PageHeader() {
               <button className="prime">
                 Find artist <Icon name="arrow" />
               </button>
-              <Link className="row" href="/artists" onClick={close}>
+              <Link prefetch={false} className="row" href="/artists" onClick={close}>
                 Browse all artists <Icon name="arrow" />
               </Link>
             </form>
           ) : artists.length ? (
             artists.map(([id, name]) => (
-              <Link className="row" key={id} href={`/artist/${id}`} onClick={close}>
+              <Link prefetch={false} className="row" key={id} href={`/artist/${id}`} onClick={close}>
                 {name}
                 <Icon name="arrow" />
               </Link>
@@ -242,7 +239,7 @@ export function PageHeader() {
 export function PageFooter() {
   return (
     <footer className="pnd-shell pnd-footer">
-      <Link aria-label="PND home" href="/">
+      <Link prefetch={false} aria-label="PND home" href="/">
         <Logo />
       </Link>
       <nav>
@@ -253,7 +250,7 @@ export function PageFooter() {
           ["Artist sites", "/sites"],
           ["Preserve work", "/preserve"],
         ].map(([label, href]) => (
-          <Link href={href} key={label}>
+          <Link prefetch={false} href={href} key={label}>
             {label}
           </Link>
         ))}

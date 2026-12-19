@@ -52,6 +52,8 @@ export function CatalogLanding() {
         <div className="flex gap-2">
           <input
             id="catalog-input"
+            aria-invalid={!!error}
+            aria-describedby={error ? "catalog-error" : undefined}
             type="text"
             inputMode="text"
             autoComplete="off"
@@ -64,16 +66,16 @@ export function CatalogLanding() {
               if (error) setError(null)
             }}
             placeholder="0x... or name.eth"
-            className="flex-1 border border-gray-200 rounded-md px-3 py-2 font-mono text-sm focus:outline-none focus:border-gray-400"
+            className="pnd-tool-field flex-1"
           />
           <button
             type="submit"
-            className="bg-fg text-bg text-sm font-medium px-4 py-2 rounded-md hover:opacity-90 transition-opacity"
+            className="pnd-tool-action"
           >
             View
           </button>
         </div>
-        {error && <p className="text-xs text-amber-700">{error}</p>}
+        {error && <p role="alert" id="catalog-error" className="text-xs text-amber-700">{error}</p>}
       </form>
 
       <p className="text-sm text-gray-600">

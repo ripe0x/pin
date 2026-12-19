@@ -26,7 +26,7 @@ export function SaleSettingsTool({ owned = [] }: { owned?: IndexedCollectionRow[
   return (
     <div className="space-y-6">
       <header className="space-y-1.5">
-        <h2 className="text-xl font-semibold tracking-tight">Sale settings</h2>
+        <h2 className="pnd-tool-heading">Sale settings</h2>
         <p className="text-sm text-gray-500 leading-relaxed">
           Edit a collection&apos;s price, mint window, max mints, payout, and
           referral share, directly on its canonical minter. Only the

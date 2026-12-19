@@ -1,3 +1,4 @@
+import { ToolHeader, ToolPage } from "@/components/artist-page/ToolPage"
 import type { Metadata } from "next"
 
 const TITLE = "Build log"
@@ -479,10 +480,9 @@ const ENTRIES: LogEntry[] = [
 
 export default function LogPage() {
   return (
-    <div className="mx-auto max-w-2xl px-6 py-12 space-y-10">
-      <header className="space-y-4">
-        <h1 className="text-3xl font-semibold tracking-tight">Build log</h1>
-        <p className="text-base text-fg-muted leading-relaxed">
+    <ToolPage>
+      <ToolHeader title="Build log">
+        <p>
           PND grew one tool at a time, in response to what artists kept
           running into. This page is the log of what shipped, in the
           order it shipped.
@@ -491,10 +491,10 @@ export default function LogPage() {
           It is not a roadmap. Nothing here is a promise about what
           comes next. It is a record of what is already done.
         </p>
-      </header>
+      </ToolHeader>
 
       <Timeline entries={ENTRIES} />
-    </div>
+    </ToolPage>
   )
 }
 
@@ -519,10 +519,10 @@ function TimelineItem({ entry }: { entry: LogEntry }) {
         className="absolute -left-[1.6rem] top-[0.55rem] h-2 w-2 rounded-full bg-fg"
       />
       <article className="space-y-3">
-        <time className="block font-mono text-xs uppercase tracking-wider text-gray-400">
+        <time className="pnd-tool-label block">
           {entry.date}
         </time>
-        <h2 className="text-base font-medium text-fg leading-snug">
+        <h2 className="pnd-tool-heading">
           {entry.title}
         </h2>
         <p className="text-base text-fg-muted leading-relaxed">

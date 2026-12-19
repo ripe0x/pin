@@ -24,7 +24,7 @@ export default async function StudioListingsPage({
   return (
     <div className="space-y-6">
       <header className="space-y-1.5">
-        <h2 className="text-xl font-semibold tracking-tight">
+        <h2 className="pnd-tool-heading">
           Listings on other platforms
         </h2>
         <p className="text-sm text-gray-500 leading-relaxed">
@@ -33,7 +33,7 @@ export default async function StudioListingsPage({
         </p>
       </header>
 
-      <div className="border border-gray-200 rounded-md p-4 flex items-center justify-between gap-4">
+      <div className="border border-gray-200 rounded-md p-4 flex flex-wrap items-center justify-between gap-4">
         <div className="space-y-0.5">
           <p className="text-sm font-medium">
             Moving to your own auction house?
@@ -45,7 +45,7 @@ export default async function StudioListingsPage({
         </div>
         <Link
           href={`/studio/${address}/migrate`}
-          className="shrink-0 text-[11px] font-mono font-medium uppercase tracking-wider px-4 py-2 bg-fg text-bg hover:opacity-80 transition-colors"
+          className="pnd-tool-action"
         >
           Migrate →
         </Link>

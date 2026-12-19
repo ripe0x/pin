@@ -1,3 +1,4 @@
+import { CollectionDetail } from "@/components/collections/CollectionDetail"
 import type { Metadata } from "next"
 import Link from "next/link"
 import { notFound } from "next/navigation"
@@ -93,138 +94,134 @@ export default async function CollectionTokenPage({ params }: { params: Params }
   }
 
   return (
-    <div>
-      <div className="grid grid-cols-1 lg:grid-cols-[2fr_1fr] min-h-[calc(100vh-64px)]">
-        <div className="lg:sticky lg:top-16 lg:h-[calc(100vh-64px)] flex items-center justify-center bg-gray-100 dark:bg-bg p-8 lg:p-12">
-          <TokenStage
-            imageUrl={ipfsToHttp(t.image)}
-            animationUrl={t.animationUrl ? ipfsToHttp(t.animationUrl) : null}
-            title={`${c.name} #${id.toString()}`}
-            liveHref={hasLiveDoc ? `/collections/${addr}/${id.toString()}/live` : null}
-            work={hasWork ? c.work : null}
-            seed={t.seed}
-            collection={addr}
-            tokenId={id.toString()}
-            hasCapture={hasCapture}
-          />
-        </div>
-
-        <aside className="lg:border-l border-gray-200 px-6 py-8 lg:px-8 lg:py-10 space-y-5">
-          <nav className="flex items-baseline justify-between gap-4 text-[10px] font-mono uppercase tracking-wider text-gray-400">
-            <span>
-              <Link href="/collections" className="underline hover:text-fg">
-                Collections
-              </Link>{" "}
-              /{" "}
-              <Link href={`/collections/${addr}`} className="underline hover:text-fg">
-                {c.name}
-              </Link>
-            </span>
-            <span className="flex shrink-0 items-baseline gap-3 tabular-nums">
-              {prevId !== null ? (
-                <Link
-                  href={`/collections/${addr}/${prevId.toString()}`}
-                  className="underline hover:text-fg"
-                >
-                  ← #{prevId.toString()}
-                </Link>
-              ) : (
-                <span className="text-gray-300 dark:text-gray-700">← first</span>
-              )}
-              {nextId !== null ? (
-                <Link
-                  href={`/collections/${addr}/${nextId.toString()}`}
-                  className="underline hover:text-fg"
-                >
-                  #{nextId.toString()} →
-                </Link>
-              ) : (
-                <span className="text-gray-300 dark:text-gray-700">latest →</span>
-              )}
-            </span>
-          </nav>
-
-          <header className="space-y-1">
-            <h1 className="text-2xl font-medium tracking-tight">
-              {c.name} <span className="text-gray-400">#{tokenId!.toString()}</span>
-            </h1>
-            <p className="text-[10px] font-mono uppercase tracking-wider text-gray-400">
-              {t.owner ? (
-                <>
-                  Held by{" "}
-                  <a
-                    href={evmNowAddressUrl(t.owner, PND_CHAIN_ID)}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="underline hover:text-fg"
-                  >
-                    {shortAddress(t.owner)} ↗
-                  </a>
-                </>
-              ) : (
-                "Owner unknown"
-              )}
-            </p>
-          </header>
-
-          <CollectionMintMarkCard
-            mintOrder={t.mintOrder}
-            seed={null /* the dedicated Seed card below shows it in full */}
-            supplyCap={c.cfg.supplyCap}
-            minted={c.minted}
-          />
-
-          {t.seed && (
-            <div className="rounded-lg border border-gray-200 bg-surface overflow-hidden">
-              <div className="px-4 py-2.5 border-b border-gray-100">
-                <span className="text-[10px] font-mono uppercase tracking-wider text-gray-500">
-                  Seed
-                </span>
-              </div>
-              <div className="px-4 py-3 flex items-center gap-2">
-                <span className="text-[11px] font-mono break-all text-fg-muted">{t.seed}</span>
-                <CopyAddressButton address={t.seed} />
-              </div>
-            </div>
+    <CollectionDetail
+      artwork={
+        <TokenStage
+          imageUrl={ipfsToHttp(t.image)}
+          animationUrl={t.animationUrl ? ipfsToHttp(t.animationUrl) : null}
+          title={`${c.name} #${id.toString()}`}
+          liveHref={hasLiveDoc ? `/collections/${addr}/${id.toString()}/live` : null}
+          work={hasWork ? c.work : null}
+          seed={t.seed}
+          collection={addr}
+          tokenId={id.toString()}
+          hasCapture={hasCapture}
+        />
+      }
+    >
+      <nav className="flex flex-wrap items-baseline justify-between gap-4 text-sm text-gray-500">
+        <span>
+          <Link href="/collections" className="underline hover:text-fg">
+            Collections
+          </Link>{" "}
+          /{" "}
+          <Link href={`/collections/${addr}`} className="underline hover:text-fg">
+            {c.name}
+          </Link>
+        </span>
+        <span className="flex shrink-0 items-baseline gap-3 tabular-nums">
+          {prevId !== null ? (
+            <Link
+              href={`/collections/${addr}/${prevId.toString()}`}
+              className="underline hover:text-fg"
+            >
+              ← #{prevId.toString()}
+            </Link>
+          ) : (
+            <span className="text-gray-300 dark:text-gray-700">← first</span>
           )}
+          {nextId !== null ? (
+            <Link
+              href={`/collections/${addr}/${nextId.toString()}`}
+              className="underline hover:text-fg"
+            >
+              #{nextId.toString()} →
+            </Link>
+          ) : (
+            <span className="text-gray-300 dark:text-gray-700">latest →</span>
+          )}
+        </span>
+      </nav>
 
-          <section className="pt-2 space-y-2 text-[11px] font-mono">
-            <TokenFact label="Collection" value={c.name} />
-            <TokenFact label="Standard" value="ERC721" />
-            <TokenFact
-              label="Renderer"
-              value={c.isRendererLocked ? "Renderer address locked" : "Changeable by the owner"}
-            />
-            <div className="pt-1">
+      <header className="space-y-3">
+        <h1 className="pnd-tool-title">
+          {c.name} <span className="text-gray-400">#{tokenId!.toString()}</span>
+        </h1>
+        <p className="pnd-tool-label">
+          {t.owner ? (
+            <>
+              Held by{" "}
               <a
-                href={evmNowAddressUrl(addr, PND_CHAIN_ID)}
+                href={evmNowAddressUrl(t.owner, PND_CHAIN_ID)}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="text-[10px] uppercase tracking-wider text-gray-400 underline hover:text-fg"
+                className="underline hover:text-fg"
               >
-                View contract ↗
+                {shortAddress(t.owner)} ↗
               </a>
-            </div>
-            <p className="pt-2 text-[10px] font-mono text-gray-400 leading-relaxed">
-              The token stores its seed onchain. The collection’s renderer determines how it looks.
-            </p>
-            {hasWork && (
-              <p className="pt-1 text-[10px] font-mono text-gray-400 leading-relaxed">
-                Rendered live from the onchain seed. The static image is a
-                refreshable capture, not the artwork.
-              </p>
-            )}
-          </section>
-        </aside>
-      </div>
-    </div>
+            </>
+          ) : (
+            "Owner unknown"
+          )}
+        </p>
+      </header>
+
+      <CollectionMintMarkCard
+        mintOrder={t.mintOrder}
+        seed={null /* the dedicated Seed card below shows it in full */}
+        supplyCap={c.cfg.supplyCap}
+        minted={c.minted}
+      />
+
+      {t.seed && (
+        <div className="pnd-tool-section space-y-3">
+          <div className="flex">
+            <span className="pnd-tool-label">
+              Seed
+            </span>
+          </div>
+          <div className="flex items-center gap-2">
+            <span className="text-sm font-mono break-all text-fg-muted">{t.seed}</span>
+            <CopyAddressButton address={t.seed} />
+          </div>
+        </div>
+      )}
+
+      <section className="pnd-tool-section space-y-3 text-sm">
+        <TokenFact label="Collection" value={c.name} />
+        <TokenFact label="Standard" value="ERC721" />
+        <TokenFact
+          label="Renderer"
+          value={c.isRendererLocked ? "Renderer address locked" : "Changeable by the owner"}
+        />
+        <div className="pt-1">
+          <a
+            href={evmNowAddressUrl(addr, PND_CHAIN_ID)}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="text-sm text-gray-500 underline hover:text-fg"
+          >
+            View contract ↗
+          </a>
+        </div>
+        <p className="pt-2 text-sm text-gray-500 leading-relaxed">
+          The token stores its seed onchain. The collection’s renderer determines how it looks.
+        </p>
+        {hasWork && (
+          <p className="pt-1 text-sm text-gray-500 leading-relaxed">
+            Rendered live from the onchain seed. The static image is a
+            refreshable capture, not the artwork.
+          </p>
+        )}
+      </section>
+    </CollectionDetail>
   )
 }
 
 function TokenFact({ label, value }: { label: string; value: string }) {
   return (
     <div className="flex items-baseline justify-between gap-4">
-      <span className="text-gray-400 uppercase tracking-wider text-[10px]">{label}</span>
+      <span className="pnd-tool-label">{label}</span>
       <span className="tabular-nums text-right">{value}</span>
     </div>
   )

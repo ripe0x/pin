@@ -1,4 +1,5 @@
 export {
+  MediaLimitError,
   UnsupportedMediaError,
   isPrivateIp,
   resolvePublicHttpUrl,

@@ -12,6 +12,7 @@ import {
   ipfsToHttp,
 } from "@pin/shared"
 import {
+  MediaLimitError,
   UnsupportedMediaError,
   consumeProbePrefix,
   decodeDataUri,
@@ -26,9 +27,9 @@ sharp.cache(false)
 sharp.concurrency(1)
 
 export type DeriveOptions = {
-  /** Ceiling on the fetched source, in bytes. Default 25MB, hard cap 50MB. */
+  /** Ceiling on the fetched source, in bytes. Default and hard cap 50 MiB. */
   maxInputBytes?: number
-  /** Ceiling on decoded image pixel count. Default 60M, hard cap 100M. */
+  /** Ceiling on decoded image pixel count. Default 150M, hard cap 200M. */
   maxPixels?: number
   /** Output thumbnail/poster width in px. Default 800, hard cap 1600. */
   outputWidth?: number
@@ -115,6 +116,7 @@ export async function loadMediaSource(
   }
 
   const errors: string[] = []
+  let oversized: MediaLimitError | undefined
   for (const candidate of sourceCandidates(sourceUrl)) {
     try {
       let mime = ""
@@ -126,18 +128,24 @@ export async function loadMediaSource(
       if (head?.response.ok) {
         mime = head.response.headers.get("content-type")?.split(";")[0].toLowerCase() ?? ""
         const length = Number(head.response.headers.get("content-length") ?? "0")
-        if (length > resolved.maxInputBytes) throw new Error("media exceeds input ceiling")
+        if (length > resolved.maxInputBytes) throw new MediaLimitError("media exceeds input ceiling")
       } else {
         const ranged = await safeFetch(
           candidate,
           { headers: { Range: "bytes=0-65535", Accept: "image/*,video/*;q=0.9,*/*;q=0.1" } },
           { timeoutMs: resolved.fetchTimeoutMs },
         )
-        if (!ranged.response.ok) throw new Error(`probe returned ${ranged.response.status}`)
+        if (!ranged.response.ok) {
+          await ranged.response.body?.cancel()
+          throw new Error(`probe returned ${ranged.response.status}`)
+        }
         mime = ranged.response.headers.get("content-type")?.split(";")[0].toLowerCase() ?? ""
         const contentRange = ranged.response.headers.get("content-range")
         const total = Number(contentRange?.match(/\/(\d+)$/)?.[1] ?? "0")
-        if (total > resolved.maxInputBytes) throw new Error("media exceeds input ceiling")
+        if (total > resolved.maxInputBytes) {
+          await ranged.response.body?.cancel()
+          throw new MediaLimitError("media exceeds input ceiling")
+        }
         await consumeProbePrefix(ranged.response, 65_536)
       }
       const loaded = await safeFetch(
@@ -145,7 +153,10 @@ export async function loadMediaSource(
         { headers: { Accept: "image/*,video/*;q=0.9,*/*;q=0.1" } },
         { timeoutMs: resolved.fetchTimeoutMs },
       )
-      if (!loaded.response.ok) throw new Error(`download returned ${loaded.response.status}`)
+      if (!loaded.response.ok) {
+        await loaded.response.body?.cancel()
+        throw new Error(`download returned ${loaded.response.status}`)
+      }
       const responseMime =
         loaded.response.headers.get("content-type")?.split(";")[0].toLowerCase() ?? ""
       const bytes = await readBounded(loaded.response, resolved.maxInputBytes)
@@ -157,9 +168,12 @@ export async function loadMediaSource(
       }
     } catch (error) {
       if (error instanceof UnsupportedMediaError) throw error
-      errors.push(`${candidate}: ${(error as Error).message}`)
+      if (error instanceof MediaLimitError) oversized = error
+      errors.push((error as Error).message)
     }
   }
+  // Try every configured mirror before giving up on the size limit.
+  if (oversized) throw oversized
   throw new Error(errors.join("; ").slice(0, 600) || "media unavailable")
 }
 
@@ -218,7 +232,10 @@ export async function deriveImageThumbnail(
     })
     .webp({ quality: 80, effort: 4 })
     .timeout({ seconds: Math.ceil(resolved.decodeTimeoutMs / 1_000) })
-  const result = await pipeline.toBuffer({ resolveWithObject: true })
+  const result = await pipeline.toBuffer({ resolveWithObject: true }).catch((error: Error) => {
+    if (error.message === "Input image exceeds pixel limit") throw new MediaLimitError(error.message)
+    throw error
+  })
   return { bytes: result.data, width: result.info.width, height: result.info.height }
 }
 

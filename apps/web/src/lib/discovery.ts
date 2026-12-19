@@ -8,6 +8,7 @@ export type GalleryArtist = {
 }
 
 export type GalleryWork = {
+  thumbnailKey?: string
   title: string
   href: string
   image: string
@@ -63,6 +64,7 @@ export function profile(address: string, name?: string | null): GalleryArtist {
 export function preview(media?: DisplayMedia) {
   if (!media || media.kind === "none") return { image: "" }
   return {
+    thumbnailKey: media.thumbnailKey,
     image: media.kind === "video" && media.poster ? media.poster : media.src,
     video: media.kind === "video" && !media.poster,
     ratio: media.width && media.height ? media.width / media.height : undefined,

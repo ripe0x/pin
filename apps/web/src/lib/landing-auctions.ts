@@ -82,7 +82,7 @@ async function toShelfCards(live: ActiveAuction[]): Promise<AuctionShelfCard[]> 
       priceWei: (hasBid ? a.amount : a.reservePrice).toString(),
       endTime: a.endTime,
       quantity: a.tokenStandard === "erc1155" ? a.quantity.toString() : "1",
-      artwork: chooseDisplayMedia(tokenMeta ?? null, deliveries.get(key) ?? null, {
+      artwork: chooseDisplayMedia(tokenMeta ?? null, deliveries.get(key), {
         contract: a.tokenContract,
         tokenId: a.tokenId,
       }),

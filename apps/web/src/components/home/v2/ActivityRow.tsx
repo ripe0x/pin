@@ -1,3 +1,6 @@
+"use client"
+
+import { useThumbnailDemand } from "@/lib/use-thumbnail-demand"
 import Link from "next/link"
 import type { ReactNode } from "react"
 import { AddressZorb } from "@/components/AddressZorb"
@@ -26,6 +29,7 @@ type Props = {
  * cleanly to the token title.
  */
 export function ActivityRow({ event }: Props) {
+  const thumbnailRef = useThumbnailDemand(event.mediaUrl ? event.thumbnailKey : undefined)
   const {
     artistDisplayName,
     artistAvatarUrl,
@@ -95,7 +99,7 @@ export function ActivityRow({ event }: Props) {
           {formatTimeAgo(event.blockTime)}
         </span>
 
-        <div className="relative w-16 shrink-0">
+        <div ref={thumbnailRef} className="relative w-16 shrink-0">
           {mediaUrl && tokenHref ? (
             <>
               {/* Artwork fills the column width; height follows the work's

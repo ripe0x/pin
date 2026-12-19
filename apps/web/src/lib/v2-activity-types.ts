@@ -20,6 +20,7 @@ export type EnrichedActivityEvent = ActivityEvent & {
   counterpartyDisplayName: string | null
   counterpartyAvatarUrl: string | null
   tokenTitle: string | null
+  thumbnailKey?: string
   mediaUrl: string | null
   isVideo: boolean
 }
@@ -91,6 +92,7 @@ export type EnrichedMintGroup = {
   totalWei: bigint | null
   /** Up to a few distinct minters, newest first, for the avatar sample. */
   minters: MinterRef[]
+  thumbnailKey?: string
   mediaUrl: string | null
   isVideo: boolean
 }
