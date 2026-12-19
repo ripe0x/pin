@@ -31,10 +31,20 @@ test("training policy leaves search, user fetchers, and robots.txt available", (
   for (const bot of ["ClaudeBot/1.0", "Mozilla/5.0 (compatible; GPTBot/1.3)"]) assert.match(bot, ua)
   for (const bot of ["Claude-SearchBot", "Claude-User", "ChatGPT-User", "OAI-SearchBot"]) assert.doesNotMatch(bot, ua)
   assert.equal("method" in deny, false)
-  const request = (method: string) => new Request("https://pnd.fyi/works", { method })
+  const request = (method: string, agent = "ClaudeBot/1.0") =>
+    new Request("https://pnd.fyi/works", { method, headers: { "user-agent": agent } })
   assert.equal(training(request("GET"))?.status, 403)
   assert.equal(training(request("HEAD"))?.status, 403)
   assert.equal(training(request("POST")), undefined)
+  assert.equal(training(request("GET", "GPTBot/1.3"))?.status, 403)
+  for (const agent of ["Twitterbot", "Slackbot-LinkExpanding", "OAI-SearchBot", "Claude-User"]) {
+    const original = new Request("https://pnd.fyi/artist/0x" + "a".repeat(40), {
+      headers: { "user-agent": agent },
+    })
+    const target = reads(original)
+    assert.ok(target)
+    assert.equal(training(new Request(target, original)), undefined)
+  }
 })
 
 test("stored previews preserve artist card revisions and escape all public fields", async () => {
