@@ -1,3 +1,6 @@
+"use client"
+
+import { useThumbnailDemand } from "@/lib/use-thumbnail-demand"
 import Link from "next/link"
 import { AddressZorb } from "@/components/AddressZorb"
 import { OptimizedImage } from "@/components/OptimizedImage"
@@ -22,6 +25,7 @@ type Props = {
  * and the span the run covers.
  */
 export function GroupedMintRow({ group }: Props) {
+  const thumbnailRef = useThumbnailDemand(group.mediaUrl ? group.thumbnailKey : undefined)
   const groupHref = group.collection
     ? `/collections/${group.collection}`
     : `/artist/${group.artist}`
@@ -34,7 +38,7 @@ export function GroupedMintRow({ group }: Props) {
           {formatTimeAgo(group.blockTime)}
         </span>
 
-        <div className="relative w-16 shrink-0">
+        <div ref={thumbnailRef} className="relative w-16 shrink-0">
           {group.mediaUrl ? (
             <>
               <Link href={groupHref} className="block w-full overflow-hidden">

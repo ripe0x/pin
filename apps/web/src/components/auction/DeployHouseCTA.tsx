@@ -2,7 +2,7 @@
 
 import Link from "next/link"
 import { useAccount } from "wagmi"
-import { ConnectButton } from "@rainbow-me/rainbowkit"
+import { WalletButton } from "@/components/WalletButton"
 import { useDeployHouse } from "./useDeployHouse"
 import { AddressLink, TxLink } from "./tx"
 
@@ -55,7 +55,7 @@ export function DeployHouseCTA({ artistAddress }: { artistAddress: string }) {
         </div>
         <Link
           href="/auction/new"
-          className="block w-full text-center text-[11px] font-mono font-medium uppercase tracking-wider py-3 bg-fg text-bg hover:opacity-80 transition-colors"
+          className="pnd-tool-action w-full"
         >
           Start your first auction →
         </Link>
@@ -76,16 +76,7 @@ export function DeployHouseCTA({ artistAddress }: { artistAddress: string }) {
 
   if (!connected) {
     return (
-      <ConnectButton.Custom>
-        {({ openConnectModal }) => (
-          <button
-            onClick={openConnectModal}
-            className="block w-full text-center text-[11px] font-mono font-medium uppercase tracking-wider py-3 bg-fg text-bg hover:opacity-80 transition-colors"
-          >
-            Connect wallet
-          </button>
-        )}
-      </ConnectButton.Custom>
+      <WalletButton fullWidth className="pnd-tool-action w-full" />
     )
   }
 
@@ -105,7 +96,7 @@ export function DeployHouseCTA({ artistAddress }: { artistAddress: string }) {
       <button
         onClick={handleDeploy}
         disabled={busy}
-        className="block w-full text-center text-[11px] font-mono font-medium uppercase tracking-wider py-3 bg-fg text-bg hover:opacity-80 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+        className="pnd-tool-action w-full"
       >
         {isPending
           ? "Confirm in wallet…"

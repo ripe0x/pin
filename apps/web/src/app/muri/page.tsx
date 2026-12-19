@@ -1,11 +1,11 @@
+import { ToolHeader, ToolPage } from "@/components/artist-page/ToolPage"
 import { MuriMintFlow } from "@/components/muri/MuriMintFlow"
 
 export default function MuriPage() {
   return (
-    <main className="mx-auto max-w-2xl px-4 py-12">
-      <header className="mx-auto mb-8 max-w-md">
-        <h1 className="text-xl font-medium">Preserve onchain</h1>
-        <p className="mt-2 text-sm leading-relaxed text-gray-600">
+    <ToolPage>
+      <ToolHeader title="Preserve onchain">
+        <p>
           Mint a new token through the MURI protocol on your existing Manifold
           contract. Its artwork is pinned to IPFS across several gateways, and a
           SHA-256 integrity hash plus the fallback links are stored onchain, so
@@ -15,8 +15,8 @@ export default function MuriPage() {
           This mints a new piece. Tokens you&rsquo;ve already minted can&rsquo;t
           be converted to MURI.
         </p>
-      </header>
+      </ToolHeader>
       <MuriMintFlow />
-    </main>
+    </ToolPage>
   )
 }

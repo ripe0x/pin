@@ -95,7 +95,7 @@ export function Gallery({ works }: { works: GalleryWork[] }) {
       </div>
       <div className={s.bar}>
         <div className={s.views}>
-          <Link href="/works">
+          <Link prefetch={false} href="/works">
             <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor">
               <path d="M1 1h5.5v5.5H1zM9.5 1H15v5.5H9.5zM1 9.5h5.5V15H1zM9.5 9.5H15V15H9.5z" />
             </svg>
@@ -112,7 +112,7 @@ export function Gallery({ works }: { works: GalleryWork[] }) {
         </div>
         <div aria-live="polite" aria-atomic="true" className={s.caption}>
           <Link prefetch={false} href={active.href} title={active.title}>{active.title}</Link>
-          {active.artist ? <Credit artist={active.artist} /> : <Link href={active.href}>View auction <Arrow /></Link>}
+          {active.artist ? <Credit artist={active.artist} /> : <Link prefetch={false} href={active.href}>View auction <Arrow /></Link>}
         </div>
         <Stepper index={index} count={usable.length} onMove={move} label="artwork" />
       </div>

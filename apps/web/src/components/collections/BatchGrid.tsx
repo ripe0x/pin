@@ -23,36 +23,39 @@ export function BatchGrid({
 }) {
   if (batches.length === 0) return null
   return (
-    <div className="border-y border-gray-200 bg-gray-100 dark:bg-bg">
-      <div className="mx-auto grid max-w-[1400px] grid-cols-2 gap-px bg-gray-200 sm:grid-cols-3 lg:grid-cols-4 dark:bg-gray-800">
+    <div className="w-full">
+      <div className="grid grid-cols-2 gap-[var(--gap)] sm:grid-cols-3">
         {batches.map((b) => {
           const count = Number(b.endId - b.startId) + 1
           const image = images[b.index]
           return (
             <Link
               key={b.index}
+              prefetch={false}
               href={`/collections/${collection}/batch/${b.index}`}
-              className="group relative flex aspect-square flex-col justify-end overflow-hidden bg-surface"
+              className="group min-w-0 space-y-2 [overflow-wrap:anywhere]"
             >
-              {image ? (
-                <OptimizedImage
-                  src={image}
-                  alt={b.label || `Batch ${b.index + 1}`}
-                  width={600}
-                  className="absolute inset-0 h-full w-full object-cover transition-opacity group-hover:opacity-80"
-                />
-              ) : (
-                <div className="absolute inset-0 flex items-center justify-center">
-                  <p className="text-[10px] font-mono uppercase tracking-wider text-gray-400">
-                    No artwork yet
-                  </p>
-                </div>
-              )}
-              <div className="relative z-10 bg-gradient-to-t from-black/70 to-transparent px-3 py-2">
-                <p className="truncate text-xs font-medium text-white">
+              <div className="relative aspect-square bg-surface">
+                {image ? (
+                  <OptimizedImage
+                    src={image}
+                    alt={b.label || `Batch ${b.index + 1}`}
+                    width={600}
+                    className="absolute inset-0 h-full w-full object-contain transition-opacity group-hover:opacity-80"
+                  />
+                ) : (
+                  <div className="absolute inset-0 flex items-center justify-center">
+                    <p className="text-sm text-gray-500 text-center">
+                      No artwork yet
+                    </p>
+                  </div>
+                )}
+              </div>
+              <div>
+                <p className="font-medium group-hover:underline">
                   {b.label || `Batch ${b.index + 1}`}
                 </p>
-                <p className="text-[10px] font-mono text-gray-200">
+                <p className="text-sm text-gray-500 tabular-nums">
                   #{b.startId.toString()}–{b.endId.toString()} · {count} token{count === 1 ? "" : "s"}
                 </p>
               </div>

@@ -65,6 +65,26 @@
     window_size = 60
     aggregate_by = ["ip", "domain"]
 
+# Bound direct access as well as public-page rewrites. These are burst
+# controls per client, not an account-wide usage cap.
+[[redirects]]
+  from = "/share/record/*"
+  to = "/share/record/:splat"
+  status = 200
+  [redirects.rate_limit]
+    window_limit = 36
+    window_size = 180
+    aggregate_by = ["ip", "domain"]
+
+[[redirects]]
+  from = "/api/media/request"
+  to = "/api/media/request"
+  status = 200
+  [redirects.rate_limit]
+    window_limit = 10
+    window_size = 60
+    aggregate_by = ["ip", "domain"]
+
 # Token thumbnails (derive-token-media worker -> R2 bucket pnd-media).
 # pnd.fyi DNS lives on Netlify, so R2 can't take a custom domain; this
 # proxies its r2.dev URL instead and Netlify's CDN caches the immutable,

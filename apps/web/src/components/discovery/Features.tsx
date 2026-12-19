@@ -39,7 +39,7 @@ export function Notes({ works }: { works: GalleryWork[] }) {
     <section className={s.section}>
       <div className={s.head}>
         <h2>Artist notes</h2>
-        <Link href="/artists">All artists <Arrow /></Link>
+        <Link prefetch={false} href="/artists">All artists <Arrow /></Link>
       </div>
       <div className={s.pair}>
         <Link href={work.href} prefetch={false} className={s.noteArt} key={work.href}>

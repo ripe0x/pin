@@ -1,3 +1,4 @@
+import { ToolHeader, ToolPage } from "@/components/artist-page/ToolPage"
 import type { Metadata } from "next"
 
 const TITLE = "Cancel marketplace listings in one transaction"
@@ -17,12 +18,9 @@ export const metadata: Metadata = {
 
 export default function DelistGuidePage() {
   return (
-    <div className="mx-auto max-w-2xl px-6 py-12 space-y-8">
-      <header className="space-y-5">
-        <h1 className="text-3xl font-semibold tracking-tight">
-          Cancel marketplace listings in one transaction
-        </h1>
-        <p className="text-base text-fg-muted leading-relaxed">
+    <ToolPage as="article">
+      <ToolHeader title="Cancel marketplace listings in one transaction">
+        <p>
           The bulk delist tool reads your active listings off the
           Foundation and SuperRare contracts and lets you cancel them
           in one batched transaction. You pay gas. There are no fees,
@@ -38,10 +36,10 @@ export default function DelistGuidePage() {
           </a>
           .
         </p>
-      </header>
+      </ToolHeader>
 
-      <section className="space-y-4">
-        <h2 className="text-xl sm:text-2xl font-semibold tracking-tight pt-4">
+      <section className="pnd-tool-section space-y-4">
+        <h2 className="pnd-tool-heading">
           What it cancels
         </h2>
         <p className="text-base text-fg-muted leading-relaxed">
@@ -65,8 +63,8 @@ export default function DelistGuidePage() {
         </p>
       </section>
 
-      <section className="space-y-4">
-        <h2 className="text-xl sm:text-2xl font-semibold tracking-tight pt-4">
+      <section className="pnd-tool-section space-y-4">
+        <h2 className="pnd-tool-heading">
           One signature, many cancels
         </h2>
         <p className="text-base text-fg-muted leading-relaxed">
@@ -89,8 +87,8 @@ export default function DelistGuidePage() {
         </p>
       </section>
 
-      <section className="space-y-4">
-        <h2 className="text-xl sm:text-2xl font-semibold tracking-tight pt-4">
+      <section className="pnd-tool-section space-y-4">
+        <h2 className="pnd-tool-heading">
           What it costs
         </h2>
         <p className="text-base text-fg-muted leading-relaxed">
@@ -100,8 +98,8 @@ export default function DelistGuidePage() {
         </p>
       </section>
 
-      <section className="space-y-4">
-        <h2 className="text-xl sm:text-2xl font-semibold tracking-tight pt-4">
+      <section className="pnd-tool-section space-y-4">
+        <h2 className="pnd-tool-heading">
           What gets refunded
         </h2>
         <p className="text-base text-fg-muted leading-relaxed">
@@ -114,8 +112,8 @@ export default function DelistGuidePage() {
         </p>
       </section>
 
-      <section className="space-y-4">
-        <h2 className="text-xl sm:text-2xl font-semibold tracking-tight pt-4">
+      <section className="pnd-tool-section space-y-4">
+        <h2 className="pnd-tool-heading">
           Previewing without connecting
         </h2>
         <p className="text-base text-fg-muted leading-relaxed">
@@ -133,8 +131,8 @@ export default function DelistGuidePage() {
         </p>
       </section>
 
-      <section className="space-y-4">
-        <h2 className="text-xl sm:text-2xl font-semibold tracking-tight pt-4">
+      <section className="pnd-tool-section space-y-4">
+        <h2 className="pnd-tool-heading">
           What happens if this site goes away
         </h2>
         <p className="text-base text-fg-muted leading-relaxed">
@@ -146,6 +144,6 @@ export default function DelistGuidePage() {
           transaction.
         </p>
       </section>
-    </div>
+    </ToolPage>
   )
 }

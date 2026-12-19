@@ -3,7 +3,7 @@ import { resolveTokenMetadataDirect } from "./onchain-discovery"
 import { getArtistIdentity } from "./artist-queries"
 import { getCollectionCover } from "./collection-onchain"
 import { getTokenImagesFromMetadata, type ActivityEvent } from "./indexer-queries"
-import { getMediaDeliveries, type MediaDelivery } from "./media-delivery"
+import { getMediaDeliveries, type DeliveryMap, type MediaDelivery } from "./media-delivery"
 import { mediaForActivityFeed } from "./activity-media"
 import {
   GROUP_MINTER_SAMPLE,
@@ -86,7 +86,7 @@ function tokenMediaUrl(contract: string, tokenId: string): string {
  * metadata). */
 function resolveMediaUri(
   candidate: string | null,
-  delivery: MediaDelivery | undefined,
+  delivery: MediaDelivery | null | undefined,
 ): string | null {
   if (delivery?.status === "ready") {
     return delivery.thumbnailUrl ?? delivery.posterUrl ?? candidate
@@ -247,7 +247,7 @@ async function enrichEvent(
   identities: Map<string, Identity>,
   covers: Map<string, string>,
   surfaceImages: Map<string, string>,
-  deliveries: Map<string, MediaDelivery>,
+  deliveries: DeliveryMap,
 ): Promise<EnrichedActivityEvent> {
   const surface = isSurfaceEvent(event)
 
@@ -304,6 +304,8 @@ async function enrichEvent(
       : null,
     counterpartyAvatarUrl: counterpartyId?.avatarUrl ?? null,
     tokenTitle,
+    thumbnailKey: delivery === null && event.tokenContract && event.tokenId
+      ? surfaceImageKey(event.tokenContract, event.tokenId) : undefined,
     mediaUrl,
     isVideo,
   }
@@ -316,12 +318,13 @@ async function enrichRun(
   identities: Map<string, Identity>,
   covers: Map<string, string>,
   surfaceImages: Map<string, string>,
-  deliveries: Map<string, MediaDelivery>,
+  deliveries: DeliveryMap,
 ): Promise<EnrichedMintGroup> {
   const newest = events[0]
   const oldest = events[events.length - 1]
   const artistId = identities.get(newest.artist.toLowerCase())
 
+  let thumbnailKey: string | undefined
   let media: { mediaUrl: string | null; isVideo: boolean }
   if (isSurfaceEvent(newest)) {
     // Prefer the first run member with a warmed per-token image; else
@@ -353,6 +356,7 @@ async function enrichRun(
       mediaContract && mediaTokenId
         ? deliveries.get(surfaceImageKey(mediaContract, mediaTokenId))
         : undefined
+    if (delivery === null && mediaContract && mediaTokenId) thumbnailKey = surfaceImageKey(mediaContract, mediaTokenId)
     const uri = resolveMediaUri(candidate, delivery)
     const inlineUrl =
       uri?.trim().toLowerCase().startsWith("data:") && mediaContract && mediaTokenId
@@ -389,6 +393,7 @@ async function enrichRun(
       return sum === null ? e.amountWei : sum + e.amountWei
     }, null),
     minters,
+    thumbnailKey,
     mediaUrl: media.mediaUrl,
     isVideo: media.isVideo,
   }

@@ -5,6 +5,7 @@ import { Readable } from "node:stream"
 import { isIP } from "node:net"
 
 export class UnsupportedMediaError extends Error {}
+export class MediaLimitError extends Error {}
 
 const DEFAULT_FETCH_TIMEOUT_MS = 20_000
 const USER_AGENT = "pnd-media/1"
@@ -145,7 +146,7 @@ export async function readBounded(response: Response, limit: number): Promise<Bu
   const length = Number(response.headers.get("content-length") ?? "0")
   if (length > limit) {
     await response.body?.cancel()
-    throw new Error(`media exceeds ${limit} byte input ceiling`)
+    throw new MediaLimitError(`media exceeds ${limit} byte input ceiling`)
   }
   if (!response.body) return Buffer.alloc(0)
   const reader = response.body.getReader()
@@ -156,7 +157,7 @@ export async function readBounded(response: Response, limit: number): Promise<Bu
       const { done, value } = await reader.read()
       if (done) break
       total += value.byteLength
-      if (total > limit) throw new Error(`media exceeds ${limit} byte input ceiling`)
+      if (total > limit) throw new MediaLimitError(`media exceeds ${limit} byte input ceiling`)
       chunks.push(Buffer.from(value))
     }
   } finally {
@@ -190,6 +191,6 @@ export function decodeDataUri(uri: string, maxBytes: number): { bytes: Buffer; m
   const bytes = /;base64(?:;|$)/i.test(meta)
     ? Buffer.from(body, "base64")
     : Buffer.from(decodeURIComponent(body))
-  if (bytes.length > maxBytes) throw new Error("inline media exceeds input ceiling")
+  if (bytes.length > maxBytes) throw new MediaLimitError("inline media exceeds input ceiling")
   return { bytes, mime }
 }

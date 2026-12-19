@@ -45,22 +45,20 @@ function Banner({ artistAddress }: { artistAddress: string }) {
   if (v2.houseAddress && v1ListingCount === 0) return null
 
   return (
-    <div className="rounded-lg border border-gray-200 bg-surface p-5 flex items-center justify-between gap-4">
+    <div className="rounded-lg border border-gray-200 bg-surface p-5 flex flex-wrap items-center justify-between gap-4">
       <div>
         <h3 className="text-sm font-semibold">
           {v2.houseAddress ? "Finish your V2 upgrade" : "V2 auction house available"}
         </h3>
         <p className="text-xs text-gray-500 mt-0.5">
-          {v2.houseAddress
-            ? "Your V2 house is deployed. Move your remaining V1 listings over."
-            : "Move your open listings to a V2 house. Same reserves and durations, one guided run."}
+          If delivery fails, V2 lets the winner try another wallet.
         </p>
       </div>
       <Link
         href={`/studio/${artistAddress}/migrate`}
-        className="text-[11px] font-mono font-medium uppercase tracking-wider px-4 py-2 bg-fg text-bg hover:opacity-80 transition-colors whitespace-nowrap"
+        className="pnd-tool-action whitespace-nowrap"
       >
-        Upgrade →
+        Upgrade to V2 →
       </Link>
     </div>
   )

@@ -1,3 +1,4 @@
+import { ToolHeader, ToolPage } from "@/components/artist-page/ToolPage"
 import type { Metadata } from "next"
 import { CatalogLanding } from "@/components/catalog/CatalogLanding"
 
@@ -9,25 +10,19 @@ export const metadata: Metadata = {
 
 export default function RecordHomePage() {
   return (
-    <div className="mx-auto max-w-3xl px-6 py-10 space-y-8">
-      <header className="space-y-2">
-        <div className="text-xs uppercase tracking-wide text-gray-500">
-          Artist catalog
-        </div>
-        <h1 className="text-3xl font-semibold tracking-tight">
-          Your on-chain artist catalog
-        </h1>
-        <p className="text-sm text-gray-600">
+    <ToolPage>
+      <ToolHeader label="Artist catalog" title="Your on-chain artist catalog">
+        <p>
           A public catalog of the contracts, tokens, and token ranges
           you want associated with your work. It is generic public
           infrastructure: anyone can index it, no platform owns it.
         </p>
-      </header>
+      </ToolHeader>
 
       <CatalogLanding />
 
-      <div className="border border-gray-200 rounded-md p-5 space-y-3">
-        <h2 className="font-semibold">What does the catalog mean?</h2>
+      <div className="pnd-tool-section space-y-3">
+        <h2 className="pnd-tool-heading">What does the catalog mean?</h2>
         <p className="text-sm text-gray-600">
           Adding a pointer means: <em>this artist address added this
           pointer to its public catalog.</em> It does not prove
@@ -43,6 +38,6 @@ export default function RecordHomePage() {
           <li>Token ranges (e.g. a drop you shipped)</li>
         </ul>
       </div>
-    </div>
+    </ToolPage>
   )
 }

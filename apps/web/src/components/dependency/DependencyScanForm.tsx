@@ -50,11 +50,11 @@ export function DependencyScanForm({ studio = false }: { studio?: boolean }) {
           placeholder={studio ? "name.eth or 0x…" : "0x... or name.eth"}
           aria-invalid={!!error}
           aria-describedby={error ? "dep-error" : undefined}
-          className="flex-1 border border-gray-200 rounded-md px-3 py-2 font-mono text-sm focus:outline-none focus:border-gray-400"
+          className={studio ? "flex-1 border border-gray-200 rounded-md px-3 py-2 font-mono text-sm focus:outline-none focus:border-gray-400" : "pnd-tool-field flex-1"}
         />
         <button
           type="submit"
-          className="bg-fg text-bg text-sm font-medium px-4 py-2 rounded-md hover:opacity-90 transition-opacity"
+          className={studio ? "bg-fg text-bg text-sm font-medium px-4 py-2 rounded-md hover:opacity-90 transition-opacity" : "pnd-tool-action"}
         >
           {studio ? <>Open report <span aria-hidden="true">↗</span></> : "Scan"}
         </button>

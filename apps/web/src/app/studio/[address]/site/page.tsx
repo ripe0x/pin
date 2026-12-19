@@ -15,7 +15,7 @@ export default async function StudioSitePage({ params }: { params: Params }) {
   return (
     <div className="space-y-6">
       <header className="space-y-1.5">
-        <h2 className="text-xl font-semibold tracking-tight">Your site</h2>
+        <h2 className="pnd-tool-heading">Your site</h2>
         <p className="text-sm text-gray-500 leading-relaxed">
           Your auctions run on Ethereum. Collectors can bid on your site and on PND.
           Both sites send bids to your auction house.

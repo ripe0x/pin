@@ -1,3 +1,4 @@
+import { ToolHeader, ToolPage } from "@/components/artist-page/ToolPage"
 import type { Metadata } from "next"
 import Link from "next/link"
 import { resolveMintCollection } from "@/lib/mint-collections"
@@ -170,13 +171,13 @@ export default async function CollectionPage({
       redirect(`/mint/${mint.slug}`)
     }
     return (
-      <section className="mx-auto max-w-3xl px-4 py-10 space-y-4">
-        <h1 className="text-2xl font-medium">{c.name}</h1>
+      <ToolPage as="section" width="report">
+        <ToolHeader title={c.name} />
         <p>{c.symbol} · {c.minted.toString()} minted</p>
         <p>{c.sealed ? "Ownership renounced" : "The owner can change the renderer."}</p>
         <p>Minting through PND is unavailable for this collection.</p>
         {c.minted > 0n && <Link className="underline" href={`/collections/${addr}/1`}>View tokens</Link>}
-      </section>
+      </ToolPage>
     )
   }
   // Homage is a pooled collection driven by a bespoke HomageMinter — PND's generic
@@ -324,7 +325,7 @@ export default async function CollectionPage({
     // the piece itself, not a one-card grid.
     const sharedArt = batches.length > 0 ? firstBatchArt : await getRendererTokenPreview(addr, c.renderer, 1n)
     const fallbackLine = (
-      <p className="text-[10px] font-mono uppercase tracking-wider text-gray-400">
+      <p className="pnd-tool-label">
         Artwork renders per token
       </p>
     )
@@ -379,8 +380,10 @@ export default async function CollectionPage({
           </>
         }
         hero={editionHero}
+        grid={batches.length > 1}
         mintInstrument={
           <MintCollectionCTA
+            gallery
             collection={addr}
             minter={c.primaryMinter}
             work={hasWork ? c.work : null}
@@ -458,6 +461,7 @@ export default async function CollectionPage({
         hero={<PreMintHero cover={hasCover ? effectiveCover : null} sample={sample} name={c.name} />}
         mintInstrument={
           <MintCollectionCTA
+            gallery
             collection={addr}
             minter={c.primaryMinter}
             work={null}
@@ -556,26 +560,25 @@ export default async function CollectionPage({
   )
 
   return (
-    <div className={homageSkin ? "dark homage-terminal collection-homage-skin" : undefined}>
+    <div className={homageSkin ? "dark homage-terminal collection-homage-skin" : "pnd-tools"}>
       {mintCouldBeLive && <CollectionFocusRefresh />}
 
       {/* ── Masthead: exhibition-title scale, the whole viewport width, so
              the collection announces itself before the field of work. ── */}
       <header
-        className={`px-6 pb-8 lg:px-12 lg:pb-10 ${
-          // Immersive homage chrome overlays the fixed 64px navbar, so this page
-          // pads itself clear of it and gives the logo real breathing room.
-          homageSkin ? "pt-24 lg:pt-32" : "pt-8 lg:pt-12"
-        }`}
+        className={homageSkin
+          ? "px-6 pt-24 pb-8 lg:px-12 lg:pt-32 lg:pb-10"
+          : "px-[var(--pad)] py-[var(--block)]"
+        }
       >
-        <nav className="mb-8 text-[10px] font-mono uppercase tracking-wider text-gray-400 lg:mb-12">
+        <nav className={homageSkin ? "mb-8 text-[10px] font-mono uppercase tracking-wider text-gray-400 lg:mb-12" : "pnd-tool-label mb-8"}>
           <Link href="/collections" className="hover:text-fg">
             ← Collections
           </Link>
         </nav>
         {(() => {
           const byline = (
-            <p className="text-[11px] font-mono uppercase tracking-wider text-gray-500">
+            <p className={homageSkin ? "text-[11px] font-mono uppercase tracking-wider text-gray-500" : "pnd-tool-label"}>
               by{" "}
               {homageSkin ? (
                 // Homage is ripe's work — the byline names the artist and links to
@@ -632,7 +635,7 @@ export default async function CollectionPage({
           ) : (
             <div className="flex flex-col gap-8 lg:flex-row lg:items-end lg:justify-between lg:gap-12">
               <div>
-                <h1 className="max-w-[16ch] text-5xl font-medium leading-[0.92] tracking-tight sm:text-6xl lg:text-[5.5rem]">
+                <h1 className="max-w-[16ch] pnd-tool-title">
                   {c.name}
                 </h1>
                 <div className="mt-4">{byline}</div>
@@ -724,6 +727,7 @@ export default async function CollectionPage({
             </div>
           ) : (
             <MintCollectionCTA
+              gallery={!homageSkin}
               collection={addr}
               minter={c.primaryMinter}
               work={hasWork ? c.work : null}

@@ -1,3 +1,4 @@
+import { SectionHeader, ToolPage } from "@/components/artist-page/ToolPage"
 import type { Metadata } from "next"
 import { Suspense } from "react"
 import { redirect } from "next/navigation"
@@ -22,7 +23,7 @@ import { getContractThumbnails } from "@/lib/catalog-thumbs"
  * chain.
  */
 export const revalidate = 3600
-import { AddressZorb } from "@/components/AddressZorb"
+import { ArtistAvatar } from "@/components/ArtistAvatar"
 import { CopyAddressButton } from "@/components/CopyAddressButton"
 import { CatalogSummary } from "@/components/catalog/CatalogSummary"
 import { ManageInStudioLink } from "@/components/catalog/ManageInStudioLink"
@@ -71,8 +72,8 @@ export default async function RecordPage({
 
   if (!address) {
     return (
-      <div className="mx-auto max-w-3xl px-6 py-12 text-center">
-        <h1 className="text-2xl font-semibold">Could not resolve input</h1>
+      <div className="pnd-tools pnd-tool-page text-center">
+        <h1 className="pnd-tool-heading">Could not resolve input</h1>
         <p className="text-gray-500 mt-2">
           &ldquo;{decoded}&rdquo; is not a valid Ethereum address or ENS name.
         </p>
@@ -91,11 +92,11 @@ export default async function RecordPage({
   }
 
   return (
-    <div className="mx-auto max-w-3xl px-6 py-12 space-y-10">
+    <ToolPage width="report">
       <Suspense fallback={<RecordFallback />}>
         <RecordBody address={address as Address} />
       </Suspense>
-    </div>
+    </ToolPage>
   )
 }
 
@@ -129,27 +130,15 @@ async function RecordBody({ address }: { address: Address }) {
     <div className="space-y-10">
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-6">
         <div className="flex flex-col sm:flex-row items-start sm:items-center gap-6 min-w-0">
-          {identity.avatarUrl ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img
-              src={identity.avatarUrl}
-              alt={identity.displayName}
-              className="h-20 w-20 shrink-0 rounded-full object-cover"
-            />
-          ) : (
-            <AddressZorb
-              address={address}
-              className="h-20 w-20 shrink-0 rounded-full"
-            />
-          )}
+          <ArtistAvatar address={address} src={identity.avatarUrl} className="h-20 w-20 shrink-0 rounded-full" />
 
-          <div className="space-y-3 min-w-0">
-            <p className="text-[11px] font-mono font-medium uppercase tracking-wider text-gray-500">
+          <div className="space-y-3 min-w-0 max-w-full">
+            <p className="pnd-tool-label">
               Artist catalog
             </p>
             {identity.ensName ? (
               <div className="space-y-1">
-                <h1 className="text-base font-mono font-medium tracking-tight truncate">
+                <h1 className="pnd-tool-title">
                   {identity.displayName}
                 </h1>
                 <div className="flex items-center gap-2">
@@ -164,7 +153,7 @@ async function RecordBody({ address }: { address: Address }) {
               </div>
             ) : (
               <div className="flex items-center gap-2 min-w-0">
-                <h1 className="text-base font-mono font-medium tracking-tight truncate min-w-0">
+                <h1 className="pnd-tool-title min-w-0">
                   <a
                     href={galleryUrl}
                     className="hover:text-gray-500 transition-colors"
@@ -245,15 +234,6 @@ async function RecordBody({ address }: { address: Address }) {
   )
 }
 
-function SectionHeader({ title, right }: { title: string; right?: string }) {
-  return (
-    <div className="flex items-baseline justify-between">
-      <h2 className="text-sm font-medium text-gray-700">{title}</h2>
-      {right && <span className="text-[11px] font-mono text-gray-500">{right}</span>}
-    </div>
-  )
-}
-
 function RecordFallback() {
   return (
     <div className="space-y-10">
@@ -261,7 +241,7 @@ function RecordFallback() {
       <div className="flex flex-col sm:flex-row items-start sm:items-center gap-6">
         <div className="h-20 w-20 shrink-0 rounded-full skeleton" />
         <div className="space-y-3">
-          <p className="text-[11px] font-mono font-medium uppercase tracking-wider text-gray-500">
+          <p className="pnd-tool-label">
             Artist catalog
           </p>
           <div className="space-y-2">

@@ -274,15 +274,15 @@ export function AuctionTermsForm({
     <div className="space-y-5">
       <div className="space-y-2">
         <label className="block">
-          <span className="text-xs uppercase tracking-wider text-gray-500">
+          <span className="pnd-tool-label">
             Reserve price
           </span>
-          <div className="mt-1 flex items-stretch border border-gray-200 focus-within:border-gray-400 transition-colors rounded">
+          <div className="pnd-tool-field mt-2 flex items-stretch">
             <input
               {...reserve.inputProps}
               placeholder="0.5"
               disabled={createBusy}
-              className="flex-1 px-3 py-2.5 text-base font-medium outline-none disabled:opacity-40 bg-transparent"
+              className="min-w-0 flex-1 bg-transparent disabled:opacity-40"
             />
             <span className="flex items-center px-3 text-sm text-gray-400 border-l border-gray-200">
               ETH
@@ -303,16 +303,16 @@ export function AuctionTermsForm({
       {is1155 && (
         <div className="space-y-2">
           <label className="block">
-            <span className="text-xs uppercase tracking-wider text-gray-500">
+            <span className="pnd-tool-label">
               Lot size
             </span>
-            <div className="mt-1 flex items-stretch border border-gray-200 focus-within:border-gray-400 transition-colors rounded">
+            <div className="pnd-tool-field mt-2 flex items-stretch">
               <input
                 value={quantityInput}
                 onChange={(e) => setQuantityInput(e.target.value.trim())}
                 inputMode="numeric"
                 disabled={createBusy}
-                className="flex-1 px-3 py-2.5 text-base font-medium outline-none disabled:opacity-40 bg-transparent"
+                className="min-w-0 flex-1 bg-transparent disabled:opacity-40"
               />
               <span className="flex items-center px-3 text-sm text-gray-400 border-l border-gray-200">
                 editions
@@ -337,7 +337,7 @@ export function AuctionTermsForm({
       )}
 
       <div className="space-y-2">
-        <span className="text-xs uppercase tracking-wider text-gray-500 block">
+        <span className="pnd-tool-label block">
           Duration
         </span>
         <div className="grid grid-cols-3 gap-2">
@@ -361,7 +361,7 @@ export function AuctionTermsForm({
       {houseVersion === 2 && (
         <div className="space-y-2">
           <label className="block">
-            <span className="text-xs uppercase tracking-wider text-gray-500">
+            <span className="pnd-tool-label">
               Listing expiry (optional)
             </span>
             <input
@@ -369,7 +369,7 @@ export function AuctionTermsForm({
               value={listingExpiryInput}
               onChange={(e) => setListingExpiryInput(e.target.value)}
               disabled={createBusy}
-              className="mt-1 w-full border border-gray-200 focus-within:border-gray-400 transition-colors rounded px-3 py-2 text-sm outline-none disabled:opacity-40 bg-transparent"
+              className="pnd-tool-field mt-2 w-full disabled:opacity-40"
             />
           </label>
           {listingExpiry.error ? (
@@ -386,7 +386,7 @@ export function AuctionTermsForm({
       {houseVersion === 2 && (
         <div className="space-y-2">
           <label className="block">
-            <span className="text-xs uppercase tracking-wider text-gray-500">
+            <span className="pnd-tool-label">
               Funds recipient (optional)
             </span>
             <input
@@ -395,7 +395,7 @@ export function AuctionTermsForm({
               onChange={(e) => setFundsRecipientInput(e.target.value)}
               placeholder="0x…, defaults to you"
               disabled={createBusy}
-              className="mt-1 w-full border border-gray-200 focus-within:border-gray-400 transition-colors rounded px-3 py-2 text-sm font-mono outline-none disabled:opacity-40 bg-transparent"
+              className="pnd-tool-field mt-2 w-full disabled:opacity-40"
             />
           </label>
           {!fundsRecipientValid ? (
@@ -418,7 +418,7 @@ export function AuctionTermsForm({
           <button
             onClick={handleApprove}
             disabled={approveBusy}
-            className="block w-full text-center text-[11px] font-mono font-medium uppercase tracking-wider py-3 bg-fg text-bg hover:opacity-80 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+            className="pnd-tool-action w-full"
           >
             {isApprovePending
               ? "Confirm in wallet…"
@@ -458,7 +458,7 @@ export function AuctionTermsForm({
           <button
             onClick={handleCreate}
             disabled={createBusy || !reserveValid || !quantityValid || !listingTermsValid}
-            className="block w-full text-center text-[11px] font-mono font-medium uppercase tracking-wider py-3 bg-fg text-bg hover:opacity-80 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+            className="pnd-tool-action w-full"
           >
             {isCreatePending
               ? "Confirm in wallet…"

@@ -1,8 +1,9 @@
 "use client"
 
+import { ToolHeader, ToolPage } from "@/components/artist-page/ToolPage"
 import { useState, useCallback, useRef } from "react"
 import { useAccount, useSignMessage } from "wagmi"
-import { ConnectButton } from "@rainbow-me/rainbowkit"
+import { WalletButton } from "@/components/WalletButton"
 import type { DiscoveredToken } from "@/lib/onchain-discovery"
 import type { PinStatus, ProviderType, PinningProvider } from "@/lib/pinning"
 import { createProvider, PROVIDER_INFO } from "@/lib/pinning"
@@ -470,12 +471,9 @@ export default function PreservePage() {
   }, 0)
 
   return (
-    <div className="mx-auto max-w-2xl px-6 py-12">
-      <div className="space-y-2 mb-8">
-        <h1 className="text-3xl font-semibold tracking-tight">
-          Preserve Your Art
-        </h1>
-        <p className="text-gray-500">
+    <ToolPage>
+      <ToolHeader title="Preserve Your Art">
+        <p>
           Foundation is shutting down their IPFS pinning. Use this tool to
           make sure your artwork stays permanently available.
         </p>
@@ -488,10 +486,10 @@ export default function PreservePage() {
           </Link>
           .
         </p>
-      </div>
+      </ToolHeader>
 
       {/* Steps indicator */}
-      <div className="flex items-center gap-2 mb-8">
+      <div className="flex flex-wrap items-center gap-2 mb-8">
         {(["connect", "discover", "setup", "pin"] as const).map((s, i) => (
           <div key={s} className="flex items-center gap-2">
             <div
@@ -523,7 +521,7 @@ export default function PreservePage() {
         <div className="space-y-6 text-center py-12">
           <p className="text-gray-500">Connect your wallet to get started.</p>
           <div className="flex justify-center">
-            <ConnectButton />
+            <WalletButton className="pnd-tool-action" />
           </div>
           <button
             onClick={() => {
@@ -540,7 +538,7 @@ export default function PreservePage() {
       {step === "discover" && (
         <div className="space-y-6">
           <div className="space-y-2">
-            <h3 className="text-lg font-medium">Discover your works</h3>
+            <h3 className="pnd-tool-heading">Discover your works</h3>
             <p className="text-sm text-gray-500">
               Find all the works minted on Foundation from this address.
             </p>
@@ -553,7 +551,7 @@ export default function PreservePage() {
           <button
             onClick={discoverWorks}
             disabled={discovering || (useCustomAddress && !customAddress.trim())}
-            className="w-full text-center text-[11px] font-mono font-medium uppercase tracking-wider py-3 bg-fg text-bg hover:opacity-80 transition-colors disabled:opacity-40"
+            className="pnd-tool-action w-full"
           >
             {discovering
               ? "Scanning the blockchain..."
@@ -580,7 +578,7 @@ export default function PreservePage() {
                       setDiscoverError("")
                     }}
                     placeholder="0x..."
-                    className="w-full border border-gray-200 rounded-lg px-4 py-3 text-sm font-mono focus:outline-none focus:border-fg transition-colors"
+                    className="pnd-tool-field w-full"
                   />
                   {isConnected && (
                   <button
@@ -629,7 +627,7 @@ export default function PreservePage() {
                     <>
                       <button
                         onClick={() => setStep("pin")}
-                        className="w-full text-center text-[11px] font-mono font-medium uppercase tracking-wider py-3 bg-fg text-bg hover:opacity-80 transition-colors"
+                        className="pnd-tool-action w-full"
                       >
                         Pin {unpinnedCount} remaining {unpinnedCount === 1 ? "file" : "files"} to {providerType ? PROVIDER_INFO[providerType].name : ""}
                       </button>
@@ -653,7 +651,7 @@ export default function PreservePage() {
                   </p>
                   <Link
                     href={`/artist/${discoveredAddress}`}
-                    className="inline-flex items-center text-[11px] font-mono font-medium uppercase tracking-wider px-6 py-3 bg-fg text-bg hover:opacity-80 transition-colors"
+                    className="pnd-tool-action"
                   >
                     View Your Artist Page
                   </Link>
@@ -671,7 +669,7 @@ export default function PreservePage() {
           {step === "pin" && !pinning && (
             <button
               onClick={pinAll}
-              className="w-full text-center text-[11px] font-mono font-medium uppercase tracking-wider py-3 bg-fg text-bg hover:opacity-80 transition-colors"
+              className="pnd-tool-action w-full"
             >
               Pin {unpinnedCount > 0 ? `${unpinnedCount} files` : "All"} to {providerType ? PROVIDER_INFO[providerType].name : ""}
             </button>
@@ -721,7 +719,7 @@ export default function PreservePage() {
                     writeback.kind === "signing" ||
                     writeback.kind === "posting"
                   }
-                  className="w-full text-center text-[11px] font-mono font-medium uppercase tracking-wider py-3 bg-fg text-bg hover:opacity-80 transition-colors disabled:opacity-40"
+                  className="pnd-tool-action w-full"
                 >
                   {writeback.kind === "signing"
                     ? "Waiting for signature..."
@@ -751,7 +749,7 @@ export default function PreservePage() {
               </p>
               <Link
                 href={`/artist/${discoveredAddress}`}
-                className="inline-flex items-center text-[11px] font-mono font-medium uppercase tracking-wider px-6 py-3 bg-fg text-bg hover:opacity-80 transition-colors"
+                className="pnd-tool-action"
               >
                 View Your Artist Page
               </Link>
@@ -759,7 +757,7 @@ export default function PreservePage() {
           )}
         </div>
       )}
-    </div>
+    </ToolPage>
   )
 }
 

@@ -90,12 +90,14 @@ export type MintCollectionSnapshot = {
 const ZERO_ROOT = ("0x" + "0".repeat(64)) as `0x${string}`
 
 export function MintCollectionCTA({
+  gallery = false,
   collection,
   minter,
   snapshot,
   referrer,
   work,
 }: {
+  gallery?: boolean
   collection: `0x${string}`
   /** The collection's canonical FixedPriceMinter clone. Null means no
    *  canonical minter is on record (bring-your-own minter, or a pooled
@@ -316,11 +318,18 @@ export function MintCollectionCTA({
           ? "bg-status-sold"
           : "bg-gray-400"
 
+  const action = gallery
+    ? "pnd-tool-action w-full"
+    : "block w-full text-center text-[11px] font-mono font-medium uppercase tracking-wider py-3 bg-fg text-bg hover:opacity-80 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+  const label = gallery
+    ? "pnd-tool-label tabular-nums"
+    : "text-[10px] font-mono uppercase tracking-wider text-gray-400 tabular-nums"
+
   if (pooled) {
     return (
-      <section className="py-5 border-b border-gray-100">
-        <div className="rounded-lg border border-gray-200 bg-surface p-5">
-          <p className="text-[11px] font-mono text-gray-500 leading-relaxed">
+      <section className={gallery ? "pnd-tool-section" : "py-5 border-b border-gray-100"}>
+        <div className={gallery ? "text-sm" : "rounded-lg border border-gray-200 bg-surface p-5"}>
+          <p className={gallery ? "text-sm text-gray-500 leading-relaxed" : "text-[11px] font-mono text-gray-500 leading-relaxed"}>
             This collection mints through its minter. It does not sell directly
             through this page.
           </p>
@@ -330,36 +339,36 @@ export function MintCollectionCTA({
   }
 
   return (
-    <section className="py-5 border-b border-gray-100">
-      <div className="rounded-lg border border-gray-200 bg-surface overflow-hidden">
-        <div className="p-5 space-y-4">
-          <div className="flex items-center justify-between gap-2">
+    <section className={gallery ? "pnd-tool-section" : "py-5 border-b border-gray-100"}>
+      <div className={gallery ? "min-w-0" : "rounded-lg border border-gray-200 bg-surface overflow-hidden"}>
+        <div className={gallery ? "space-y-5" : "p-5 space-y-4"}>
+          <div className={gallery ? "flex flex-wrap items-center justify-between gap-2" : "flex items-center justify-between gap-2"}>
             <div className="flex items-center gap-2">
               <span className={`inline-block h-1.5 w-1.5 rounded-full ${statusDot}`} />
-              <span className="text-[10px] font-mono uppercase tracking-wider text-gray-500">
+              <span className={label}>
                 {statusLabel}
               </span>
             </div>
-            <span className="text-[10px] font-mono uppercase tracking-wider text-gray-400 tabular-nums">
+            <span className={label}>
               {effectiveCap > 0n
                 ? `${Number(minted)} / ${Number(effectiveCap)} minted`
                 : `${Number(minted)} minted · open`}
             </span>
           </div>
 
-          <div className="flex items-end justify-between gap-6">
+          <div className={gallery ? "flex flex-wrap items-end justify-between gap-3" : "flex items-end justify-between gap-6"}>
             <div className="space-y-1">
-              <p className="text-[10px] font-mono uppercase tracking-wider text-gray-400">Price</p>
-              <p className="text-2xl font-mono font-medium tabular-nums tracking-tight leading-none">
+              <p className={label}>Price</p>
+              <p className={gallery ? "text-3xl font-medium tabular-nums tracking-tight" : "text-2xl font-mono font-medium tabular-nums tracking-tight leading-none"}>
                 {isGasOnly(perTokenPrice) && !strategy ? (
                   <>
                     Gas only{" "}
-                    <span className="text-sm font-mono text-gray-500">· you pay network gas</span>
+                    <span className={gallery ? "text-base text-gray-500" : "text-sm font-mono text-gray-500"}>· you pay network gas</span>
                   </>
                 ) : (
                   <>
                     {formatEther(perTokenPrice)}{" "}
-                    <span className="text-sm font-mono text-gray-500">ETH</span>
+                    <span className={gallery ? "text-base text-gray-500" : "text-sm font-mono text-gray-500"}>ETH</span>
                   </>
                 )}
               </p>
@@ -373,7 +382,7 @@ export function MintCollectionCTA({
             </div>
             {notStarted ? (
               <div className="text-right space-y-1">
-                <p className="text-[10px] font-mono uppercase tracking-wider text-gray-400">
+                <p className={label}>
                   Opens in
                 </p>
                 <p className="text-sm font-mono tabular-nums leading-none">
@@ -384,7 +393,7 @@ export function MintCollectionCTA({
               mintEnd > 0n &&
               status === SurfaceStatus.Open && (
                 <div className="text-right space-y-1">
-                  <p className="text-[10px] font-mono uppercase tracking-wider text-gray-400">
+                  <p className={label}>
                     Closes in
                   </p>
                   <p className="text-sm font-mono tabular-nums leading-none">
@@ -425,7 +434,7 @@ export function MintCollectionCTA({
           {/* Mint gate: eligibility answered before anyone signs (§5). */}
           {allowlisted && !(isSuccess && txHash) && (
             <div className="rounded border border-gray-200 bg-surface-muted/40 px-3 py-2.5 space-y-2">
-              <p className="text-[10px] font-mono uppercase tracking-wider text-gray-400">
+              <p className={label}>
                 Allowlist mint
                 {walletCap > 0n && (
                   <span className="normal-case"> · limit {walletCap.toString()} per wallet</span>
@@ -439,7 +448,7 @@ export function MintCollectionCTA({
             </div>
           )}
           {!allowlisted && walletCap > 0n && !(isSuccess && txHash) && (
-            <p className="text-[10px] font-mono uppercase tracking-wider text-gray-400">
+            <p className={label}>
               Limit {walletCap.toString()} per wallet
               {walletRemaining !== null && (
                 <span className="normal-case">
@@ -453,7 +462,7 @@ export function MintCollectionCTA({
             <>
               <label className="block">
                 <span className="sr-only">Number of tokens to mint</span>
-                <div className="flex items-stretch border border-gray-200 focus-within:border-gray-400 transition-colors">
+                <div className={gallery ? "pnd-tool-field flex items-stretch" : "flex items-stretch border border-gray-200 focus-within:border-gray-400 transition-colors"}>
                   <button
                     type="button"
                     aria-label="One fewer"
@@ -474,7 +483,7 @@ export function MintCollectionCTA({
                       setAmount(Number.isNaN(n) ? 0 : n)
                     }}
                     disabled={isPending}
-                    className="w-0 flex-1 px-3 py-3 text-center text-sm font-mono tabular-nums outline-none disabled:opacity-40 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                    className={`w-0 flex-1 px-3 py-3 text-center ${gallery ? "text-base" : "text-sm font-mono"} tabular-nums outline-none disabled:opacity-40 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none`}
                   />
                   <button
                     type="button"
@@ -520,7 +529,7 @@ export function MintCollectionCTA({
                   {({ openConnectModal }) => (
                     <button
                       onClick={openConnectModal}
-                      className="block w-full text-center text-[11px] font-mono font-medium uppercase tracking-wider py-3 bg-fg text-bg hover:opacity-80 transition-colors"
+                      className={action}
                     >
                       Connect wallet to mint
                     </button>
@@ -531,7 +540,7 @@ export function MintCollectionCTA({
                   type="button"
                   onClick={() => switchChain({ chainId: PREFERRED_CHAIN.id })}
                   disabled={isSwitchPending}
-                  className="block w-full text-center text-[11px] font-mono font-medium uppercase tracking-wider py-3 bg-fg text-bg hover:opacity-80 transition-colors disabled:opacity-40"
+                  className={action}
                 >
                   {isSwitchPending ? "Switching…" : `Switch to ${PREFERRED_CHAIN_LABEL}`}
                 </button>
@@ -547,7 +556,7 @@ export function MintCollectionCTA({
                       (allowlisted && !proof) ||
                       walletCapReached
                     }
-                    className="block w-full text-center text-[11px] font-mono font-medium uppercase tracking-wider py-3 bg-fg text-bg hover:opacity-80 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+                    className={action}
                   >
                     {isWritePending
                       ? "Confirm in wallet…"
@@ -610,7 +619,7 @@ export function MintCollectionCTA({
                     : " The full collection lives on this page."}
                 </p>
               ) : (
-                <p className="text-[11px] font-mono text-gray-500 leading-relaxed">
+                <p className={gallery ? "text-sm text-gray-500 leading-relaxed" : "text-[11px] font-mono text-gray-500 leading-relaxed"}>
                   The mint window has closed with {Number(minted)}
                   {effectiveCap > 0n ? ` of ${Number(effectiveCap)}` : ""} minted.
                   Sale settings stay live until locked, so the artist can

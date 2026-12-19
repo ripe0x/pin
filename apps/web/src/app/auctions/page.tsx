@@ -59,11 +59,11 @@ export default async function AuctionsPage({ searchParams }: { searchParams: Sea
         <h1>Auctions</h1>
         <nav className={s.options} aria-label="Auctions">
           <div>
-            <Link href={href({ sort })} aria-current={settled ? undefined : "page"}>Open</Link>
-            <Link href={href({ view: "settled", sort })} aria-current={settled ? "page" : undefined}>Settled</Link>
+            <Link prefetch={false} href={href({ sort })} aria-current={settled ? undefined : "page"}>Open</Link>
+            <Link prefetch={false} href={href({ view: "settled", sort })} aria-current={settled ? "page" : undefined}>Settled</Link>
           </div>
           {lots && lots.length > 1 && (
-            <Link className={s.sort} href={href({ view, sort: byPrice ? undefined : "price" })}>
+            <Link prefetch={false} className={s.sort} href={href({ view, sort: byPrice ? undefined : "price" })}>
               {byPrice ? (settled ? "Newest first" : "Ending soonest") : "Sort by price"}
             </Link>
           )}

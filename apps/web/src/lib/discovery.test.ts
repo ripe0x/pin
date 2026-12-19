@@ -1,6 +1,6 @@
 import { test } from "node:test"
 import { strict as assert } from "node:assert"
-import { arrangeGallery, profile, distinctWorks, mintLine, surfaceMintState } from "./discovery.ts"
+import { arrangeGallery, preview, profile, distinctWorks, mintLine, surfaceMintState } from "./discovery.ts"
 import { editorialWorks } from "./discovery-editorial.ts"
 
 test("the central work keeps its proportions and position for mixed formats", () => {
@@ -82,4 +82,12 @@ test("generic collection cards do not advertise an unsupported or unknown sale",
   assert.equal(surfaceMintState({ ...legacy, sale }, 100), "Minting now")
   assert.equal(surfaceMintState({ ...legacy, primitiveV2: true, sale }, 100), "Collection")
   assert.equal(surfaceMintState({ ...legacy, minted: 3n }, 100), "Minted out")
+})
+
+test("browse and homepage previews carry eligible thumbnail requests through to artwork", () => {
+  const thumbnailKey = "0xcb43078c32423f5348cab5885911c3b5fae217f9:7"
+  const image = { kind: "image" as const, src: "/art.webp", width: 640, height: 320 }
+  assert.equal(preview({ ...image, thumbnailKey }).thumbnailKey, thumbnailKey)
+  assert.equal(preview(image).thumbnailKey, undefined)
+  assert.deepEqual(preview(), { image: "" })
 })

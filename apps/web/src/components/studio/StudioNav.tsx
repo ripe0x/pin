@@ -2,36 +2,32 @@
 
 import Link from "next/link"
 import { usePathname } from "next/navigation"
+import { studioSection } from "@/lib/curated-chrome"
 import { studioTools, studioToolHref } from "@/lib/studio-tools"
 
-/**
- * Studio tool navigation, registry-driven. Desktop: vertical list in
- * the shell's left column (same border-l idiom as the guides index).
- * Mobile: a horizontally scrollable row above the content — non-sticky
- * on purpose, so it can't fight the fixed navbar + mobile search row.
- */
 export function StudioNav({ address }: { address: string }) {
   const pathname = usePathname()
   const overviewHref = studioToolHref(address)
 
+  const current = studioSection(pathname)
   const items = [
-    { id: "", label: "Overview", href: overviewHref },
+    { label: "Overview", href: overviewHref },
     ...studioTools().map((t) => ({
-      id: t.id,
       label: t.label,
       href: studioToolHref(address, t.id),
-    })),
+    })).filter(({ href }) => studioSection(href) === current),
   ]
 
   function isActive(href: string): boolean {
     if (href === overviewHref) return pathname === overviewHref
-    return pathname === href || pathname.startsWith(`${href}/`)
+    return pathname === href || pathname.startsWith(`${href}/`) ||
+      (pathname === studioToolHref(address, "migrate") && href === studioToolHref(address, "listings"))
   }
 
   return (
     <nav
       aria-label="Studio tools"
-      className="flex md:flex-col gap-x-5 gap-y-2 overflow-x-auto md:overflow-visible whitespace-nowrap pb-2 md:pb-0 border-b border-gray-200 md:border-b-0"
+      className="flex flex-wrap gap-x-6 gap-y-1 lg:flex-col lg:items-start"
     >
       {items.map((item) => {
         const active = isActive(item.href)
@@ -39,12 +35,9 @@ export function StudioNav({ address }: { address: string }) {
           <Link
             key={item.href}
             href={item.href}
-            aria-current={active ? "page" : undefined}
-            className={`text-[11px] font-mono font-medium uppercase tracking-wider transition-colors md:border-l-2 md:pl-3 py-0.5 ${
-              active
-                ? "text-fg md:border-fg"
-                : "text-gray-500 hover:text-fg md:border-gray-200 md:hover:border-gray-400"
-            }`}
+            prefetch={false}
+            aria-current={active ? (pathname === item.href ? "page" : "location") : undefined}
+            className="py-2 font-medium text-gray-500 underline-offset-8 [&[aria-current]]:text-fg [&[aria-current]]:underline hover:underline"
           >
             {item.label}
           </Link>

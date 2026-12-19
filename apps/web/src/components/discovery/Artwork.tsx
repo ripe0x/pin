@@ -1,5 +1,6 @@
 "use client"
 
+import { useThumbnailDemand } from "@/lib/use-thumbnail-demand"
 import Link from "next/link"
 import { useEffect, useState } from "react"
 import type { GalleryArtist, GalleryWork } from "@/lib/discovery"
@@ -20,6 +21,7 @@ export function Artwork(props: MediaProps) {
 
 function Media({ work, priority, onRatio, onUnavailable }: MediaProps) {
   const media = useThumbnailMedia(work.image, priority ? 1600 : 960)
+  const thumbnailRef = useThumbnailDemand(work.thumbnailKey, media.imgRef)
   const [failed, setFailed] = useState(false)
   const missing = failed || media.kind === "failed"
   useEffect(() => {
@@ -33,10 +35,11 @@ function Media({ work, priority, onRatio, onUnavailable }: MediaProps) {
     }
   }, [media.imgRef, media.imgSrc, onRatio])
 
-  if (missing) return <span className={s.missing}>Preview unavailable</span>
+  if (missing) return <span ref={thumbnailRef} className={s.missing}>Preview unavailable</span>
   if (work.video || media.kind === "video") {
     return (
       <video
+        ref={thumbnailRef}
         className={s.image}
         src={media.videoSrc}
         aria-label={work.title}
@@ -57,7 +60,7 @@ function Media({ work, priority, onRatio, onUnavailable }: MediaProps) {
     // eslint-disable-next-line @next/next/no-img-element
     <img
       className={s.image}
-      ref={media.imgRef}
+      ref={thumbnailRef}
       src={media.imgSrc}
       loading={priority ? "eager" : "lazy"}
       fetchPriority={priority ? "high" : "auto"}

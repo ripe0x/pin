@@ -1,9 +1,10 @@
+import Link from "next/link"
+import { ToolHeader, ToolPage } from "@/components/artist-page/ToolPage"
 export default function AboutPage() {
   return (
-    <div className="mx-auto max-w-2xl px-6 py-12 space-y-8">
-      <header className="space-y-5">
-        <h1 className="text-3xl font-semibold tracking-tight">What PND is</h1>
-        <p className="text-base text-fg-muted leading-relaxed">
+    <ToolPage as="article">
+      <ToolHeader title="What PND is">
+        <p>
           PND helps artists preserve, publish, auction, and operate their
           work with more control over the systems around it.
         </p>
@@ -13,10 +14,10 @@ export default function AboutPage() {
           that work (pinning, listing, bidding, settling, viewing) does
           not have to depend on a single platform staying online.
         </p>
-      </header>
+      </ToolHeader>
 
-      <section className="space-y-4">
-        <h2 className="text-xl sm:text-2xl font-semibold tracking-tight pt-4">
+      <section className="pnd-tool-section space-y-4">
+        <h2 className="pnd-tool-heading">
           Why it started
         </h2>
         <p className="text-base text-fg-muted leading-relaxed">
@@ -35,8 +36,8 @@ export default function AboutPage() {
         </p>
       </section>
 
-      <section className="space-y-4">
-        <h2 className="text-xl sm:text-2xl font-semibold tracking-tight pt-4">
+      <section className="pnd-tool-section space-y-4">
+        <h2 className="pnd-tool-heading">
           What PND has shipped
         </h2>
         <p className="text-base text-fg-muted leading-relaxed">
@@ -75,8 +76,8 @@ export default function AboutPage() {
         </ul>
       </section>
 
-      <section className="space-y-4">
-        <h2 className="text-xl sm:text-2xl font-semibold tracking-tight pt-4">
+      <section className="pnd-tool-section space-y-4">
+        <h2 className="pnd-tool-heading">
           Fees
         </h2>
         <p className="text-base text-fg-muted leading-relaxed">
@@ -84,16 +85,15 @@ export default function AboutPage() {
           PND fee at all.
         </p>
         <p className="text-base text-fg-muted leading-relaxed">
-          On Surface mints, a referral share of up to 10% of the mint
-          price goes to whichever interface hosts the mint. Minting
-          through PND, that share supports PND. Minting on the
-          artist&apos;s own site, the artist keeps it. Which interface to
-          use, and what the share is, stays the artist&apos;s choice.
+          On Surface V2 fixed-price sales, the referrer receives 5% of the
+          mint price. If there’s no referrer, the full price goes to the
+          artist’s payout address. Earlier Surface sales can have different
+          referral rates.
         </p>
       </section>
 
-      <section className="space-y-4">
-        <h2 className="text-xl sm:text-2xl font-semibold tracking-tight pt-4">
+      <section className="pnd-tool-section space-y-4">
+        <h2 className="pnd-tool-heading">
           What PND is not trying to do
         </h2>
         <p className="text-base text-fg-muted leading-relaxed">
@@ -111,8 +111,8 @@ export default function AboutPage() {
         </p>
       </section>
 
-      <section className="space-y-4">
-        <h2 className="text-xl sm:text-2xl font-semibold tracking-tight pt-4">
+      <section className="pnd-tool-section space-y-4">
+        <h2 className="pnd-tool-heading">
           The point
         </h2>
         <p className="text-base text-fg-muted leading-relaxed">
@@ -133,6 +133,7 @@ export default function AboutPage() {
           , an artist and developer working onchain.
         </p>
       </section>
-    </div>
+      <Link className="pnd-tool-link block" prefetch={false} href="/log">Build log →</Link>
+    </ToolPage>
   )
 }

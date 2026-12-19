@@ -14,7 +14,7 @@ export function artistMetadata({ id, name, description, revision = 0, empty = fa
   description: string
   revision?: number
   empty?: boolean
-}): Metadata {
+}) {
   const slug = id.toLowerCase()
   const index = slug === directory.id
   const url = SITE_URL + (index ? "/artists" : "/artist/" + slug)
@@ -36,7 +36,7 @@ export function artistMetadata({ id, name, description, revision = 0, empty = fa
     },
     twitter: { card: "summary_large_image", title, description, images: [image] },
     ...(empty && { robots: { index: false, follow: false } }),
-  }
+  } satisfies Metadata
 }
 
 export function workCount(total: number) {

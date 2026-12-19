@@ -164,7 +164,7 @@ export function MigratePanel({ artistAddress }: { artistAddress: string }) {
           {({ openConnectModal }) => (
             <button
               onClick={openConnectModal}
-              className="block w-full text-center text-[11px] font-mono font-medium uppercase tracking-wider py-3 bg-fg text-bg hover:opacity-80 transition-colors"
+              className="pnd-tool-action w-full"
             >
               Connect wallet
             </button>
@@ -602,7 +602,7 @@ function Inner({
           <button
             onClick={() => switchChain({ chainId: PREFERRED_CHAIN.id })}
             disabled={switchPending}
-            className="text-[11px] font-mono font-medium uppercase tracking-wider px-3 py-1.5 bg-fg text-bg hover:opacity-80 transition-colors shrink-0 disabled:opacity-40 disabled:cursor-not-allowed"
+            className="pnd-tool-action"
           >
             {switchPending ? "Switching…" : `Switch to ${PREFERRED_CHAIN_LABEL}`}
           </button>
@@ -640,7 +640,7 @@ function Inner({
           <button
             onClick={handleMigrateSelected}
             disabled={running || selectedCount === 0}
-            className="text-[11px] font-mono font-medium uppercase tracking-wider px-4 py-2 bg-fg text-bg hover:opacity-80 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+            className="pnd-tool-action"
           >
             {running
               ? "Migrating…"
@@ -685,7 +685,7 @@ function Inner({
         <div className="mt-5 flex items-center gap-3">
           <Link
             href={`/artist/${artistAddress}`}
-            className="text-[11px] font-mono font-medium uppercase tracking-wider px-4 py-2 bg-fg text-bg hover:opacity-80 transition-colors"
+            className="pnd-tool-action"
           >
             Back to your artist page
           </Link>
@@ -837,7 +837,7 @@ function MigrateRow({
               <button
                 onClick={onMigrate}
                 disabled={disabled || !canMigrate}
-                className="text-[11px] font-mono font-medium uppercase tracking-wider px-3 py-1.5 bg-fg text-bg hover:opacity-80 transition-colors shrink-0 disabled:opacity-40 disabled:cursor-not-allowed"
+                className="pnd-tool-action"
               >
                 Migrate →
               </button>
@@ -1098,9 +1098,9 @@ function Heading({
 }) {
   return (
     <header className="mb-4">
-      <h1 className="text-lg font-semibold tracking-tight text-gray-900">
+      <h2 className="pnd-tool-heading">
         {title}
-      </h1>
+      </h2>
       {subtitle && (
         <p className="text-sm text-gray-500 mt-1 max-w-2xl">{subtitle}</p>
       )}

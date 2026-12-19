@@ -144,7 +144,7 @@ export function MoreFromContract({ tokens, lastSales, creatorDisplay }: Props) {
                     <Artwork
                       media={chooseDisplayMedia(
                         { imageUrl: token.mediaHttpUrl, animationUrl: null },
-                        null,
+                        undefined,
                         { contract: token.contract, tokenId: token.tokenId },
                       )}
                       alt={title}
