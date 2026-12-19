@@ -10,7 +10,7 @@ export default function publicPageReads(request) {
 
 export const config = {
   pattern: "^/(0x[0-9a-fA-F]{40}/[0-9]+|(artist|catalog)/0x[0-9a-fA-F]{40})/?$",
-  method: ["GET", "HEAD"],
+  method: "GET",
   header: { rsc: false },
   onError: "bypass",
   rateLimit: {
