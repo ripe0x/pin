@@ -5,6 +5,10 @@ people who reconstructed the architecture from stale docs or a stale
 local env. `ARCHITECTURE.md` is the accurate deep-dive; this is the
 skimmable map + the traps.
 
+For product decisions and site reviews, start with the
+[PND decision guide](docs/pnd-product-guide.md). It connects the artist's
+choices to the design of Studio, public pages and independent sites.
+
 ## Monorepo layout
 
 ```
