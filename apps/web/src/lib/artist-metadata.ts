@@ -5,7 +5,7 @@ import { cardWidth, cardHeight } from "./artist-grid"
 export const directory = {
   id: "directory",
   name: "Artists",
-  description: "Browse artists who use PND auction houses, Catalog or Surface. Look up any artist by ENS name or wallet address.",
+  description: "Browse artists with indexed work who use PND auction houses, Catalog or Surface. Look up any artist by ENS name or wallet address.",
 }
 
 export function artistMetadata({ id, name, description, empty = false }: {

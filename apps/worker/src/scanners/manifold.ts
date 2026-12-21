@@ -27,11 +27,12 @@
  * seen contract; only the trace range from last_block forward is
  * re-walked, which is cheap.
  */
+import type { Sql } from "postgres"
 import { sql as workerSql } from "../db.ts"
 import { client as viemClient, traceClient } from "../rpc.ts"
 import { throttleRpc } from "../throttle.ts"
 import {
-  getAddress, parseAbiItem, type Address, type PublicClient,
+  ContractFunctionExecutionError, getAddress, parseAbiItem, type Address, type PublicClient,
 } from "viem"
 import { resolveNewTokenOwner } from "./resolve-owner.ts"
 
@@ -623,7 +624,7 @@ async function tryAlchemyFastBackfill(args: {
 // contract -> owner (lowercased), with missing entries for contracts
 // that don't implement owner() (typically not-the-artist contracts).
 async function fetchContractOwners(
-  contracts: string[],
+  client: PublicClient, contracts: string[], blockNumber: bigint,
 ): Promise<Map<string, string>> {
   const out = new Map<string, string>()
   if (contracts.length === 0) return out
@@ -639,18 +640,15 @@ async function fetchContractOwners(
     const calls = batch.map((addr) => ({
       address: addr as Address, abi: ownerAbi, functionName: "owner" as const,
     }))
-    try {
-      const results = (await viemClient.multicall({
-        contracts: calls, allowFailure: true,
-      })) as Array<{ status: "success"; result: string } | { status: "failure" }>
-      for (let j = 0; j < batch.length; j++) {
-        const r = results[j]
-        if (r.status === "success" && typeof r.result === "string") {
-          out.set(batch[j], r.result.toLowerCase())
-        }
+    const results = await client.multicall({ contracts: calls, allowFailure: true, blockNumber })
+    for (const [j, r] of results.entries()) {
+      if (r.status === "success") {
+        out.set(batch[j], r.result.toLowerCase())
+      } else if (!(r.error instanceof ContractFunctionExecutionError && r.error.functionName === "owner")) {
+        // viem also reports a failed aggregate3 request as per-call failures.
+        // Only an individual contract failing owner() means "unsupported".
+        throw r.error
       }
-    } catch (err) {
-      console.warn(`[manifold-mints-to] owner() multicall error: ${err}`)
     }
   }
   return out
@@ -664,9 +662,8 @@ async function fetchContractOwners(
 // contracts that a deployer contract created for them via CREATE2.
 //
 // `alchemy_getAssetTransfers` filtered to `fromAddress=0x0, toAddress=artist`
-// returns every NFT mint where the artist was the original recipient — the
-// universal "this token is by this artist" signal. Then for each unique
-// (contract, tokenId) pair, batch fetch metadata.
+// returns mints received by the artist, including purchases. Only keep
+// mints on contracts owned by the artist, then batch fetch metadata.
 //
 // Cost: ~1 getAssetTransfers call (paginated, ~1000 per page) + 1 call per
 // 100 tokens via getNFTMetadataBatch. For a typical artist with <500 mints:
@@ -682,7 +679,21 @@ type AlchemyTransfer = {
   category?: string
 }
 
-const MINTS_TO_CURSOR_SCOPE_SUFFIX = "mints-to"
+type MintRef = { contract: string; tokenId: string; blockNum: bigint }
+const mintSuffix = ":mints-to"
+const mintsToScope = (artist: Address) => artist.toLowerCase() + mintSuffix
+
+export async function pendingMintScans(sql: Sql, after: string, limit: number) {
+  return sql<{ address: string }[]>`
+    SELECT k.address
+    FROM known_artists k
+    LEFT JOIN worker_cursors c
+      ON c.task = ${TASK_NAME} AND c.scope = (k.address || ${mintSuffix})
+    WHERE c.scope IS NULL
+    ORDER BY k.address <= ${after}, k.address
+    LIMIT ${limit}
+  `
+}
 
 /**
  * Discovery path B: tokens minted TO the artist on contracts they didn't
@@ -706,26 +717,22 @@ export async function discoverMintsToArtist(args: {
 
   const { artist } = args
 
-  // Incremental scan: read last-checked-block cursor. On first run, start
-  // from 0 (full backfill). On subsequent runs, only query the small range
-  // since last check — usually 0-5K new blocks since previous tick.
-  // Without this, every 30-min tick re-queries from block 0 for every
-  // artist, burning ~$25/month in Alchemy CUs for what's mostly empty
-  // results.
-  const cursorScope = `${artist}:${MINTS_TO_CURSOR_SCOPE_SUFFIX}`
+  // Start from genesis on admission. Subsequent artist refreshes scan
+  // only blocks after the last complete range.
+  const cursorScope = mintsToScope(artist)
   const cursorRow = (await workerSql`
     SELECT last_block::text AS last_block FROM worker_cursors
     WHERE task = ${TASK_NAME} AND scope = ${cursorScope} LIMIT 1
   `) as Array<{ last_block: string }>
   const fromBlock = cursorRow[0] ? BigInt(cursorRow[0].last_block) + 1n : 0n
-  const fromBlockHex = "0x" + fromBlock.toString(16)
+  // All pages and the cursor must refer to the same upper bound.
+  const head = (await viemClient.getBlockNumber()) - TRACE_HEAD_LAG
+  if (fromBlock > head) return { rpcCalls: 1, rowsWritten: 0 }
 
   // Page through new NFT mints to the artist since the cursor.
-  type MintRef = { contract: string; tokenId: string; blockNum: bigint }
   const mints: MintRef[] = []
   let pageKey: string | undefined
-  let rpcCalls = 0
-  let maxBlockSeen = fromBlock
+  let rpcCalls = 1
   const MAX_PAGES = 50 // ~50K mints max — way beyond any realistic artist
 
   for (let page = 0; page < MAX_PAGES; page++) {
@@ -740,7 +747,8 @@ export async function discoverMintsToArtist(args: {
         maxCount: "0x3e8", // 1000 per page
         withMetadata: false,
         order: "asc",
-        fromBlock: fromBlockHex,
+        fromBlock: "0x" + fromBlock.toString(16),
+        toBlock: "0x" + head.toString(16),
         ...(pageKey ? { pageKey } : {}),
       }],
     }
@@ -764,12 +772,15 @@ export async function discoverMintsToArtist(args: {
     }
     rpcCalls++
 
-    const transfers = data.result?.transfers ?? []
-    for (const t of transfers) {
+    // JSON-RPC errors can arrive with HTTP 200. Never mark those as empty.
+    if (!Array.isArray(data.result?.transfers)) {
+      console.warn(`[manifold-mints-to] ${artist}: missing transfer results`)
+      return null
+    }
+    for (const t of data.result.transfers) {
       const contract = t.rawContract?.address?.toLowerCase()
       if (!contract) continue
       const blockNum = t.blockNum ? BigInt(t.blockNum) : 0n
-      if (blockNum > maxBlockSeen) maxBlockSeen = blockNum
 
       if (t.category === "erc1155") {
         for (const m of t.erc1155Metadata ?? []) {
@@ -784,52 +795,36 @@ export async function discoverMintsToArtist(args: {
     if (!pageKey) break
   }
 
-  // Empty incremental tick — write cursor forward to head so we don't keep
-  // re-querying the same idle range. Use viemClient.getBlockNumber() since
-  // we already paid for trace_filter; this is in cache.
-  if (mints.length === 0) {
-    try {
-      const head = await viemClient.getBlockNumber()
-      await workerSql`
-        INSERT INTO worker_cursors (task, scope, last_block, last_run_at)
-        VALUES (${TASK_NAME}, ${cursorScope}, ${head.toString()}::bigint, NOW())
-        ON CONFLICT (task, scope) DO UPDATE SET
-          last_block = EXCLUDED.last_block, last_run_at = NOW()
-      `
-    } catch (err) {
-      console.warn(`[manifold-mints-to] ${artist}: cursor update failed ${err}`)
-    }
-    return { rpcCalls, rowsWritten: 0 }
+  if (pageKey) {
+    console.warn(`[manifold-mints-to] ${artist}: incomplete transfer history at page limit`)
+    return null
   }
 
-  // Filter to contracts the artist is the CREATOR/OWNER of, not just a
-  // recipient on. "Received a mint" alone would also catch collector
-  // purchases via public mint functions — that's not artist work, it's
-  // the artist as buyer.
-  //
-  // The cheap, definitive signal: contract.owner() == artist. Manifold
-  // Creator Core, OpenZeppelin Ownable, and most ERC-721/1155 platform
-  // contracts implement this. Multicall it for all unique contracts in
-  // one RPC call.
-  const uniqueContracts = Array.from(new Set(mints.map((m) => m.contract)))
-  const ownerByContract = await fetchContractOwners(uniqueContracts)
-  rpcCalls += Math.ceil(uniqueContracts.length / 250) // multicall batching
+  const result = await indexReceivedMints({ sql: workerSql, client: viemClient, artist, received: mints, head, key })
+  return result && { rpcCalls: rpcCalls + result.rpcCalls, rowsWritten: result.rowsWritten }
+}
 
-  const ownedContracts = new Set(
-    uniqueContracts.filter((c) => ownerByContract.get(c) === artist.toLowerCase()),
-  )
-  const filtered = mints.filter((m) => ownedContracts.has(m.contract))
-
-  console.log(
-    `[manifold-mints-to] ${artist}: ` +
-    `${mints.length} mints received → ${filtered.length} on contracts owned by artist ` +
-    `(${ownedContracts.size}/${uniqueContracts.length} contracts pass owner() check)`,
-  )
-
-  if (filtered.length === 0) return { rpcCalls, rowsWritten: 0 }
-  // Use filtered set from here on.
-  mints.length = 0
-  mints.push(...filtered)
+// A complete scan always advances the cursor, even when every mint was
+// a purchase. Otherwise the same wallets take all five onboarding slots.
+export async function indexReceivedMints({ sql, client, artist, received, head, key }: {
+  sql: Sql
+  client: PublicClient
+  artist: Address
+  received: MintRef[]
+  head: bigint
+  key?: string
+}): Promise<ManifoldScanResult | null> {
+  const uniqueContracts = Array.from(new Set(received.map((m) => m.contract)))
+  let owners: Map<string, string>
+  try {
+    owners = await fetchContractOwners(client, uniqueContracts, head)
+  } catch {
+    console.warn(`[manifold-mints-to] ${artist}: owner lookup failed, keeping cursor`)
+    return null
+  }
+  let rpcCalls = Math.ceil(uniqueContracts.length / 250)
+  const mints = received.filter(m => owners.get(m.contract) === artist.toLowerCase())
+  console.log(`[manifold-mints-to] ${artist}: ${received.length} mints received → ${mints.length} on contracts owned by artist`)
 
   // Batch metadata: getNFTMetadataBatch takes up to 100 tokens per call.
   type AlchemyMeta = {
@@ -843,7 +838,7 @@ export async function discoverMintsToArtist(args: {
   }
 
   const metadataByKey = new Map<string, AlchemyMeta>()
-  for (let i = 0; i < mints.length; i += 100) {
+  for (let i = 0; key && i < mints.length; i += 100) {
     const batch = mints.slice(i, i + 100).map((m) => ({
       contractAddress: m.contract,
       tokenId: m.tokenId,
@@ -879,7 +874,7 @@ export async function discoverMintsToArtist(args: {
   for (const m of mints) {
     const meta = metadataByKey.get(`${m.contract}:${m.tokenId}`)
     try {
-      await workerSql.begin(async (tx) => {
+      await sql.begin(async (tx) => {
         await tx`
           INSERT INTO artist_tokens
             (artist, contract, token_id, platform, mint_block, mint_log_index, first_seen_at)
@@ -911,23 +906,20 @@ export async function discoverMintsToArtist(args: {
       rowsWritten++
     } catch (err) {
       console.warn(`[manifold-mints-to] ${m.contract}/${m.tokenId}: ${err}`)
+      return null
     }
   }
 
-  // Advance the cursor to head so the next tick starts at the right place.
-  // Using head (not maxBlockSeen) so that we don't re-query the entire
-  // chain even if the most-recent mint we found was historical — the
-  // important thing is that we've now SEEN every mint up to head.
   try {
-    const head = await viemClient.getBlockNumber()
-    await workerSql`
+    await sql`
       INSERT INTO worker_cursors (task, scope, last_block, last_run_at)
-      VALUES (${TASK_NAME}, ${cursorScope}, ${head.toString()}::bigint, NOW())
+      VALUES (${TASK_NAME}, ${mintsToScope(artist)}, ${head.toString()}::bigint, NOW())
       ON CONFLICT (task, scope) DO UPDATE SET
-        last_block = EXCLUDED.last_block, last_run_at = NOW()
+        last_block = GREATEST(worker_cursors.last_block, EXCLUDED.last_block), last_run_at = NOW()
     `
   } catch (err) {
     console.warn(`[manifold-mints-to] ${artist}: cursor update failed ${err}`)
+    return null
   }
 
   return { rpcCalls, rowsWritten }

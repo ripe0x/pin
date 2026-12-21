@@ -96,10 +96,25 @@ const works = `
       AND ${live}
   )`
 
+// Wallet pages and directory covers must agree even when all we have
+// is historical mint data or stored media from an artist's collection.
+const artistCandidates = `
+  , candidates AS (
+    SELECT s.* FROM sources s JOIN participants r ON r.artist = s.artist
+    UNION ALL
+    SELECT m.contract, m.token_id, f.creator, f.platform, NULL, NULL, 4
+    FROM participants r JOIN factories f ON f.creator = r.artist
+    JOIN token_metadata m ON m.contract = f.collection
+    WHERE m.token_id ~ '^(0|[1-9][0-9]{0,77})$'
+      AND (m.image_url IS NOT NULL OR m.animation_url IS NOT NULL)
+  )`
+
 // Only artist-side PND actions qualify. The worker's known_artists view
 // also includes manual seeds and deployments on unrelated platforms.
 // House owners create listings, even when selling an approved owner's work.
 // Anyone can name a Surface owner, so require indexed owner confirmation.
+// Choose a live work before counting or paging. A collection deployment
+// alone and a listing of another artist's work provide no artist credit.
 const artists = `
   , activity(artist, block) AS (
     SELECT h.owner, greatest(h.created_at_block, a.created_at_block)
@@ -112,32 +127,21 @@ const artists = `
     SELECT artist, max(block) AS last_action FROM activity
     WHERE artist IS NOT NULL AND artist <> '${zeroAddress}'
     GROUP BY artist
-  ), inventory AS (
-    SELECT artist, platform, block FROM sources
-    UNION ALL SELECT creator, platform, NULL FROM factories
-    UNION ALL SELECT artist, 'surface', NULL FROM surface
-  ), directory AS (
-    SELECT artist, last_action, max(block) AS latest
-    FROM participants LEFT JOIN inventory USING (artist)
-    WHERE $1 = 'all' OR platform = $1
-    GROUP BY artist, last_action
-  )`
-
-// Wallet pages and directory covers must agree even when all we have
-// is historical mint data or stored media from an artist's collection.
-const artistCandidates = `
-  , candidates AS (
-    SELECT s.* FROM sources s JOIN results r ON r.artist = s.artist
-    UNION ALL
-    SELECT m.contract, m.token_id, f.creator, f.platform, NULL, NULL, 4
-    FROM results r JOIN factories f ON f.creator = r.artist
-    JOIN token_metadata m ON m.contract = f.collection
-    WHERE m.token_id ~ '^(0|[1-9][0-9]{0,77})$'
-      AND (m.image_url IS NOT NULL OR m.animation_url IS NOT NULL)
+  )
+  ${artistCandidates}, directory AS (
+    SELECT DISTINCT ON (artist) artist, p.last_action,
+           max(s.block) OVER (PARTITION BY artist) AS latest,
+           contract, token_id, platform,
+           coalesce(nullif(m.name, ''), c.name || ' #' || token_id) AS title
+    FROM candidates s JOIN participants p USING (artist)
+    LEFT JOIN token_metadata m USING (contract, token_id)
+    LEFT JOIN ${schema}.collections c ON c.collection = s.contract
+    WHERE ($1 = 'all' OR s.platform = $1) AND ${live}
+    ORDER BY artist, ${hasPreview} DESC, s.block DESC NULLS LAST, contract, token_id
   )`
 
 // $1 is a lowercase wallet. Preserve the platform tags used by Studio.
-export const storedArtistTokensSql = `${sources}, results AS (SELECT $1::text AS artist)
+export const storedArtistTokensSql = `${sources}, participants AS (SELECT $1::text AS artist)
   ${artistCandidates}
   SELECT DISTINCT ON (contract, token_id) contract, token_id,
          CASE s.platform
@@ -149,16 +153,6 @@ export const storedArtistTokensSql = `${sources}, results AS (SELECT $1::text AS
   FROM candidates s LEFT JOIN token_metadata m USING (contract, token_id)
   WHERE ${live}
   ORDER BY contract, token_id, s.priority, s.block, s.position, s.platform`
-
-const covers = `${artistCandidates}, covers AS (
-    SELECT DISTINCT ON (artist) artist, contract, token_id, platform,
-           coalesce(nullif(m.name, ''), c.name || ' #' || token_id) AS title
-    FROM candidates s LEFT JOIN token_metadata m USING (contract, token_id)
-    LEFT JOIN ${schema}.collections c ON c.collection = s.contract
-    WHERE ($1 = 'all' OR s.platform = $1) AND ${live}
-    ORDER BY artist, ${hasPreview} DESC, block DESC NULLS LAST, contract, token_id
-  )
-  SELECT r.*, c.contract, c.token_id, c.platform, c.title FROM results r LEFT JOIN covers c USING (artist)`
 
 const auctions = `
   SELECT r.*, a.seller, a.price, a.has_bid FROM results r
@@ -209,7 +203,7 @@ export function browseStatement(kind: Directory, query: BrowseQuery) {
     SELECT * FROM counted WHERE total > $4::bigint
     ORDER BY ${ordering(kind, query.sort)} LIMIT $3 OFFSET $4
   )
-  ${people ? covers : auctions}
+  ${people ? "SELECT * FROM results" : auctions}
   ORDER BY ${ordering(kind, query.sort)}`
   return { text, values: [query.platform, query.q, pageSize, (query.page - 1) * pageSize, solitudeArtist.name] }
 }

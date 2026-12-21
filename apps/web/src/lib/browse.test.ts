@@ -69,7 +69,7 @@ test("directory pagination and lookup on the real index", {
       }
       // Independently reconstruct public artist actions. A winning bid, an
       // external mint and a name on an unconfirmed collection don't qualify.
-      const expected = await tx.unsafe<{ artist: string }[]>(`
+      const actions = await tx.unsafe<{ artist: string }[]>(`
         WITH actions AS (
           SELECT owner AS artist, created_at_block AS block FROM ${schema}.pnd_houses
           UNION ALL SELECT h.owner, a.created_at_block
@@ -83,7 +83,22 @@ test("directory pagination and lookup on the real index", {
         )
         SELECT artist FROM actions WHERE artist <> '0x0000000000000000000000000000000000000000'
         GROUP BY artist ORDER BY max(block) DESC, artist`, [solitudeToken])
-      const participants = new Set(expected.map(r => r.artist))
+      // Check every result against the action set, then verify each
+      // exclusion against the wallet page's unpaginated inventory.
+      const all = browseStatement("artists", parseBrowse("artists", {}))
+      all.values[2] = actions.length + 1
+      const listed = await tx.unsafe<BrowseRow[]>(all.text, all.values)
+      const participants = new Set(actions.map(r => r.artist))
+      const eligible = new Set(listed.map(r => r.artist))
+      assert.ok(listed.every(r => r.artist && r.contract && r.token_id))
+      assert.deepEqual(listed.map(r => r.artist), [...participants].filter(a => eligible.has(a)))
+      const excluded = [...participants].filter(a => !eligible.has(a))
+      for (const address of excluded) {
+        assert.equal((await tx.unsafe(storedArtistTokensSql, [address])).length, 0, address)
+      }
+      if (excluded.length) {
+        assert.equal((await read("artists", { q: excluded[0], sort: "recent" })).length, 0)
+      }
       for (const kind of ["works", "artists"] as const) {
         const first = await read(kind, {})
         const second = await read(kind, { page: "2" })
@@ -91,15 +106,16 @@ test("directory pagination and lookup on the real index", {
           const credits = [...first, ...second].map(row => row.artist ?? row.contract)
           assert.equal(new Set(credits).size, 2 * pageSize)
         } else {
-          assert.equal(first[0].total, expected.length)
-          assert.deepEqual([...first, ...second].map(r => r.artist), [...participants].slice(0, 2 * pageSize))
+          assert.equal(first[0].total, eligible.size)
+          assert.deepEqual([...first, ...second].map(r => r.artist), [...eligible].slice(0, 2 * pageSize))
           const [outside] = await tx.unsafe(`
             SELECT creator FROM fnd_shared_mints_seed
             WHERE creator <> ALL($1::text[]) LIMIT 1`, [[...participants]])
           assert.ok(outside?.creator)
           assert.equal((await read("artists", { q: outside.creator, platform: "foundation" })).length, 0)
           const az = await read("artists", { sort: "az" })
-          assert.ok(az.every(r => r.artist && participants.has(r.artist)))
+          assert.equal(az[0].total, eligible.size)
+          assert.ok(az.every(r => r.contract && eligible.has(r.artist)))
         }
         const wallets = first.flatMap(row => row.artist?.startsWith("0x") ? [row.artist] : [])
         const identities = await tx`SELECT address, ens_name FROM ens_identities WHERE address = ANY(${wallets}::text[])`
@@ -146,7 +162,9 @@ test("directory pagination and lookup on the real index", {
       assert.ok(!ids.has("0x3b3ee1931dc30c1957379fac9aba94d1c48a5405:24450"))
       assert.ok(ids.has("0x3fc2620216c442a1566856707ebe9cdf99f21a7c:1"))
       const [artist] = await read("artists", { platform: "foundation", sort: "recent" })
-      assert.ok(artist.artist && participants.has(artist.artist))
+      assert.ok(artist.artist && eligible.has(artist.artist))
+      const foundation = await read("artists", { platform: "foundation" })
+      assert.ok(foundation.every(r => r.contract && r.platform === "foundation" && eligible.has(r.artist)))
       const covers = await tx.unsafe(storedArtistTokensSql, [artist.artist])
       assert.ok(covers.some(r => r.contract === artist.contract && r.token_id === artist.token_id))
       const matches = await read("artists", { q: artist.artist.toUpperCase() })
