@@ -4,34 +4,46 @@ import { expect, test } from "@playwright/test"
 // pnpm --filter @pin/web exec playwright test --config tests auction-diagram.spec.ts
 const home = process.env.PND_WEB_URL ?? "http://127.0.0.1:3000"
 
-test("each bid reaches the contract before both sites show the new price", async ({ page }) => {
+test("both bid paths reach the same contract and return to both sites once", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" })
   await page.goto(home, { waitUntil: "domcontentloaded" })
-  const diagram = page.getByRole("figure", { name: "Two sites share one auction" })
+  const diagram = page.locator("#artist-tools figure")
   await diagram.scrollIntoViewIfNeeded()
   await expect(diagram.locator("a, button, [tabindex], image, img, video")).toHaveCount(0)
-  const labels = () => diagram.locator("text").allTextContents()
-  const state = (sites: string, contract: string) =>
-    ["PND", sites, "Your site", sites, "Your auction contract", `Highest bid　${contract}`]
-  const poll = () => expect.poll(labels, { intervals: [50] })
-  await poll().toEqual(["PND", "—", "0.1 ETH", "Your site", "—", "Your auction contract", "Highest bid　—"])
-  await poll().toEqual(state("—", "0.1 ETH"))
-  await poll().toEqual(state("0.1 ETH", "0.1 ETH"))
-  await poll().toEqual(["PND", "0.1 ETH", "Your site", "0.1 ETH", "0.2 ETH", "Your auction contract", "Highest bid　0.1 ETH"])
-  await poll().toEqual(state("0.1 ETH", "0.2 ETH"))
-  await poll().toEqual(state("0.2 ETH", "0.2 ETH"))
+  const paths = diagram.locator("path[pathLength]")
+  const points = await paths.evaluateAll(elements => elements.map(element => {
+    const path = element as SVGPathElement
+    const { x, y } = path.getPointAtLength(path.getTotalLength())
+    return [x, y]
+  }))
+  expect(points).toHaveLength(2)
+  expect(points[0]).toEqual(points[1])
+
+  const active = () => expect.poll(() => paths.evaluateAll(elements =>
+    elements.map(el => Number(getComputedStyle(el).opacity) > 0)
+  ), { intervals: [50] })
+  await active().toEqual([true, false])
+  await active().toEqual([true, true])
+  await active().toEqual([false, true])
+  await active().toEqual([true, true])
+  await expect.poll(() => diagram.evaluate(el => el.getAnimations({ subtree: true }).length)).toBe(0)
 })
 
-test("reduced motion shows the complete example on mobile without playback", async ({ page }) => {
+test("signed-out visitors can set up a site without seeing editor links", async ({ page }) => {
+  await page.goto(home, { waitUntil: "domcontentloaded" })
+  const section = page.locator("#artist-tools")
+  await expect(section.getByRole("link", { name: "Set up your site" })).toHaveAttribute("href", "/sites")
+  await page.getByText("Do I need a website?", { exact: true }).click()
+  await expect(page.getByRole("link", { name: "Edit artist page" })).toHaveCount(0)
+})
+
+test("reduced motion shows the complete wireframes on mobile without prices", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" })
   await page.setViewportSize({ width: 375, height: 812 })
-  await page.goto(home)
-  const diagram = page.getByRole("figure", { name: "Two sites share one auction" })
+  await page.goto(home, { waitUntil: "domcontentloaded" })
+  const diagram = page.locator("#artist-tools figure")
   await diagram.scrollIntoViewIfNeeded()
-  await expect(diagram.getByRole("img")).toHaveAccessibleName(/0.1 ETH bid on PND.*0.2 ETH on your site/)
-  const prices = diagram.locator("text").filter({ hasText: "0.2 ETH" })
-  await expect(prices).toHaveCount(3)
-  // Sample while the first bid would be travelling to the contract.
-  await page.waitForTimeout(850)
-  await expect(prices).toHaveCount(3)
+  await expect(diagram.getByRole("img")).toHaveAccessibleName(/same auction through a contract you own/)
+  await expect(diagram.locator("text")).toHaveText(["PND", "Your site", "Your auction contract"])
   expect(await diagram.evaluate(el => el.getAnimations({ subtree: true }).length)).toBe(0)
 })

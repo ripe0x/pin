@@ -344,7 +344,6 @@
 .tools, .faq { background: var(--wash); }
 .tools {
   grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
-  grid-template-rows: 3fr 2fr;
   column-gap: 4vw;
   row-gap: 0;
   padding-block: clamp(45px, 5vw, 110px);
