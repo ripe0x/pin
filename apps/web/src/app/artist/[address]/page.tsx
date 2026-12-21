@@ -5,7 +5,10 @@ import { Suspense } from "react"
 import { redirect } from "next/navigation"
 import type { Address } from "viem"
 import { getArtistGalleryPage, getArtistIdentity, resolveEnsAddress } from "@/lib/artist-queries"
-import { getActiveAuctionCount } from "@/lib/auctions"
+import { getArtistFndAuctionMap, getArtistSovereignAuctionMap } from "@/lib/auctions"
+import { tokenKey } from "@/lib/artist-page"
+import { formatEther } from "viem"
+import Link from "next/link"
 import { getSovereignHouseOf } from "@/lib/sovereign-house"
 import { getCachedTokenRefs } from "@/lib/artist-cache"
 import { isCrawler } from "@/lib/crawler"
@@ -17,7 +20,6 @@ import { sql } from "@/lib/db"
 import { editorialPage, presentation } from "@/lib/artist-presentation"
 import { readArtistPage } from "@/lib/artist-page-store"
 import { Folio } from "@/components/artist-page/Folio"
-import { StudioBar } from "@/components/artist/StudioBar"
 
 const INITIAL_PAGE_SIZE = 24
 
@@ -100,72 +102,92 @@ export default async function ArtistPage({ params }: { params: Params }) {
 }
 
 async function ArtistPageBody({ address }: { address: string }) {
-  // Crawlers (Twitterbot, Discord, Slack, etc.) only need the OG metadata
-  // produced by `generateMetadata` — they don't render the gallery,
-  // can't bid, and don't care about live state. Skipping the body
-  // entirely keeps a burst of link-unfurl requests from cold-firing
-  // `getArtistGalleryPage` (token discovery + multicall enrichment) and
-  // `getActiveAuctionCount` (sovereign house log scan) per crawler hit.
-  // Real users land on the full path below.
-  if (await isCrawler()) {
-    return <ArtistCrawlerShell />
-  }
+  // Link previews need metadata only. Avoid loading the artist's full inventory for bots.
+  if (await isCrawler()) return <ArtistCrawlerShell />
 
-  // SSR only the first page: identity + first 24 tokens + active-auction
-  // count (null when the artist has no sovereign house). Subsequent gallery
-  // pages load client-side via /api/artist/[address]/tokens?page=N.
-  //
-  // Each expensive call is wrapped in `withSingleFlight` so that a burst
-  // of concurrent same-artist renders (e.g., a Discord/Twitter share that
-  // funnels 50 visitors at the same artist within seconds) collapses to
-  // one cold-cache fetch followed by N-1 cache hits, instead of N
-  // parallel RPC fan-outs racing each other to populate the same caches.
-  // `getArtistIdentity` is already cached and cheap, so it's left bare.
-  const [identity, firstPage, activeAuctionCount, sovereignHouse] = await Promise.all([
+  const [identity, firstPage] = await Promise.all([
     getArtistIdentity(address),
     withSingleFlight(`artist-gallery:${address.toLowerCase()}:0:${INITIAL_PAGE_SIZE}`, () =>
       getArtistGalleryPage(address, 0, INITIAL_PAGE_SIZE),
     ),
-    withSingleFlight(`artist-auctions:${address.toLowerCase()}`, () =>
-      getActiveAuctionCount(address),
-    ).catch(() => null),
-    getSovereignHouseOf(address).catch(() => null),
   ])
 
-  // Only surface the auction count when the artist has actually deployed a
-  // sovereign auction house — otherwise the indexer's "0 active auctions" is
-  // noise. null hides the element in ArtistHeader.
-  const activeAuctions = sovereignHouse ? activeAuctionCount : null
-  const { page } = await presentation(address, identity.displayName, firstPage.tokens)
-  const featured = page.items.length > 0
-  const records = (
-    <div className="py-10">
-      <ArtistHeader identity={identity} totalWorks={firstPage.total} activeAuctions={activeAuctions} />
-
-      <div className="mt-12">
-        <ArtistGallery artistAddress={address} initialPage={firstPage} />
-      </div>
-
-      <div className="mt-12">
-        <CatalogSection address={address as `0x${string}`} />
-      </div>
-    </div>
-  )
+  const { page, published, enabled } = await presentation(address, identity.displayName, firstPage.tokens)
+  // Respect an artist's opt-out even when their saved preferences fail to load.
+  const showAuctions = enabled && page.sales
+  const featured = published && page.items.some(item => item.visible)
   return (
     <>
       {featured && <Folio page={page} />}
       <section className="pnd-records">
-        <StudioBar artistAddress={address} />
-        {featured ? (
-          <details>
-            <summary>All indexed works ({firstPage.total})</summary>
-            {records}
-          </details>
-        ) : (
-          records
+        <ArtistHeader identity={identity} totalWorks={firstPage.total} featured={featured} />
+        {showAuctions && (
+          <Suspense fallback={null}>
+            <ArtistAuctions address={address} />
+          </Suspense>
         )}
+        <div className="mt-10">
+          <ArtistGallery artistAddress={address} initialPage={firstPage} showAuctions={showAuctions} />
+        </div>
+        <div className="mt-12">
+          <CatalogSection address={address as Address} />
+        </div>
       </section>
     </>
+  )
+}
+
+// The auction maps cover everything for sale by this wallet. Intersect with
+// the artist's full index so collected pieces aren't presented as their work.
+async function ArtistAuctions({ address }: { address: string }) {
+  const [refs, sovereign, foundation] = await Promise.all([
+    getCachedTokenRefs(address),
+    getArtistSovereignAuctionMap(address).catch(() => null),
+    getArtistFndAuctionMap(address).catch(() => null),
+  ])
+  const lots = refs.flatMap((ref) => {
+    const id = tokenKey(ref)
+    const auction = sovereign?.[id] ?? foundation?.[id]
+    if (!auction || auction.bucket === "ending") return []
+    return [{ ...ref, id, auction }]
+  })
+  if (!lots.length && sovereign && foundation) return null
+
+  // Fetch names only. Returning full media for every listing can dwarf the
+  // first page of works, especially for artists who publish onchain programs.
+  const house = sovereign && Object.keys(sovereign).length ? await getSovereignHouseOf(address).catch(() => null) : null
+  const names = sql && lots.length ? await sql<{ contract: string; token_id: string; name: string }[]>`
+    SELECT contract, token_id, name FROM token_metadata
+    WHERE (contract, token_id) IN (
+      SELECT * FROM unnest(${lots.map(lot => lot.contract.toLowerCase())}::text[], ${lots.map(lot => lot.tokenId)}::text[])
+    )
+  `.catch(() => []) : []
+  const titles = new Map(names.map(row => [row.contract + ":" + row.token_id, row.name]))
+  const rows = lots.map(({ contract, tokenId, collectionName, id, auction }) => {
+    const reserve = auction.bucket === "listed"
+    return (
+      <Link key={id} href={`/${contract}/${tokenId}`} prefetch={false}
+        className="flex flex-wrap items-baseline justify-between gap-2 py-3 border-b border-[var(--rule)]">
+        <span className="break-words min-w-0">{titles.get(id) || `${collectionName || shortAddress(contract)} #${tokenId}`}</span>
+        <span>{reserve ? "Reserve" : "Top bid"} {formatEther(BigInt(reserve ? auction.reservePrice : auction.amount))} ETH ↗</span>
+      </Link>
+    )
+  })
+  return (
+    <section className="mt-10">
+      <div className="flex items-baseline gap-4">
+        <h2 className="text-2xl">Current auctions</h2>
+        {house && <a className="text-sm" href={`https://evm.now/address/${house}`} target="_blank" rel="noreferrer">Auction house ↗</a>}
+      </div>
+      {(!sovereign || !foundation) && <p className="text-sm">Some auctions could not load.</p>}
+      {rows.slice(0, 5)}
+      {rows.length > 5 && (
+        <details className="mt-4">
+          <summary>Show {rows.length - 5} more</summary>
+          {rows.slice(5)}
+        </details>
+      )}
+    </section>
   )
 }
 

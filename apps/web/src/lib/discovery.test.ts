@@ -1,6 +1,6 @@
 import { test } from "node:test"
 import { strict as assert } from "node:assert"
-import { arrangeGallery, preview, profile, distinctWorks, mintLine, surfaceMintState } from "./discovery.ts"
+import { arrangeGallery, preview, profile, mintLine, surfaceMintState } from "./discovery.ts"
 import { editorialWorks } from "./discovery-editorial.ts"
 
 test("the central work keeps its proportions and position for mixed formats", () => {
@@ -46,7 +46,7 @@ test("gallery shows both sides with mixed orientation on wide screens", () => {
 
 test("editorial selections link to real work pages with distinct creator links", () => {
   const works = editorialWorks()
-  assert.equal(distinctWorks([...works, ...works]).length, works.length)
+  assert.equal(new Set(works.map(work => work.href.toLowerCase())).size, works.length)
   for (const work of works) {
     assert.ok(work.artist)
     assert.match(work.image, /^(https:\/\/|\/)/)

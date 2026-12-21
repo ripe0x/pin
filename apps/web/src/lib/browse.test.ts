@@ -4,7 +4,7 @@ import postgres from "postgres"
 import { browseHref, pageSize, parseBrowse, type Directory, type Params } from "./browse.ts"
 import { browseStatement, type BrowseRow } from "./browse-query.ts"
 
-test("page and view links preserve literal searches, filters, and directory-specific ordering", () => {
+test("pagination preserves searches, filters and ordering but drops retired view controls", () => {
   for (const kind of ["works", "artists"] as const) {
     assert.equal(browseHref(kind, parseBrowse(kind, {})), "/" + kind)
     const query = parseBrowse(kind, {
@@ -12,8 +12,8 @@ test("page and view links preserve literal searches, filters, and directory-spec
       sort: kind === "works" ? "oldest" : "recent",
     })
     assert.equal(query.q, "A & B + 50%_#1")
-    assert.equal(query.view, kind === "works" ? "index" : "wall")
     const href = new URL(browseHref(kind, query), "https://pnd.fyi")
+    assert.equal(href.searchParams.has("view"), false)
     assert.deepEqual(parseBrowse(kind, Object.fromEntries(href.searchParams)), query)
     const { text, values } = browseStatement(kind, query)
     assert.equal(text.includes(query.q), false)
@@ -26,6 +26,7 @@ test("invalid or repeated controls cannot select an arbitrary order or offset", 
     assert.deepEqual(parseBrowse("artists", { sort: "newest", page, q: ["a", "b"], platform: "x" }),
       parseBrowse("artists", {}))
   }
+  assert.deepEqual(parseBrowse("artists", { sort: "za" }), parseBrowse("artists", {}))
   const works = parseBrowse("works", { sort: "az", q: "x\0" + "y".repeat(200) })
   assert.equal(works.sort, "preview")
   assert.equal(works.q, "x" + "y".repeat(127))

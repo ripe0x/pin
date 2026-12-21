@@ -1,3 +1,4 @@
+import Link from "next/link"
 import { notFound } from "next/navigation"
 import { DeployHouseCTA } from "@/components/auction/DeployHouseCTA"
 import { StartSingleAuctionCard } from "@/components/auction/StartSingleAuctionCard"
@@ -28,13 +29,12 @@ export default async function StudioAuctionsPage({
   return (
     <div className="space-y-6">
       <header className="space-y-1.5">
-        <h2 className="pnd-tool-heading">
-          Your auction house
-        </h2>
-        <p className="text-sm text-gray-500 leading-relaxed">
-          A Sovereign auction house is your own contract — 0% fees,
-          settlement straight to your wallet, no platform in between.
-        </p>
+        <h2 className="pnd-tool-heading">Sales</h2>
+        <nav className="flex flex-wrap gap-x-6 gap-y-3 pt-3 underline" aria-label="Sales">
+          <Link prefetch={false} href={`/studio/${address}/listings`}>Foundation and SuperRare listings</Link>
+          <Link href="/sites">Run your own auction site</Link>
+          <Link href="/auctions#auction-guide">How auctions work</Link>
+        </nav>
       </header>
 
       {/* Renders only when the V2 factory is live and a V1 house exists. */}

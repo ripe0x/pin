@@ -14,6 +14,7 @@
  *    JSON objects (no bigint), so they hash deterministically; revisiting
  *    page N for the same artist hits the cache.
  */
+import { uniqueWorks } from "./work-sources"
 import { unstable_cache } from "next/cache"
 import {
   discoverArtistTokenRefs,
@@ -49,13 +50,14 @@ export class EnrichmentEmpty extends Error {
 // new tag).
 export const getCachedTokenRefs = unstable_cache(
   async (artistAddress: string): Promise<TokenRef[]> =>
-    filterOutBurnedRefs(await discoverArtistTokenRefs(artistAddress)),
+    filterOutBurnedRefs(uniqueWorks(await discoverArtistTokenRefs(artistAddress))),
+  // v8: count a mint only once across overlapping sources.
   // v7: drop burned/nonexistent tokens from refs so they leave both the
   // gallery and the "N indexed works" count.
   // v6: seed-backed discovery for unadmitted artists (FND shared mints +
   // on-demand collection enumeration) — clears every cached empty-refs
   // entry written while those artists had no indexed rows.
-  ["artist-token-refs", "v7"],
+  ["artist-token-refs", "v8"],
   { revalidate: 86_400, tags: ["artist-refs"] },
 )
 

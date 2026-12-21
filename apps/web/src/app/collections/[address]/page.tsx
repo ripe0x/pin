@@ -882,8 +882,6 @@ export default async function CollectionPage({
               <CollectionMintHistory history={history} chainId={PND_CHAIN_ID} />
             </div>
             <div className="py-5 space-y-2 text-[11px] font-mono">
-              <Fact label="Contract" value={shortAddress(addr)} />
-              <Fact label="Standard" value="ERC721" />
               <Fact label="Owner" value={shortAddress(c.owner)} />
               <Fact
                 label="Renderer"
@@ -911,8 +909,6 @@ export default async function CollectionPage({
                 label="Referral share"
                 value={`${formatBps(c.sale?.referralShareBps ?? REFERRAL_SHARE_BPS)} (to the referrer)`}
               />
-              <Fact label="Pricing" value={strategy ? "Live strategy" : "Fixed"} />
-              <Fact label="Sale mode" value={pooled ? "Pooled (via minter)" : "Sequential"} />
               <Fact
                 label="Payout"
                 value={
@@ -921,24 +917,31 @@ export default async function CollectionPage({
                     : shortAddress(c.sale.payout)
                 }
               />
-              <div className="flex items-center gap-4 pt-1">
-                <a
-                  href={evmNowAddressUrl(addr, PND_CHAIN_ID)}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="text-[10px] uppercase tracking-wider text-gray-400 underline hover:text-fg"
-                >
-                  View contract ↗
-                </a>
-                <a
-                  href={openSeaAddressUrl(addr, PND_CHAIN_ID)}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="text-[10px] uppercase tracking-wider text-gray-400 underline hover:text-fg"
-                >
-                  OpenSea ↗
-                </a>
-              </div>
+              <details>
+                <summary className="cursor-pointer py-2">Contract details</summary>
+                <Fact label="Contract" value={shortAddress(addr)} />
+                <Fact label="Standard" value="ERC721" />
+                <Fact label="Pricing" value={strategy ? "Live strategy" : "Fixed"} />
+                <Fact label="Sale mode" value={pooled ? "Pooled (via minter)" : "Sequential"} />
+                <div className="flex items-center gap-4 pt-1">
+                  <a
+                    href={evmNowAddressUrl(addr, PND_CHAIN_ID)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-[10px] uppercase tracking-wider text-gray-400 underline hover:text-fg"
+                  >
+                    View contract ↗
+                  </a>
+                  <a
+                    href={openSeaAddressUrl(addr, PND_CHAIN_ID)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-[10px] uppercase tracking-wider text-gray-400 underline hover:text-fg"
+                  >
+                    OpenSea ↗
+                  </a>
+                </div>
+              </details>
             </div>
           </div>
         </section>

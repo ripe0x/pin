@@ -152,7 +152,7 @@ const auctions = `
 function ordering(kind: Directory, sort: string) {
   if (kind === "artists") {
     if (sort === "recent") return "latest DESC NULLS LAST, artist"
-    return `lower(display_name) ${sort === "za" ? "DESC" : "ASC"} NULLS LAST, artist ${sort === "za" ? "DESC" : "ASC"}`
+    return "lower(display_name) ASC NULLS LAST, artist"
   }
   const ties = 'contract COLLATE "C", length(token_id), token_id COLLATE "C"'
   if (sort === "title") return "lower(title) NULLS LAST, " + ties

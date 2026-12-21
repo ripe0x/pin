@@ -1,10 +1,10 @@
 "use client"
 
-import { useEffect, useRef, useState, type CSSProperties } from "react"
+import { useEffect, useRef, useState } from "react"
 import Link from "next/link"
 import { httpsLink, selected, type ArtistPage, type PageWork } from "@/lib/artist-page"
 import { Art, Still } from "./Art"
-import { Icon, Panel, SaveArtist } from "./PageChrome"
+import { Icon, Panel } from "./PageChrome"
 import "./folio.css"
 
 export { Still }
@@ -26,7 +26,7 @@ export function Folio({
   const [chosen, choose] = useState("")
   const [zoom, expand] = useState(false)
   const [playing, play] = useState("")
-  const [share, report] = useState("Share")
+  const [share, report] = useState("Copy artist link")
   const touch = useRef<number | null>(null)
   const index = Math.max(
     0,
@@ -65,7 +65,6 @@ export function Folio({
     )
   const website = httpsLink(page.url),
     extra = httpsLink(page.extra)
-  const lots = page.sales ? list.filter((w) => w.auction) : []
   const canPlay = work.program || work.programUrl || work.video
   const nameStyle = /\S{17}/.test(page.name) ? "longName" : /\S{14}/.test(page.name) ? "mediumName" : ""
   const origin = editorial ? "Work description" : "Artist’s note"
@@ -143,11 +142,6 @@ export function Folio({
           <div className="pieceWords">
             <small>{origin}</small>
             <blockquote>{work.text}</blockquote>
-            {work.url && !mini && (
-              <a className="noteOrigin" href={work.url}>
-                On <em>{title}</em> <Icon name="open" />
-              </a>
-            )}
           </div>
         )}
         {page.address === "anton-dubrovin" && (
@@ -187,7 +181,6 @@ export function Folio({
           )}
           {!preview && (
             <div className="creditActions">
-              <SaveArtist id={page.address} name={page.name} />
               <button
                 onClick={async () => {
                   try {
@@ -210,92 +203,6 @@ export function Folio({
   return (
     <div className={mini ? "miniFolio" : "artistPage"}>
       {gallery}
-      {!mini && multi && (
-        <section className="printRoom">
-          <div className="roomHeading">
-            <h2>Selected works</h2>
-            <span>{list.length} works</span>
-          </div>
-          <div className="printGrid" style={{ "--n": Math.min(5, list.length) } as CSSProperties}>
-            {list.map((w, i) => (
-              <div className="printSlot" key={w.id}>
-                <button
-                  className="printLink"
-                  onClick={() => {
-                    move(i)
-                    expand(true)
-                  }}
-                >
-                  <span>
-                    <Still work={w} />
-                  </span>
-                  <b>
-                    {w.title}
-                    <Icon name="zoom" />
-                  </b>
-                </button>
-                {w.text && <p>{w.text}</p>}
-                {w.url && (
-                  <a className="workRecord" href={w.url}>
-                    Work details <Icon name="arrow" />
-                  </a>
-                )}
-              </div>
-            ))}
-          </div>
-        </section>
-      )}
-      {!mini && lots.length > 0 && (
-        <section className="artistSales">
-          <h2>Auctions</h2>
-          <div>
-            {lots.map((w) => (
-              <a key={w.id} href={w.url} className="auctionLine">
-                <Still work={w} />
-                <span>{w.title}</span>
-                <span>
-                  {w.auction?.label} {w.auction?.value}
-                </span>
-                <Icon name="arrow" />
-              </a>
-            ))}
-          </div>
-        </section>
-      )}
-      {!mini && (/^0x[a-f0-9]{40}$/.test(page.address) || website || extra) && (
-        <section className="artistInfo">
-          <h2>Artist links</h2>
-          <div>
-            {website && (
-              <a className="row" href={website} target="_blank" rel="noreferrer">
-                Website <Icon name="open" />
-              </a>
-            )}
-            {extra && (
-              <a className="row" href={extra} target="_blank" rel="noreferrer">
-                {page.label || new URL(extra).hostname}
-                <Icon name="open" />
-              </a>
-            )}
-            {/^0x[a-f0-9]{40}$/.test(page.address) && (
-              <>
-                <a
-                  className="row"
-                  href={"https://etherscan.io/address/" + page.address}
-                  target="_blank"
-                  rel="noreferrer"
-                >
-                  Artist wallet <span>{page.address}</span>
-                  <Icon name="open" />
-                </a>
-                <a className="row" href={`/catalog/${page.address}`}>
-                  Onchain catalog <Icon name="arrow" />
-                </a>
-              </>
-            )}
-          </div>
-        </section>
-      )}
       {zoom && (
         <Panel title={title} close={() => expand(false)} wide>
           <div className="artFocus">

@@ -2,114 +2,45 @@ import type { Metadata } from "next"
 import Link from "next/link"
 import { Suspense } from "react"
 import { Arrow, WorkCard } from "@/components/discovery/Artwork"
-import { Hosting, Notes, Solitude, Homage } from "@/components/discovery/Features"
+import { Solitude } from "@/components/discovery/Features"
 import { Gallery } from "@/components/discovery/Gallery"
-import { ActivityFeed } from "@/components/home/v2/ActivityFeed"
-import { discovery, hasIndex } from "@/lib/discovery-data"
-import { getVenueModel } from "@/lib/landing-venue"
+import { featuredAuctions } from "@/lib/discovery-data"
+import { editorialWorks } from "@/lib/discovery-editorial"
 import s from "@/components/discovery/discovery.module.css"
 
 export const metadata: Metadata = {
   title: "Tools for independent artists",
-  description: "Explore art, auctions and collections. Publish an artist page, run auctions and release generative art with your own contracts.",
+  description: "Explore art, auctions and releases. Run auctions and release generative art with your own contracts.",
 }
 
 export const dynamic = "force-dynamic"
 
-const questions = [
-  ["What happens if PND goes offline?", "Your contracts stay on Ethereum. A gallery you host yourself can stay online. Keep copies of your files and check which services your artwork uses.", "/dependency", "Open dependency report"],
-  ["Do I need a website?", "No. Connect your wallet to publish indexed works on PND. You can also download your gallery and host it on your own domain.", "/studio/page-editor", "Edit artist page"],
-  ["How do I run my own auction?", "Create an auction house with your wallet, choose a work and set the reserve and duration. Collectors can bid on PND. To accept bids on your own site, fork and deploy the open-source template.", "/auction/new", "Start an auction"],
-  ["Can I release generative art?", "Yes. A generative collection needs a renderer, the program that draws each work. Deploy a compatible renderer, then connect it in the studio.", "/studio/create", "Create a collection"],
-  ["What should I save for a generative work?", "Save the source code, the libraries it uses, the seed for each work and a reference image. Include instructions for running it.", "/docs/surface/guides/surface-v2", "Surface guide"],
-  ["Can I use the auction template for a mint?", "The auction template supports bidding. A collection mint needs its own sale contract and mint page.", "/sites", "How artist sites work"],
-]
-
-async function RecentReleases() {
-  const model = await getVenueModel().catch(() => null)
-  if (!model?.recent.length) return null
+async function Auctions() {
+  const auctions = await featuredAuctions()
+  if (!auctions?.length) return null
   return (
-    <section className={s.releases}>
-      <h3>Recent releases</h3>
-      <div>
-        {model.recent.map(release => (
-          <Link key={release.address} href={release.href} prefetch={false}>
-            <span>{release.name}</span><Arrow />
-          </Link>
-        ))}
-        <Link href="/collections">All collections <Arrow /></Link>
+    <section className={s.section} id="available-now">
+      <div className={s.head}>
+        <h2>Open auctions</h2>
+        <Link href="/auctions">All auctions <Arrow /></Link>
+      </div>
+      <div className={s.auctions}>
+        {auctions.slice(0, 4).map(work => <WorkCard work={work} key={work.href} />)}
       </div>
     </section>
   )
 }
 
-export default async function HomePage() {
-  const { works, auctions } = await discovery()
-  const gallery = works.filter(work => work.artist)
-  const notes = gallery.filter(work => work.note).sort((a, b) => Number(b.href.endsWith("/75709")) - Number(a.href.endsWith("/75709")))
-  const solitude = gallery.find(work => work.href === "/mint/form-of-solitude")
-  const homage = gallery.find(work => work.href === "/collections/homage")
+export default function HomePage() {
+  const works = editorialWorks()
+  const solitude = works.find(work => work.href === "/mint/form-of-solitude")
   return (
     <>
-      <Gallery works={gallery} />
+      <h1 className="sr-only">PND · Featured artwork</h1>
+      <Gallery works={works} />
       <div className={s.landing}>
-        <section id="artist-tools" className={s.tools}>
-          <div>
-            <h1>Own the systems<br /><i>around your work.</i></h1>
-            <p>Use PND to publish your work, release collections, and run auctions. As you take on more yourself, you can keep the same contracts and rely less on PND.</p>
-            <div className={s.explain}>
-              <strong>One auction on two sites</strong>
-              <p>A collector can bid on PND and another can outbid them on your site. Your auction house on Ethereum records both bids.</p>
-            </div>
-            <div className={s.actions}>
-              <Link href="/studio/page-editor">Edit artist page <Arrow /></Link>
-              <Link href="/sites">Set up your site <Arrow /></Link>
-            </div>
-          </div>
-          <Hosting work={gallery[0]} />
-        </section>
-        <Notes works={notes} />
-        {solitude ? <Solitude work={solitude} /> : homage && <Homage work={homage} />}
-        <section className={s.section} id="available-now">
-          <div className={s.head}>
-            <h2>{auctions?.length ? "Selected auctions" : "Auctions"}</h2>
-            <Link href="/auctions">All auctions <Arrow /></Link>
-          </div>
-          {auctions?.length ? (
-            <div className={s.auctions}>
-              {auctions.slice(0, 4).map(work => <WorkCard work={work} key={work.href} />)}
-            </div>
-          ) : (
-            <div className={s.noAuctions}>
-              <p>{auctions ? "No auctions are open right now." : "Live auction data is unavailable."}</p>
-              <Link href="/collections">Browse collections <Arrow /></Link>
-            </div>
-          )}
-          {hasIndex && <Suspense fallback={null}><RecentReleases /></Suspense>}
-          {hasIndex && (
-            <details className={s.feed}>
-              <summary>Latest activity</summary>
-              <Suspense fallback={<p>Loading activity…</p>}><ActivityFeed /></Suspense>
-            </details>
-          )}
-        </section>
-        <section className={s.faq}>
-          <div>
-            <h2>Artist <i>FAQ</i></h2>
-            <p>Artist sites, contracts, and generative art.</p>
-            <Link href="/studio">Open artist studio <Arrow /></Link>
-            <Link href="/about">About PND <Arrow /></Link>
-          </div>
-          <div>
-            {questions.map(([title, answer, href, action]) => (
-              <details key={title}>
-                <summary>{title}</summary>
-                <p>{answer}</p>
-                <Link href={href}>{action} <Arrow /></Link>
-              </details>
-            ))}
-          </div>
-        </section>
+        {solitude && <Solitude work={solitude} />}
+        <Suspense fallback={null}><Auctions /></Suspense>
       </div>
     </>
   )

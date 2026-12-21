@@ -2,7 +2,6 @@ import "server-only"
 import { cache } from "react"
 import { sql } from "./db"
 import { parseSelection, type Selection } from "./artist-page"
-import { getDisplayMedia } from "./display-media"
 import type { PageChange } from "./artist-page-signature"
 
 export const readArtistPage = cache(async (address: string) => {
@@ -35,51 +34,4 @@ export async function saveArtistPage({ address, selection, revision }: PageChang
         revision = revision + 1, updated_at = now()
         WHERE address = ${address} AND revision = ${revision} RETURNING revision`
   return result.length > 0
-}
-
-export async function publishedArtists() {
-  if (!sql) return []
-  try {
-    // Pick a cover in the artist's order without fetching up to 2,400
-    // original media documents into the home page.
-    const rows = await sql<
-      { address: string; selection: Selection; contract: string; token_id: string; name: string }[]
-    >`
-      SELECT p.address,p.selection,cover.contract,cover.token_id,cover.name
-      FROM (SELECT address,selection FROM public.artist_pages WHERE selection IS NOT NULL
-        ORDER BY updated_at DESC LIMIT 100) p
-      CROSS JOIN LATERAL (
-        SELECT m.contract,m.token_id,m.name FROM jsonb_array_elements(p.selection->'items') WITH ORDINALITY s(item,position)
-        JOIN token_metadata m ON m.contract=split_part(s.item->>'id',':',1)
-          AND m.token_id=split_part(s.item->>'id',':',2)
-        WHERE NOT coalesce(m.burned,false) AND
-          (m.image_url ~* '^(https://|ipfs://|ar://|data:image/)' OR
-           (nullif(m.image_url,'') IS NULL AND m.animation_url ~* '^(https://|ipfs://|ar://)'))
-        ORDER BY s.position LIMIT 1
-      ) cover`
-    const media = await getDisplayMedia(
-      rows.map((row) => ({ contract: row.contract, tokenId: row.token_id })),
-    )
-    return rows.flatMap(({ address, selection, contract, token_id: tokenId, name: title }) => {
-      const { name, items } = parseSelection(selection)
-      const id = contract + ":" + tokenId
-      const display = media.get(id)
-      if (!display || display.kind === "none") return []
-      const poster = display.kind === "video" && display.poster
-      return [
-        {
-          address,
-          name,
-          title: title || "#" + tokenId,
-          image: poster || display.src,
-          thumbnailKey: display.thumbnailKey,
-          video: display.kind === "video" && !poster,
-          note: items.find((w) => w.id === id)?.text,
-          href: `/${contract}/${tokenId}`,
-        },
-      ]
-    })
-  } catch {
-    return []
-  }
 }

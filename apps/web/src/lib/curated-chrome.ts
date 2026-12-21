@@ -87,27 +87,21 @@ export function chromeForPath(pathname: string): SiteChrome {
 // The Studio strip and the owner tools use the same section for a deep link.
 export function studioSection(path: string) {
   const page = path.split("?")[0].replace(/\/$/, "")
-  if (page === "/auction/new" || page === "/delist") return "Auctions"
-  if (page === "/studio/create") return "Collections"
-  if (page === "/sites") return "Sites"
-  if (page === "/muri" || page === "/preserve") return "My work"
-  if (page === "/dependency" || page.startsWith("/dependency/")) return "Dependencies"
-  if (page === "/studio/page-editor") return "Artist page"
+  if (["/auction/new", "/delist", "/sites", "/studio/sales"].includes(page)) return "Sales"
+  if (["/studio/create", "/studio/collections"].includes(page)) return "Collections"
+  if (/^\/(muri|preserve|dependency)(\/|$)/.test(page)) return "My work"
   if (page !== "/studio" && !page.startsWith("/studio/")) return null
   switch (page.split("/")[3]) {
-    case "artist-page":
-      return "Artist page"
     case "auctions":
     case "listings":
     case "migrate":
-      return "Auctions"
+    case "site":
+      return "Sales"
     case "collections":
     case "create":
     case "mint-gate":
     case "sale":
       return "Collections"
-    case "site":
-      return "Sites"
     default:
       return "My work"
   }
@@ -117,6 +111,6 @@ export function discoverSection(path: string) {
   const page = path.split("?")[0].replace(/\/$/, "")
   if (page.startsWith("/artist/")) return "/artists"
   if (page.startsWith("/auction/")) return "/auctions"
-  if (page.startsWith("/collections/")) return "/collections"
+  if (page.startsWith("/mint/") || page.startsWith("/collections/")) return "/collections"
   return page
 }

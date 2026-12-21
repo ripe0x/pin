@@ -10,14 +10,13 @@ export const platforms = [
   ["other", "Other"],
 ] as const
 export const workSorts = [
-  ["preview", "Previews first"],
+  ["preview", "Default order"],
   ["newest", "Newest mints"],
   ["oldest", "Oldest mints"],
   ["title", "Title A–Z"],
 ] as const
 export const artistSorts = [
   ["az", "Name A–Z"],
-  ["za", "Name Z–A"],
   ["recent", "Latest mint"],
 ] as const
 
@@ -27,7 +26,6 @@ export type BrowseQuery = {
   platform: string
   sort: string
   page: number
-  view: "wall" | "index"
 }
 export type Params = Record<string, string | string[] | undefined>
 
@@ -39,7 +37,6 @@ export function parseBrowse(kind: Directory, params: Params): BrowseQuery {
     platform: platforms.find(([id]) => id === params.platform)?.[0] ?? "all",
     sort: sorts.find(([id]) => id === params.sort)?.[0] ?? sorts[0][0],
     page: page > 0 && Number.isSafeInteger(page * pageSize) ? page : 1,
-    view: kind === "works" && params.view === "index" ? "index" : "wall",
   }
 }
 
@@ -48,7 +45,6 @@ export function browseHref(kind: Directory, query: BrowseQuery) {
   if (query.q) params.set("q", query.q)
   if (query.platform !== "all") params.set("platform", query.platform)
   if (query.sort !== (kind === "works" ? workSorts : artistSorts)[0][0]) params.set("sort", query.sort)
-  if (kind === "works" && query.view === "index") params.set("view", "index")
   if (query.page !== 1) params.set("page", String(query.page))
   return "/" + kind + (params.size ? "?" + params : "")
 }

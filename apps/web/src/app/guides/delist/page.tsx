@@ -1,7 +1,7 @@
 import { ToolHeader, ToolPage } from "@/components/artist-page/ToolPage"
 import type { Metadata } from "next"
 
-const TITLE = "Cancel marketplace listings in one transaction"
+const TITLE = "Cancel marketplace listings"
 const DESCRIPTION =
   "How the bulk delist tool works across Foundation and SuperRare, which listings it can cancel, and what the tool costs (gas only, no fees)."
 
@@ -19,23 +19,9 @@ export const metadata: Metadata = {
 export default function DelistGuidePage() {
   return (
     <ToolPage as="article">
-      <ToolHeader title="Cancel marketplace listings in one transaction">
-        <p>
-          The bulk delist tool reads your active listings off the
-          Foundation and SuperRare contracts and lets you cancel them
-          in one batched transaction. You pay gas. There are no fees,
-          and nothing routes through this site.
-        </p>
-        <p className="text-base text-fg-muted leading-relaxed">
-          Try it at{" "}
-          <a
-            href="/delist"
-            className="underline hover:text-fg transition-colors"
-          >
-            /delist
-          </a>
-          .
-        </p>
+      <ToolHeader title="Cancel marketplace listings">
+        <p>Choose the Foundation or SuperRare listings to cancel. The number of signatures depends on your wallet and how many listings you select.</p>
+        <a href="/delist" className="underline">Review listings →</a>
       </ToolHeader>
 
       <section className="pnd-tool-section space-y-4">
@@ -43,9 +29,7 @@ export default function DelistGuidePage() {
           What it cancels
         </h2>
         <p className="text-base text-fg-muted leading-relaxed">
-          The tool scans the marketplace contracts directly and
-          surfaces every listing the connected wallet still owns. Today
-          it supports:
+          You can cancel the following listings.
         </p>
         <ul className="text-base text-fg-muted leading-relaxed list-disc pl-6 space-y-2">
           <li>
@@ -56,34 +40,14 @@ export default function DelistGuidePage() {
           <li>Foundation buy-now listings.</li>
           <li>SuperRare V2 auctions.</li>
         </ul>
-        <p className="text-base text-fg-muted leading-relaxed">
-          More platforms can be added as adapters. The cancel
-          dispatcher is platform-aware, so any marketplace whose cancel
-          path is exposed onchain can be plugged in.
-        </p>
       </section>
 
       <section className="pnd-tool-section space-y-4">
         <h2 className="pnd-tool-heading">
-          One signature, many cancels
+          What you sign
         </h2>
         <p className="text-base text-fg-muted leading-relaxed">
-          Each cancel is a separate contract call. Cancelling ten
-          listings would normally mean signing ten transactions.
-        </p>
-        <p className="text-base text-fg-muted leading-relaxed">
-          Smart wallets that support EIP-5792 batched calls,
-          including Coinbase Smart Wallet, Safe, and any EIP-7702
-          delegated wallet, can bundle all of those cancels into a
-          single signature. The tool detects this automatically and
-          submits one bundle.
-        </p>
-        <p className="text-base text-fg-muted leading-relaxed">
-          Wallets that do not support batching (MetaMask, Rabby, Frame,
-          and most hardware-wallet setups) get the same outcome
-          sequentially. You sign one cancel at a time and the tool
-          surfaces per-listing progress with links to each transaction
-          on Etherscan.
+          Each cancellation calls a marketplace contract. Wallets that support batching can group multiple calls in a signature. Large selections may need several batches. With other wallets, you sign each cancellation separately.
         </p>
       </section>
 
@@ -136,8 +100,7 @@ export default function DelistGuidePage() {
           What happens if this site goes away
         </h2>
         <p className="text-base text-fg-muted leading-relaxed">
-          The cancel function on each marketplace contract is public
-          and permissionless. You can call it from a block explorer
+          You can still cancel a listing from the listing wallet using a block explorer
           or any wallet&rsquo;s contract-interaction view. This tool
           is a convenience layer that finds the right contracts and
           batches the calls. It is not in the path of the

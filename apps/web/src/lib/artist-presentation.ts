@@ -51,7 +51,7 @@ export async function presentationWorks(tokens: GalleryItem[]): Promise<PageWork
     const original = media.get(tokenKey(token))
     const animationUrl = original?.animationUrl
     const work = fromToken({ ...token, imageUrl: original?.imageUrl || token.imageUrl, animationUrl })
-    // Fetch large inline programs on Play or Download only.
+    // Fetch large inline programs on Play only.
     if (work.program) {
       work.programUrl = "/api/artwork-program" + work.url
       delete work.program
@@ -78,8 +78,8 @@ export async function presentation(
     ? all
     : selection
       ? all.filter((t) => selection.items.some((w) => w.id === tokenKey(t)))
-      : all.slice(0, 5)
-  base.items = (await presentationWorks(chosen)).map((w, i) => ({ ...w, visible: i < 5 }))
+      : []
+  base.items = (await presentationWorks(chosen)).map((w) => ({ ...w, visible: false }))
   const page = selection ? applySelection(base, selection) : base
   const incomplete = !!selection && selected(page).length !== selection.items.length
   return { page, enabled, revision, published: !!selection, incomplete }

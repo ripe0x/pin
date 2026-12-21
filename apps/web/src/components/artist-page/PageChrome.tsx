@@ -1,12 +1,11 @@
 "use client"
 
-import { useEffect, useRef, useState, type ReactNode } from "react"
+import { useEffect, useRef, type ReactNode } from "react"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
 import { useAccount } from "wagmi"
 import { Logo } from "@/components/Logo"
 import { WalletButton } from "@/components/WalletButton"
-import { useArtistSearch } from "@/components/useArtistSearch"
 import { discoverSection, studioSection } from "@/lib/curated-chrome"
 import { studioToolHref } from "@/lib/studio-tools"
 
@@ -84,72 +83,23 @@ export function Panel({
   )
 }
 
-const storageKey = "pnd.saved-artists"
-function saved(): Record<string, string> {
-  try {
-    const entries = Object.entries<string>(JSON.parse(localStorage.getItem(storageKey) || "{}"))
-    return Object.fromEntries(
-      entries.filter(([id, name]) => /^[a-zA-Z0-9_.-]+$/.test(id) && typeof name === "string"),
-    )
-  } catch {
-    return {}
-  }
-}
-export function SaveArtist({ id, name }: { id: string; name: string }) {
-  const [active, set] = useState(false)
-  const [error, fail] = useState(false)
-  useEffect(() => {
-    const update = () => set(!!saved()[id])
-    update()
-    window.addEventListener("storage", update)
-    return () => window.removeEventListener("storage", update)
-  }, [id])
-  return (
-    <button
-      aria-pressed={active}
-      onClick={() => {
-        const list = saved()
-        if (active) delete list[id]
-        else list[id] = name
-        try {
-          localStorage.setItem(storageKey, JSON.stringify(list))
-          set(!active)
-          fail(false)
-        } catch {
-          fail(true)
-        }
-      }}
-    >
-      <Icon name="save" />
-      {error ? "Storage unavailable" : active ? "Artist saved" : "Save artist"}
-    </button>
-  )
-}
-
 const primary = [
-  ["All works", "/works"],
+  ["Works", "/works"],
   ["Artists", "/artists"],
-  ["Collections", "/collections"],
+  ["Releases", "/collections"],
   ["Auctions", "/auctions"],
 ]
 export function PageHeader() {
   const path = usePathname()
   const { address } = useAccount()
-  const [panel, show] = useState<"search" | "saved" | null>(null)
-  const close = () => show(null)
-  const { query, setQuery, submit } = useArtistSearch(close)
   const own = address && path.toLowerCase() === "/artist/" + address.toLowerCase()
   const inStudio = studioSection(path)
   const discovery = discoverSection(path)
   const tools = [
-    ["My work", "/studio"],
-    ["Artist page", address ? studioToolHref(address, "artist-page") : "/studio/page-editor"],
-    ["Auctions", address ? studioToolHref(address, "auctions") : "/auction/new"],
-    ["Collections", address ? studioToolHref(address, "create") : "/studio/create"],
-    ["Sites", "/sites"],
-    ["Dependencies", address ? studioToolHref(address, "dependency") : "/dependency"],
+    ["My work", address ? studioToolHref(address) : "/studio"],
+    ["Sales", address ? studioToolHref(address, "auctions") : "/studio/sales"],
+    ["Collections", address ? studioToolHref(address, "collections") : "/studio/collections"],
   ]
-  const artists = panel === "saved" ? Object.entries(saved()) : []
   return (
     <header className={`pnd-shell pnd-head${inStudio ? " in-studio" : ""}`}>
       <div className="pnd-top">
@@ -175,12 +125,6 @@ export function PageHeader() {
           ))}
         </nav>
         <div className="pnd-actions">
-          <button aria-label="Search artists" onClick={() => show("search")}>
-            <Icon name="search" />
-          </button>
-          <button aria-label="Saved artists" onClick={() => show("saved")}>
-            <Icon name="save" />
-          </button>
           <Link prefetch={false} className="pnd-studio" href={own ? studioToolHref(address, "artist-page") : "/studio"}>
             {own ? "Edit page" : "Artist studio"} <Icon name="arrow" />
           </Link>
@@ -200,43 +144,12 @@ export function PageHeader() {
           {address && <WalletButton className="pnd-wallet" />}
         </nav>
       )}
-      {panel && (
-        <Panel title={panel === "search" ? "Search artists" : "Saved artists"} close={close}>
-          {panel === "search" ? (
-            <form onSubmit={submit}>
-              <label>
-                Wallet address or ENS name
-                <input
-                  required
-                  value={query}
-                  onChange={(e) => setQuery(e.target.value)}
-                  placeholder="name.eth"
-                />
-              </label>
-              <button className="prime">
-                Find artist <Icon name="arrow" />
-              </button>
-              <Link prefetch={false} className="row" href="/artists" onClick={close}>
-                Browse all artists <Icon name="arrow" />
-              </Link>
-            </form>
-          ) : artists.length ? (
-            artists.map(([id, name]) => (
-              <Link prefetch={false} className="row" key={id} href={`/artist/${id}`} onClick={close}>
-                {name}
-                <Icon name="arrow" />
-              </Link>
-            ))
-          ) : (
-            <p>Choose “Save artist” on an artist’s page to save it in this browser.</p>
-          )}
-        </Panel>
-      )}
     </header>
   )
 }
 
 export function PageFooter() {
+  const inStudio = studioSection(usePathname())
   return (
     <footer className="pnd-shell pnd-footer">
       <Link prefetch={false} aria-label="PND home" href="/">
@@ -245,17 +158,15 @@ export function PageFooter() {
       <nav>
         {[
           ["About", "/about"],
-          ["Guides", "/guides"],
-          ["Artist studio", "/studio"],
           ["Artist sites", "/sites"],
-          ["Preserve work", "/preserve"],
+          ["Documentation", "/docs"],
         ].map(([label, href]) => (
           <Link prefetch={false} href={href} key={label}>
             {label}
           </Link>
         ))}
       </nav>
-      <WalletButton className="pnd-wallet" />
+      {!inStudio && <WalletButton className="pnd-wallet" />}
     </footer>
   )
 }

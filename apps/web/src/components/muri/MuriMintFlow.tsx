@@ -19,9 +19,6 @@ type EligibleContract = {
   collectionName: string | null
 }
 
-const PINATA_KEY_LS = "cg_pin_key"
-const PINATA_PROVIDER_LS = "cg_pin_provider"
-
 /** SSR guard — wagmi hooks need the provider mounted. */
 export function MuriMintFlow() {
   const [mounted, setMounted] = useState(false)
@@ -145,12 +142,6 @@ function MintForContract({
     mimeType: string
   } | null>(null)
 
-  useEffect(() => {
-    const provider = localStorage.getItem(PINATA_PROVIDER_LS)
-    const key = localStorage.getItem(PINATA_KEY_LS)
-    if (provider === "pinata" && key) setJwt(key)
-  }, [])
-
   const onUpload = useCallback(async () => {
     if (!file || !jwt) return
     setUploading(true)
@@ -158,9 +149,6 @@ function MintForContract({
     try {
       const fileHash = await sha256HexOfBlob(file)
       const { cid } = await new PinataProvider(jwt).uploadFile(file, file.name)
-      // Persist the Pinata key for reuse (same BYOK slots as /preserve).
-      localStorage.setItem(PINATA_PROVIDER_LS, "pinata")
-      localStorage.setItem(PINATA_KEY_LS, jwt)
       setUploaded({
         cid,
         uris: ipfsCidToFallbackUrls(cid),
@@ -257,9 +245,9 @@ function MintForContract({
           {!uploaded ? (
             <>
               <label className="text-xs text-gray-600">
-                Pinata JWT (uploads the artwork to IPFS; stored locally only)
+                Pinata JWT for this upload
                 <input
-                  type="password"
+                  type="password" autoComplete="off"
                   value={jwt}
                   onChange={(e) => setJwt(e.target.value)}
                   placeholder="Pinata JWT token"

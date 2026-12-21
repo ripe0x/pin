@@ -45,7 +45,7 @@ const firstPages = unstable_cache(loadPage, ["browse-v1", INDEXER_SCHEMA], { rev
 export async function browse(kind: Directory, query: BrowseQuery) {
   try {
     const load = !query.q && query.page <= 5 ? firstPages : loadPage
-    return await load(kind, { ...query, view: "wall" })
+    return await load(kind, query)
   } catch (error) {
     console.error("Directory unavailable", kind, error instanceof Error ? error.name : "unknown")
     return { works: [], total: 0, hasMore: false, unavailable: true }

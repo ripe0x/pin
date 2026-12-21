@@ -99,7 +99,7 @@ export function Gallery({ works }: { works: GalleryWork[] }) {
             <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor">
               <path d="M1 1h5.5v5.5H1zM9.5 1H15v5.5H9.5zM1 9.5h5.5V15H1zM9.5 9.5H15V15H9.5z" />
             </svg>
-            Grid view
+            Browse works
           </Link>
           <button type="button" aria-label="View art only" onClick={() => {
             setExpanded(true)
@@ -116,9 +116,9 @@ export function Gallery({ works }: { works: GalleryWork[] }) {
         </div>
         <Stepper index={index} count={usable.length} onMove={move} label="artwork" />
       </div>
-      <div className={s.promise}>
-        <p>Run auctions and release generative art with your own contracts. Collectors can bid on PND and on your own site.</p>
-        <a href="#artist-tools">Artist tools <Arrow angle={90} /></a>
+      <div className={s.promise} id="artist-tools">
+        <p>Run auctions and release generative art with your own contracts.</p>
+        <Link href="/studio">Open Studio <Arrow /></Link>
       </div>
       <dialog ref={dialog} aria-label={active.title} className={s.expanded}
         onClose={() => setExpanded(false)} onClick={() => dialog.current?.close()}>

@@ -55,13 +55,11 @@ export function PinningSetup({
   }
 
   return (
-    <div className="space-y-6">
+    <fieldset disabled={validating} className="space-y-6">
       <div className="space-y-2">
         <h3 className="text-lg font-medium">Choose a pinning provider</h3>
         <p className="text-sm text-gray-500">
-          Pinning keeps your art permanently available on IPFS. Think of it like
-          backing up your files to the cloud — without it, your art could
-          eventually disappear.
+          Your provider keeps a copy on IPFS while the pin is active. Check your plan for fees and storage limits.
         </p>
       </div>
 
@@ -69,7 +67,7 @@ export function PinningSetup({
 
       <div className="space-y-3 border-t border-gray-200 pt-6">
         <div className="flex items-center justify-between">
-          <label className="text-sm font-medium">{info.name} API Key</label>
+          <label htmlFor="provider-key" className="text-sm font-medium">{info.name} API Key</label>
           <a
             href={info.signupUrl}
             target="_blank"
@@ -83,7 +81,7 @@ export function PinningSetup({
           {info.keyGuide}
         </div>
         <input
-          type="password"
+          id="provider-key" type="password" autoComplete="off" disabled={validating}
           value={apiKey}
           onChange={(e) => {
             setApiKey(e.target.value)
@@ -93,7 +91,7 @@ export function PinningSetup({
           className="w-full border border-gray-200 rounded-lg px-4 py-3 text-sm focus:outline-none focus:border-fg transition-colors"
         />
         <p className="text-xs text-gray-400">
-          Your key stays in your browser and is sent directly to {info.name} — it never touches our servers.
+          Your browser sends the key directly to {info.name}. PND doesn’t save it.
         </p>
         {error && <p className="text-xs text-red-500">{error}</p>}
       </div>
@@ -105,6 +103,6 @@ export function PinningSetup({
       >
         {validating ? "Validating..." : "Continue"}
       </button>
-    </div>
+    </fieldset>
   )
 }

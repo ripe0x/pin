@@ -36,9 +36,9 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ addr
         return error(400, "Select works indexed for this artist.")
     }
     if (!(await saveArtistPage(change)))
-      return error(409, "This page has changed. Save your draft and reload before editing.")
+      return error(409, "This page has changed. Copy any unsaved text before reloading.")
     return NextResponse.json({ revision: change.revision + 1 })
   } catch {
-    return error(503, "Publishing is unavailable. Download your draft and try again later.")
+    return error(503, "Publishing is unavailable. Keep this tab open and try again later.")
   }
 }
