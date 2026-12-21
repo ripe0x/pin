@@ -5,8 +5,8 @@ import s from "./AuctionDiagram.module.css"
 
 // Both paths run from a site's bid mark to the same cell in the contract.
 const sites = [
-  { title: "PND", origin: "8 122", label: "56 66", route: "M187 130V187L253 166V240" },
-  { title: "Your site", origin: "227 53", label: "423 119", route: "M327 86V143L253 166V240" },
+  { title: "Your site", origin: "8 122", label: "56 66", route: "M187 130V187L253 166V240" },
+  { title: "PND", origin: "227 53", label: "423 119", route: "M327 86V143L253 166V240" },
 ]
 
 function Website({ origin, mirrored }: { origin: string; mirrored: boolean }) {
@@ -60,7 +60,7 @@ export function AuctionDiagram() {
   return (
     <figure ref={diagram} className={s.diagram} data-visible={visible || undefined}>
       <svg viewBox="-8 -18 498 338" textAnchor="middle" role="img"
-        aria-label="PND and your site both accept bids on the same auction through a contract you own on Ethereum.">
+        aria-label="Your site and PND both accept bids on the same auction through a contract you own on Ethereum.">
         <Contract />
         <path className={s.guides} d="M41 133v65l234-74V62M135 113V282M355 74V207" />
         <path className={s.route} d="M187 130V187L253 166 327 143V86M253 166V240" />
