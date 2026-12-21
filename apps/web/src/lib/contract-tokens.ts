@@ -2,7 +2,7 @@
  * Discover sibling tokens minted by the same creator on the same contract.
  *
  * Used by the token page to render "more from this artist on this contract"
- * below the auction panel. Reads from the same `getCachedTokenRefs` 24h
+ * below the auction panel. Reads from the same `getCachedTokenRefs`
  * cache as the artist gallery so token-page loads don't repeat the discovery
  * scan.
  */

@@ -1,25 +1,9 @@
-/**
- * `unstable_cache` wrappers for the two phases of artist discovery.
- *
- * Both layers use a 24h TTL — long enough to absorb repeat traffic, short
- * enough that fresh work shows up "by the next day" without intervention.
- * For artists who want their new mint to appear immediately, hit the manual
- * authenticated `POST /api/revalidate` endpoint after minting (the tags
- * below are what that endpoint targets).
- *
- * Cache key shape:
- *  - refs: `["artist-token-refs", "vN", artistAddress]` — one entry per
- *    artist (the function arg becomes part of the cache key).
- *  - enriched page: derived from the array of refs passed in. Refs are plain
- *    JSON objects (no bigint), so they hash deterministically; revisiting
- *    page N for the same artist hits the cache.
- */
+import { cache } from "react"
 import { uniqueWorks } from "./work-sources"
 import { unstable_cache } from "next/cache"
 import {
   discoverArtistTokenRefs,
   enrichTokens,
-  filterOutBurnedRefs,
   type TokenRef,
   type DiscoveredToken,
 } from "./onchain-discovery"
@@ -31,34 +15,18 @@ import {
  * (instead of returning `[]`) keeps `unstable_cache` from persisting the
  * failure, so the next render retries fresh instead of serving a poisoned
  * empty array for the full 24h TTL.
- *
- * The caller (`getArtistGalleryPage`) catches and renders an empty page.
- * Visual outcome on the failure render is the same as today; the
- * improvement is that the next visitor's render isn't pre-poisoned.
  */
-export class EnrichmentEmpty extends Error {
+class EnrichmentEmpty extends Error {
   constructor() {
     super("enrichment returned no usable tokens")
     this.name = "EnrichmentEmpty"
   }
 }
 
-// Bump the version suffix to invalidate every existing cache entry on the
-// next deploy. Use this when you change discovery logic OR when an artist
-// has already minted and the existing pre-tag cache entries can't be
-// flushed via revalidateTag (which only matches entries written with the
-// new tag).
-export const getCachedTokenRefs = unstable_cache(
-  async (artistAddress: string): Promise<TokenRef[]> =>
-    filterOutBurnedRefs(uniqueWorks(await discoverArtistTokenRefs(artistAddress))),
-  // v8: count a mint only once across overlapping sources.
-  // v7: drop burned/nonexistent tokens from refs so they leave both the
-  // gallery and the "N indexed works" count.
-  // v6: seed-backed discovery for unadmitted artists (FND shared mints +
-  // on-demand collection enumeration) — clears every cached empty-refs
-  // entry written while those artists had no indexed rows.
-  ["artist-token-refs", "v8"],
-  { revalidate: 86_400, tags: ["artist-refs"] },
+// Share one current inventory across metadata, gallery and auctions. Only
+// expensive enrichment and supplemental scans persist between requests.
+export const getCachedTokenRefs = cache(async (artistAddress: string) =>
+  uniqueWorks(await discoverArtistTokenRefs(artistAddress)),
 )
 
 // Next's data cache refuses entries over 2 MB, and a refused entry is

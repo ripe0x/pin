@@ -28,7 +28,6 @@ import {
 import {
   getCachedTokenRefs,
   getCachedEnrichedPage,
-  EnrichmentEmpty,
 } from "./artist-cache"
 import {
   getArtistSovereignAuctionMap,
@@ -530,6 +529,7 @@ export function tokenToDisplayData(token: DiscoveredToken) {
     // Narrow worker-side platform tags ("fnd-shared", "fnd-collection",
     // "srv2-shared") to the canonical PlatformId used by PlatformChip.
     platform: normalizePlatform(token.platform),
+    surface: token.platform === "surface",
   }
 }
 
@@ -595,15 +595,8 @@ export async function getArtistGalleryPage(
   }
 
   const [enriched, prices, auctionMap, fndAuctionMap, muriCounts, deliveries] = await Promise.all([
-    // `getCachedEnrichedPage` throws `EnrichmentEmpty` when every token
-    // in the slice enriches to null (transient RPC/IPFS hiccup, not a
-    // real empty gallery) — the throw stops `unstable_cache` from
-    // persisting `[]` for the full 24h TTL. Render the page empty for
-    // this request; the next visitor's render retries from cold.
-    getCachedEnrichedPage(slice).catch((err) => {
-      if (err instanceof EnrichmentEmpty) return [] as DiscoveredToken[]
-      throw err
-    }),
+    // Failed enrichment must reach the retry UI, not render an empty gallery.
+    getCachedEnrichedPage(slice),
     fetchBuyPrices(slice),
     getArtistSovereignAuctionMap(artistAddress).catch(
       (): Record<string, SovereignAuctionLite> => ({}),

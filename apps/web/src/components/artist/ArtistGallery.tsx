@@ -132,7 +132,7 @@ export function ArtistGallery({
 }
 
 function GalleryCard({ item }: { item: GalleryItem }) {
-  const href = `/${item.contract}/${item.tokenId}`
+  const href = item.surface ? `/collections/${item.contract}/${item.tokenId}` : `/${item.contract}/${item.tokenId}`
   const [ratio, setRatio] = useState<number | null>(null)
   const { kind, imgSrc, imgRef, onImgError, videoSrc, onVideoError } =
     useThumbnailMedia(item.imageUrl, 800)

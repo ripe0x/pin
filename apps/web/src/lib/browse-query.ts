@@ -11,6 +11,7 @@ export type BrowseRow = {
   token_id: string | null
   title: string | null
   platform: string
+  block: string | null
   total: number
   seller: string | null
   price: string | null
@@ -87,7 +88,7 @@ const works = `
            t.block, t.position, coalesce(nullif(m.name, ''), c.name || ' #' || token_id) AS title,
            ${hasPreview} AS preview
     FROM tokens t FULL JOIN token_metadata m USING (contract, token_id)
-    LEFT JOIN (SELECT DISTINCT ON (collection) * FROM factories ORDER BY collection, platform, creator) f
+    LEFT JOIN (SELECT DISTINCT ON (collection COLLATE "C") * FROM factories ORDER BY collection COLLATE "C", platform, creator) f
       ON f.collection = contract AND t.artist IS NULL
     LEFT JOIN ${schema}.collections c ON c.collection = t.contract
     WHERE (t.contract IS NOT NULL OR (m.contract ~ '^0x[a-f0-9]{40}$' AND m.token_id ~ '^(0|[1-9][0-9]{0,77})$'
@@ -113,23 +114,39 @@ const artists = `
     GROUP BY artist
   )`
 
-// Prefer a recent work with a preview, only for the artists on this page.
-const covers = `
+// Wallet pages and directory covers must agree even when all we have
+// is historical mint data or stored media from an artist's collection.
+const artistCandidates = `
   , candidates AS (
-    SELECT s.contract, s.token_id, s.artist, s.platform, s.block FROM sources s
-    JOIN results r ON r.artist = s.artist WHERE $1 = 'all' OR s.platform = $1
+    SELECT s.* FROM sources s JOIN results r ON r.artist = s.artist
     UNION ALL
-    SELECT m.contract, m.token_id, f.creator, f.platform, NULL
+    SELECT m.contract, m.token_id, f.creator, f.platform, NULL, NULL, 4
     FROM results r JOIN factories f ON f.creator = r.artist
     JOIN token_metadata m ON m.contract = f.collection
-    WHERE ($1 = 'all' OR f.platform = $1) AND m.token_id ~ '^(0|[1-9][0-9]{0,77})$'
+    WHERE m.token_id ~ '^(0|[1-9][0-9]{0,77})$'
       AND (m.image_url IS NOT NULL OR m.animation_url IS NOT NULL)
-  ), covers AS (
+  )`
+
+// $1 is a lowercase wallet. Preserve the platform tags used by Studio.
+export const storedArtistTokensSql = `${sources}, results AS (SELECT $1::text AS artist)
+  ${artistCandidates}
+  SELECT DISTINCT ON (contract, token_id) contract, token_id,
+         CASE s.platform
+           WHEN 'foundation' THEN CASE WHEN contract = '${foundation}' THEN 'fnd-shared' ELSE 'fnd-collection' END
+           WHEN 'superrare' THEN 'srv2-shared'
+           WHEN 'other' THEN 'sovereign'
+           ELSE s.platform END AS platform,
+         s.block AS mint_block, s.position AS mint_log_index
+  FROM candidates s LEFT JOIN token_metadata m USING (contract, token_id)
+  WHERE ${live}
+  ORDER BY contract, token_id, s.priority, s.block, s.position, s.platform`
+
+const covers = `${artistCandidates}, covers AS (
     SELECT DISTINCT ON (artist) artist, contract, token_id, platform,
            coalesce(nullif(m.name, ''), c.name || ' #' || token_id) AS title
     FROM candidates s LEFT JOIN token_metadata m USING (contract, token_id)
     LEFT JOIN ${schema}.collections c ON c.collection = s.contract
-    WHERE ${live}
+    WHERE ($1 = 'all' OR s.platform = $1) AND ${live}
     ORDER BY artist, ${hasPreview} DESC, block DESC NULLS LAST, contract, token_id
   )
   SELECT r.*, c.contract, c.token_id, c.platform, c.title FROM results r LEFT JOIN covers c USING (artist)`
@@ -145,27 +162,35 @@ const auctions = `
     ORDER BY end_time, id LIMIT 1
   ) a ON true`
 
+const ties = 'contract COLLATE "C", length(token_id), token_id COLLATE "C"'
+const newest = "block DESC NULLS LAST, position DESC, " + ties
+const recentPreview = "preview DESC, " + newest
+
 function ordering(kind: Directory, sort: string) {
   if (kind === "artists") {
     if (sort === "recent") return "latest DESC NULLS LAST, artist"
     return "lower(display_name) ASC NULLS LAST, artist"
   }
-  const ties = 'contract COLLATE "C", length(token_id), token_id COLLATE "C"'
   if (sort === "title") return "lower(title) NULLS LAST, " + ties
   if (sort === "oldest") return "block ASC NULLS LAST, position ASC, " + ties
-  return (sort === "preview" ? "preview DESC, " : "") + "block DESC NULLS LAST, position DESC, " + ties
+  return sort === "artists" ? "artist_turn, " + recentPreview : newest
 }
 
 // All user text is bound. strpos treats % and _ literally, including in ENS labels.
 export function browseStatement(kind: Directory, query: BrowseQuery) {
   const people = kind === "artists"
+  // Rank the filtered set before pagination. For unattributed works the
+  // contract is the only available grouping, never the current seller.
+  const rank = !people && query.sort === "artists"
+    ? `, row_number() OVER (PARTITION BY coalesce(artist, contract) COLLATE "C" ORDER BY ${recentPreview}) AS artist_turn`
+    : ""
   const text = `${sources}${people ? artists : works}, named AS (
     SELECT d.*, CASE WHEN d.artist = 'anton-dubrovin' THEN $5::text ELSE e.ens_name END AS display_name
     FROM directory d
     LEFT JOIN ens_identities e ON e.address = d.artist
     ${people ? "" : "WHERE $1 = 'all' OR d.platform = $1"}
   ), counted AS (
-    SELECT *, count(*) OVER ()::int AS total FROM named
+    SELECT *, count(*) OVER ()::int AS total${rank} FROM named
     WHERE $2 = '' OR strpos(lower(display_name), lower($2)) > 0
       OR strpos(artist, lower($2)) > 0
       ${people ? "" : `OR strpos(lower(title), lower($2)) > 0 OR strpos(contract, lower($2)) > 0

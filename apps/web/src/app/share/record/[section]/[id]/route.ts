@@ -5,12 +5,11 @@ import { sql } from "@/lib/db"
 import { readEnsIdentity } from "@/lib/ens-identity-store"
 import { getCatalogFromIndexer } from "@/lib/indexer-queries"
 import { storedArtworkSql } from "@/lib/record-preview-query"
-import { storedArtistTokensSql } from "@/lib/onchain-discovery"
+import { storedArtistTokensSql } from "@/lib/browse-query"
 import { previewDocument } from "@/lib/record-preview"
 
 const address = /^0x[0-9a-f]{40}$/
 const token = /^(0|[1-9]\d{0,77})$/
-const zero = "0x0000000000000000000000000000000000000000"
 
 async function storedName(id: string) {
   return (await readEnsIdentity(id))?.ensName || shortAddress(id)
@@ -21,12 +20,10 @@ async function profile(id: string) {
   const [name, [row]] = await Promise.all([
     storedName(id),
     sql.unsafe(`WITH refs AS (${storedArtistTokensSql})
-      SELECT count(DISTINCT (r.contract, r.token_id))::int AS total,
+      SELECT count(*)::int AS total,
         EXISTS (SELECT 1 FROM fnd_collections_seed c WHERE c.creator = $1
           AND NOT EXISTS (SELECT 1 FROM refs WHERE contract = c.collection)) AS incomplete
-      FROM refs r LEFT JOIN token_owners o USING (contract, token_id)
-      LEFT JOIN token_metadata m USING (contract, token_id)
-      WHERE o.owner IS DISTINCT FROM $2 AND NOT coalesce(m.burned, false)`, [id, zero]),
+      FROM refs`, [id]),
   ])
   // Unscanned Foundation contracts can add works on the interactive page.
   const meta = artistMetadata({

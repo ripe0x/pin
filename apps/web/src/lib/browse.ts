@@ -10,7 +10,7 @@ export const platforms = [
   ["other", "Other"],
 ] as const
 export const workSorts = [
-  ["preview", "Default order"],
+  ["artists", "Recent by artist"],
   ["newest", "Newest mints"],
   ["oldest", "Oldest mints"],
   ["title", "Title A–Z"],

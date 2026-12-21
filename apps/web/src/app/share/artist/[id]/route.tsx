@@ -3,7 +3,7 @@ import sharp from "sharp"
 import thumbnails from "../solitude-thumbnails.json"
 import { SITE_URL } from "@pin/shared"
 import { readBounded } from "@pnd/media/node"
-import { storedArtistTokensSql } from "@/lib/onchain-discovery"
+import { storedArtistTokensSql } from "@/lib/browse-query"
 import { withTimeout } from "@/lib/indexer-queries"
 import { artistGrid, cardHeight, cardWidth, maxArtWidth, maxWorks } from "@/lib/artist-grid"
 import { cardWorks, isThumbnail, type CardWork } from "@/lib/artist-card-works"
@@ -49,26 +49,23 @@ async function coversFor(id: string) {
       SELECT DISTINCT r.contract, r.token_id, r.mint_block, r.mint_log_index,
              coalesce(d.thumbnail_url, d.poster_url) AS url
       FROM refs r
-      LEFT JOIN token_owners o USING (contract, token_id)
       JOIN token_metadata m USING (contract, token_id)
       LEFT JOIN token_media_delivery d USING (contract, token_id)
-      WHERE o.owner IS DISTINCT FROM '0x0000000000000000000000000000000000000000'
-        AND NOT coalesce(m.burned, false)
-        AND ((d.contract IS NULL AND (coalesce(nullif(m.image_url, ''), nullif(m.animation_url, '')) IS NOT NULL))
+      WHERE ((d.contract IS NULL AND (coalesce(nullif(m.image_url, ''), nullif(m.animation_url, '')) IS NOT NULL))
           OR (d.status = 'ready' AND d.source_url = coalesce(nullif(m.image_url, ''), nullif(m.animation_url, ''))))
     ), collections AS (
       -- Sample different periods of the artist's catalog. Several recent
       -- contracts can be releases of the same series.
-      SELECT contract, ntile($2::int) OVER (ORDER BY max(mint_block) DESC, contract) AS period
+      SELECT contract, ntile($2::int) OVER (ORDER BY max(mint_block) DESC NULLS LAST, contract) AS period
       FROM candidates GROUP BY contract
     ), ranked AS (
       SELECT *, row_number() OVER (
-        PARTITION BY contract ORDER BY url IS NULL, mint_block DESC, mint_log_index DESC, token_id
+        PARTITION BY contract ORDER BY url IS NULL, mint_block DESC NULLS LAST, mint_log_index DESC, token_id
       ) AS turn
       FROM candidates JOIN collections USING (contract)
     ), spread AS (
       SELECT *, row_number() OVER (
-        PARTITION BY period ORDER BY turn, url IS NULL, mint_block DESC, mint_log_index DESC, contract, token_id
+        PARTITION BY period ORDER BY turn, url IS NULL, mint_block DESC NULLS LAST, mint_log_index DESC, contract, token_id
       ) AS pick
       FROM ranked
     )
