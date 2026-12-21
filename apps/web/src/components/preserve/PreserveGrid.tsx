@@ -1,87 +1,75 @@
 "use client"
 
+import Link from "next/link"
 import type { DiscoveredToken } from "@/lib/onchain-discovery"
 import type { PinStatus } from "@/lib/pinning"
 import { useThumbnailMedia } from "@/lib/use-thumbnail-media"
-import { TokenPinStatus } from "./TokenPinStatus"
+import { filesFor } from "./pin-state"
 
-type TokenWithPinState = {
-  token: DiscoveredToken
-  metadataStatus: PinStatus
-  mediaStatus: PinStatus
+type Props = {
+  statuses: Map<string, PinStatus>
+  onPin?: (cid: string) => void
 }
 
-export function PreserveGrid({ tokens }: { tokens: TokenWithPinState[] }) {
-  if (tokens.length === 0) {
-    return (
-      <div className="text-center py-12 text-gray-400">
-        No Foundation works found for this address.
-      </div>
-    )
-  }
+const labels: Record<PinStatus, string> = {
+  queued: "Queued",
+  pinned: "Confirmed",
+  pinning: "In progress",
+  failed: "Failed",
+  unknown: "Unconfirmed",
+}
 
+export function PreserveGrid({ tokens, ...props }: Props & { tokens: DiscoveredToken[] }) {
+  if (!tokens.length) return <p>No indexed Foundation works found for this address.</p>
   return (
-    <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4">
-      {tokens.map((item) => (
-        <PreserveCard key={item.token.tokenId} item={item} />
+    <div className="divide-y divide-gray-200">
+      {tokens.map(token => (
+        <PreserveCard key={token.contract + ":" + token.tokenId} token={token} {...props} />
       ))}
     </div>
   )
 }
 
-function PreserveCard({ item }: { item: TokenWithPinState }) {
-  const { token, metadataStatus, mediaStatus } = item
-  const imageUrl =
-    token.mediaHttpUrl ??
-    "https://placehold.co/400x500/F2F2F2/999999?text=NFT"
+function PreserveCard({ token, statuses, onPin }: Props & { token: DiscoveredToken }) {
   const title = token.metadata?.name ?? `#${token.tokenId}`
-
-  // Combined status: worst of the two
-  const combinedStatus = worstStatus(metadataStatus, mediaStatus)
-
   const { kind, imgSrc, imgRef, onImgError, videoSrc, onVideoError } =
-    useThumbnailMedia(imageUrl, 600)
+    useThumbnailMedia(token.mediaHttpUrl ?? "", 300)
 
   return (
-    <div className="border border-gray-200 rounded-lg overflow-hidden">
-      <div className="relative bg-gray-100 aspect-square">
-        {kind === "failed" ? null : kind === "video" ? (
-          <video
-            src={videoSrc}
-            className="w-full h-full object-cover"
-            muted
-            playsInline
-            preload="metadata"
-            onError={onVideoError}
-          />
+    <div className="flex gap-4 py-5">
+      <Link href={`/${token.contract}/${token.tokenId}`} prefetch={false}
+        className="shrink-0 w-16 sm:w-24 aspect-square self-start bg-gray-100" aria-label={title}>
+        {kind === "failed" || !token.mediaHttpUrl ? null : kind === "video" ? (
+          <video src={videoSrc} className="w-full h-full object-contain"
+            muted playsInline preload="metadata" onError={onVideoError} />
         ) : (
-          <img
-            ref={imgRef}
-            src={imgSrc}
-            alt={title}
-            className="w-full h-full object-cover"
-            loading="lazy"
-            onError={onImgError}
-          />
+          <img ref={imgRef} src={imgSrc} alt="" className="w-full h-full object-contain"
+            loading="lazy" onError={onImgError} />
         )}
-        {/* Pin status overlay */}
-        <div className="absolute top-2 right-2">
-          <TokenPinStatus status={combinedStatus} />
-        </div>
-      </div>
-      <div className="p-3 space-y-1">
-        <p className="text-sm font-medium truncate">{title}</p>
-        <div className="flex items-center gap-2 text-xs text-gray-400">
-          <span>Token #{token.tokenId}</span>
-        </div>
+      </Link>
+      <div className="flex-1 min-w-0 space-y-2">
+        <Link href={`/${token.contract}/${token.tokenId}`} prefetch={false}
+          className="font-medium break-words">{title}</Link>
+        {filesFor(token).map(({ role, cid }) => {
+          const status = cid && statuses.get(cid)
+          return (
+            <div key={role} className="text-sm">
+              <div className="flex flex-wrap gap-x-3">
+                <span>{role}</span>
+                <span className={status === "failed" ? "text-red-700" : "text-gray-600"}>
+                  {!cid ? "No IPFS reference found" : status ? labels[status] : "Unchecked"}
+                </span>
+                {cid && onPin && (!status || status === "failed" || status === "unknown") && (
+                  <button className="underline" onClick={() => onPin(cid)}>
+                    {status === "failed" ? "Retry" : "Pin"}
+                  </button>
+                )}
+              </div>
+              {cid && <p className="font-mono break-all text-xs text-gray-500">{cid}</p>}
+            </div>
+          )
+        })}
       </div>
     </div>
   )
-}
-
-function worstStatus(a: PinStatus, b: PinStatus): PinStatus {
-  const order: PinStatus[] = ["failed", "unknown", "queued", "pinning", "pinned"]
-  const aIdx = order.indexOf(a)
-  const bIdx = order.indexOf(b)
-  return aIdx <= bIdx ? a : b
 }

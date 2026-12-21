@@ -1,7 +1,7 @@
 "use client"
 
 import { ToolHeader, ToolPage } from "@/components/artist-page/ToolPage"
-import { useCallback, useEffect, useRef, useState } from "react"
+import { useCallback, useEffect, useState } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { parseAbi } from "viem"
@@ -11,7 +11,6 @@ import { useResolvedArtistHouse } from "@/components/auction/useResolvedArtistHo
 import { AuctionTermsForm } from "@/components/auction/AuctionTermsForm"
 import { TokenPreview } from "@/components/auction/TokenPreview"
 import { studioToolHref } from "@/lib/studio-tools"
-import type { GalleryItem, GalleryPage } from "@/lib/artist-queries"
 
 const ADDRESS_RE = /^0x[a-fA-F0-9]{40}$/
 
@@ -118,7 +117,6 @@ function ListForm({
   const [contractInput, setContractInput] = useState("")
   const [tokenIdInput, setTokenIdInput] = useState("")
   const [owned, setOwned] = useState(false)
-  const previewRef = useRef<HTMLDivElement | null>(null)
 
   const contractValid = ADDRESS_RE.test(contractInput.trim())
   const tokenIdValid = /^[0-9]+$/.test(tokenIdInput.trim())
@@ -147,15 +145,6 @@ function ListForm({
   const handleOwnedChange = useCallback((next: boolean) => {
     setOwned(next)
   }, [])
-
-  function handlePick(item: GalleryItem) {
-    setContractInput(item.contract)
-    setTokenIdInput(item.tokenId)
-    // Defer scroll so the preview mounts first.
-    setTimeout(() => {
-      previewRef.current?.scrollIntoView({ behavior: "smooth", block: "start" })
-    }, 50)
-  }
 
   function handleCreated() {
     // Land the user on the token detail page so they see the live auction.
@@ -212,7 +201,7 @@ function ListForm({
         </div>
 
         {ready && !standardLoading && !is1155 && (
-          <div ref={previewRef} className="space-y-4">
+          <div className="space-y-4">
             <TokenPreview
               key={`${contractInput.trim()}:${tokenIdInput.trim()}`}
               nftContract={contractInput.trim() as `0x${string}`}
@@ -235,7 +224,7 @@ function ListForm({
         )}
 
         {ready && is1155 && (
-          <div ref={previewRef} className="space-y-4">
+          <div className="space-y-4">
             {balance1155 === undefined ? (
               <p className="text-sm text-gray-400">Checking your balance…</p>
             ) : balance1155 === 0n ? (
@@ -263,85 +252,7 @@ function ListForm({
         )}
       </section>
 
-      <Picker connected={connected} onPick={handlePick} />
+      <Link className="underline" href={studioToolHref(connected)}>Choose from my work →</Link>
     </div>
-  )
-}
-
-function Picker({
-  connected,
-  onPick,
-}: {
-  connected: `0x${string}`
-  onPick: (item: GalleryItem) => void
-}) {
-  const [page, setPage] = useState<GalleryPage | null>(null)
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState<string | null>(null)
-
-  useEffect(() => {
-    let cancelled = false
-    setLoading(true)
-    fetch(`/api/artist/${connected}/tokens?page=0&pageSize=24`)
-      .then((r) => {
-        if (!r.ok) throw new Error(`HTTP ${r.status}`)
-        return r.json() as Promise<GalleryPage>
-      })
-      .then((p) => {
-        if (!cancelled) setPage(p)
-      })
-      .catch((e) => {
-        if (!cancelled) setError(String(e?.message ?? e))
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false)
-      })
-    return () => {
-      cancelled = true
-    }
-  }, [connected])
-
-  return (
-    <section className="space-y-4">
-      <div>
-        <h2 className="pnd-tool-heading">
-          Or pick from your indexed works
-        </h2>
-        <p className="text-xs text-gray-500 mt-1">
-          We only index works on Foundation, Manifold, SuperRare, Sovereign, and
-          Transient. To list anything else, paste the contract above.
-        </p>
-      </div>
-
-      {loading ? (
-        <p className="text-sm text-gray-400">Loading…</p>
-      ) : error ? (
-        <p className="text-sm text-red-500">Couldn&apos;t load your works.</p>
-      ) : !page || page.tokens.length === 0 ? (
-        <p className="text-sm text-gray-400">
-          No indexed works found for your wallet.
-        </p>
-      ) : (
-        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
-          {page.tokens.map((item) => (
-            <button
-              key={`${item.contract}:${item.tokenId}`}
-              onClick={() => onPick(item)}
-              className="text-left group"
-            >
-              <div className="aspect-square bg-gray-100 rounded overflow-hidden border border-gray-200 group-hover:border-gray-400 transition-colors">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src={item.imageUrl}
-                  alt={item.title}
-                  className="w-full h-full object-cover"
-                />
-              </div>
-              <p className="text-xs mt-1.5 truncate">{item.title}</p>
-            </button>
-          ))}
-        </div>
-      )}
-    </section>
   )
 }

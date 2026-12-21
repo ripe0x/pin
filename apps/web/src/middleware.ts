@@ -13,12 +13,17 @@ export function middleware(request: NextRequest) {
   const segments = pathname.split("/") // ["", "studio", "<address>", ...rest]
   const addr = segments[2]
 
-  // The wallet editor has its own full-width layout and owner gate.
-  // Redirect before StudioLayout can hide its children from visitors.
-  if (addr && ADDRESS_RE.test(addr) && segments[3] === "artist-page" && segments.length === 4) {
+  // Resolve retired tools before the workspace can show a wallet prompt.
+  const tool = segments[3]
+  if (addr && ADDRESS_RE.test(addr) && segments.length === 4 &&
+      (tool === "sale" || tool === "mint-gate" || tool === "site")) {
     const url = request.nextUrl.clone()
-    url.pathname = "/studio/page-editor"
-    url.searchParams.set("artist", addr.toLowerCase())
+    if (tool === "site") {
+      url.pathname = "/sites"
+    } else {
+      url.pathname = `/studio/${addr.toLowerCase()}/collections`
+      url.searchParams.set("section", tool)
+    }
     return NextResponse.redirect(url)
   }
 

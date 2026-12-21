@@ -3,9 +3,9 @@ import { Suspense } from "react"
 import { resolveEnsAddress } from "@/lib/artist-queries"
 import { DelistClient } from "./DelistClient"
 
-const TITLE = "Delist from platforms"
+const TITLE = "Marketplace listings"
 const DESCRIPTION =
-  "Cancel your active Foundation and SuperRare listings in one transaction. Gas only, no fees, nothing routes through this site."
+  "Review and cancel listings on Foundation and SuperRare."
 
 export const metadata: Metadata = {
   title: TITLE,

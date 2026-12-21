@@ -91,18 +91,9 @@ export function DelistClient({
 
 function Hero() {
   return (
-    <ToolHeader title="Delist from platforms">
-      <p>
-        If you&rsquo;re done selling on Foundation or SuperRare, your
-        listings stay live there until you cancel each one. This tool
-        cancels them all in a single transaction, straight against the
-        marketplace contracts. Gas only, no fees, nothing routes through
-        this site.
-      </p>
-      <p className="text-base text-fg-muted leading-relaxed">
-        Paste any address or ENS to see what&rsquo;s still listed.
-        Connect that wallet to take it down.
-      </p>
+    <ToolHeader title="Marketplace listings">
+      <p>Look up a wallet or ENS name to see its Foundation and SuperRare listings. Connect the listing wallet to cancel any you choose.</p>
+      <a className="underline" href="/guides/delist">How cancellations work</a>
     </ToolHeader>
   )
 }
@@ -274,9 +265,7 @@ function ReadOnlyPreview({
             ? "This is not the connected wallet. Switch to "
             : "Connect "}
           <span className="font-mono">{short(address)}</span>
-          {connectedAddress
-            ? " to cancel these in one transaction."
-            : " to cancel these in one transaction."}
+          {" "}to choose listings to cancel.
         </p>
       </header>
 

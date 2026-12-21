@@ -12,6 +12,6 @@
     "allowImportingTsExtensions": true,
     "types": ["node"]
   },
-  "include": ["src", "ponder.config.ts", "ponder.schema.ts", "ponder-env.d.ts"],
+  "include": ["src", "rpc", "ponder.config.ts", "ponder.schema.ts", "ponder-env.d.ts"],
   "exclude": ["node_modules", ".ponder", "generated"]
 }

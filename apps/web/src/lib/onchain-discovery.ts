@@ -12,12 +12,14 @@
  * call-site rewires happen.
  */
 import "server-only"
+import { unstable_cache } from "next/cache"
 import { resolveTokenMetadataWithState } from "@pin/token-metadata"
 import { createPublicClient, parseAbi } from "viem"
 import { mainnet } from "viem/chains"
 import { sql } from "./db"
 import { pgCache } from "./pg-cache"
 import { getMainnetTransport } from "./alchemy-rpc"
+import { storedArtistTokensSql } from "./browse-query"
 import { INDEXER_SCHEMA } from "./indexer-schema"
 
 export type TokenRef = {
@@ -29,33 +31,6 @@ export type TokenRef = {
   /** Mint block as a decimal string (refs must stay bigint-free for
    * unstable_cache hashing). Used only for newest-first ordering. */
   mintBlock?: string
-}
-
-/**
- * Drop refs for tokens confirmed burned/nonexistent. `token_metadata.burned`
- * is set when the resolver sees `tokenURI`/`uri` revert (a permanent verdict,
- * see resolveTokenMetadataDirect). Filtering here keeps burned tokens out of
- * both the gallery AND the "N indexed works" count, which are derived from the
- * same refs. Tokens not yet resolved aren't marked burned, so they pass
- * through until the metadata worker resolves them, then drop on the next
- * refs-cache refresh.
- */
-export async function filterOutBurnedRefs(
-  refs: TokenRef[],
-): Promise<TokenRef[]> {
-  if (!sql || refs.length === 0) return refs
-  const contracts = [...new Set(refs.map((r) => r.contract.toLowerCase()))]
-  const burnedRows = (await sql`
-    SELECT contract, token_id FROM token_metadata
-    WHERE burned = true AND contract = ANY(${contracts})
-  `) as Array<{ contract: string; token_id: string }>
-  if (burnedRows.length === 0) return refs
-  const burned = new Set(
-    burnedRows.map((r) => `${r.contract.toLowerCase()}:${r.token_id}`),
-  )
-  return refs.filter(
-    (r) => !burned.has(`${r.contract.toLowerCase()}:${r.tokenId}`),
-  )
 }
 
 /**
@@ -288,99 +263,48 @@ export async function resolveTokenMetadataDirect(
   }
 }
 
-// $1 is the lowercase artist wallet. Share cards use this without on-demand scans.
-export const indexedArtistTokensSql = `SELECT lower(contract) AS contract, token_id, platform, mint_block, mint_log_index
-     FROM artist_tokens WHERE artist = $1
-     UNION ALL
-     SELECT lower(contract), token_id::text, 'fnd-shared' AS platform,
-            block_number AS mint_block, log_index AS mint_log_index
-     FROM ${INDEXER_SCHEMA}.fnd_artist_tokens WHERE lower(creator) = $1
-     UNION ALL
-     SELECT lower(contract), token_id::text, 'srv2-shared' AS platform,
-            block_number AS mint_block, log_index AS mint_log_index
-     FROM ${INDEXER_SCHEMA}.srv2_artist_tokens WHERE lower(creator) = $1`
-
-// Include the Foundation seed without triggering per-collection scans.
-export const storedArtistTokensSql = `${indexedArtistTokensSql}
-      UNION ALL
-      SELECT '0x3b3ee1931dc30c1957379fac9aba94d1c48a5405', token_id, 'fnd-shared',
-             mint_block, mint_log_index
-      FROM fnd_shared_mints_seed WHERE creator = $1`
-
-/**
- * Legacy shim. v1's `discoverArtistTokenRefs` fanned out to every
- * platform adapter on cache miss. v2 reads from a single Postgres table.
- *
- * This function preserves the same SHAPE so v1 call sites don't break,
- * but the implementation is now a SELECT. Replace call sites with
- * `lib/reads.ts:getArtistTokens` as part of the Phase 3 sweep.
- */
+// A directory cover is evidence of a stored work. Read the same sources
+// first, including historical mints, without relying on an RPC fallback.
+// Let database failures reach the route's retry UI instead of caching zero.
 export async function discoverArtistTokenRefs(
   artistAddress: string,
 ): Promise<TokenRef[]> {
   if (!sql) return []
-  const artist = artistAddress.toLowerCase()
-
-  // UNION across worker-owned + Ponder-owned per-artist token sources.
-  // Each source contributes (contract, tokenId, platform). The reader
-  // attaches creator = artist (the address whose page is being viewed)
-  // — same convention v1 used.
-  const rows = (await sql.unsafe(
-    `${indexedArtistTokensSql} ORDER BY mint_block DESC, mint_log_index DESC`,
-    [artist],
-  )) as Array<{
-    contract: string
+  const artist = artistAddress.toLowerCase() as `0x${string}`
+  const rows = await sql.unsafe<{
+    contract: `0x${string}`
     token_id: string
     platform: string
-    mint_block: string
-    mint_log_index: number
-  }>
-
-  const indexed = rows.map((r) => ({
-    contract: r.contract as `0x${string}`,
+    mint_block: string | null
+  }[]>(`SELECT * FROM (${storedArtistTokensSql}) AS refs
+        ORDER BY mint_block DESC NULLS LAST, mint_log_index DESC, contract, token_id`, [artist])
+  const stored: TokenRef[] = rows.map((r) => ({
+    contract: r.contract,
     tokenId: r.token_id,
-    creator: artist as `0x${string}`,
+    creator: artist,
     collectionName: null,
     platform: r.platform,
-    mintBlock: r.mint_block,
+    mintBlock: r.mint_block ?? undefined,
   }))
 
-  // Unclaimed-artist fallback: artists outside known_artists have no
-  // worker-scanned rows, but the frozen FND discovery seeds (migration
-  // 023) know their shared-contract mints token-by-token and their
-  // deployed collections contract-by-contract. Shared mints come
-  // straight from Postgres; collection tokens are enumerated on demand
-  // from the chain (one cached getLogs per collection). Indexed rows
-  // win on dedup, so an artist's page upgrades in place when they get
-  // admitted and the worker takes over.
-  const seeded = await discoverSeedTokenRefs(
-    artist,
-    new Set(indexed.map((r) => `${r.contract}:${r.tokenId}`)),
-    new Set(indexed.map((r) => r.contract as string)),
-  ).catch(() => [] as TokenRef[])
-
-  const merged = [...indexed, ...seeded].sort((a, b) => {
-    const ab = BigInt(a.mintBlock ?? 0)
-    const bb = BigInt(b.mintBlock ?? 0)
-    return ab === bb ? 0 : ab > bb ? -1 : 1
-  })
-
-  // Drop works that no longer exist on-chain so burned tokens don't sit in
-  // the artist's grid as blank tiles. Two persisted signals, both written by
-  // the data layer (never a per-tile RPC here): `token_metadata.burned` (set
-  // when a tokenURI read reverts nonexistent — covers the seed/unclaimed
-  // path) and `token_owners.owner = 0x0` (the worker's burn Transfer —
-  // covers admitted artists). Filtering at the ref level keeps gallery
-  // totals and pagination correct.
-  // Degrade to "no filtering" if the lookup fails (e.g. the burned column
-  // hasn't been migrated onto this DB yet) — a missing existence signal must
-  // never 500 an artist page, just show what it would have shown before.
-  const gone = await findGoneTokens(merged).catch(() => new Set<string>())
-  return gone.size === 0
-    ? merged
-    : merged.filter(
-        (r) => !gone.has(`${r.contract.toLowerCase()}:${r.tokenId}`),
-      )
+  // The older Foundation fallback can still add mints missing from storage.
+  // Never drop the stored inventory when that optional lookup fails.
+  const indexed = stored.filter((r) => r.platform === "fnd-collection" && r.mintBlock != null)
+  try {
+    const extra = await discoverCollectionRefs(artist, [...new Set(indexed.map((r) => r.contract))])
+    if (!extra.length) return stored
+    const seen = new Set(stored.map((r) => `${r.contract}:${r.tokenId}`))
+    const missing = extra.filter((r) => !seen.has(`${r.contract}:${r.tokenId}`))
+    const gone = await findGoneTokens(missing)
+    return [...stored, ...missing.filter((r) => !gone.has(`${r.contract}:${r.tokenId}`))].sort((a, b) => {
+      const ab = BigInt(a.mintBlock ?? 0)
+      const bb = BigInt(b.mintBlock ?? 0)
+      return ab === bb ? 0 : ab > bb ? -1 : 1
+    })
+  } catch (error) {
+    if (!stored.length) throw error
+    return stored
+  }
 }
 
 /**
@@ -416,49 +340,27 @@ async function findGoneTokens(
   return new Set(rows.map((r) => `${r.contract}:${r.token_id}`))
 }
 
-/** Per-artist seed discovery for the unclaimed-page path. */
-async function discoverSeedTokenRefs(
+// Keep the legacy scan's daily ceiling independent of the directory refresh.
+const discoverCollectionRefs = unstable_cache(loadCollectionRefs, ["artist-collection-refs"], {
+  revalidate: 86_400, tags: ["artist-refs"],
+})
+
+async function loadCollectionRefs(
   artist: string,
-  haveToken: Set<string>,
-  haveContract: Set<string>,
+  indexed: string[],
 ): Promise<TokenRef[]> {
   if (!sql) return []
-  const FND_SHARED = "0x3b3ee1931dc30c1957379fac9aba94d1c48a5405"
-
-  const [sharedMints, collections] = await Promise.all([
-    sql.unsafe(
-      `SELECT token_id, mint_block::text AS mint_block, mint_log_index
-       FROM fnd_shared_mints_seed WHERE creator = $1`,
-      [artist],
-    ) as Promise<Array<{ token_id: string; mint_block: string; mint_log_index: number }>>,
-    // Cap the on-demand enumeration: p99 of creators have ≤8 collections,
-    // but the max is 467 — a page view must not fan out hundreds of
-    // getLogs. Newest 40 collections cover real artists; outliers get
-    // full coverage if and when they're admitted and the worker scans.
-    sql.unsafe(
-      `SELECT collection, deploy_block::text AS deploy_block
-       FROM fnd_collections_seed WHERE creator = $1
-       ORDER BY deploy_block DESC LIMIT 40`,
-      [artist],
-    ) as Promise<Array<{ collection: string; deploy_block: string }>>,
-  ])
-
+  // Keep the existing cap on unscanned legacy Foundation collections.
+  const collections = await sql.unsafe<{ collection: string; deploy_block: string }[]>(
+    `SELECT collection, deploy_block::text AS deploy_block
+     FROM fnd_collections_seed WHERE creator = $1
+     ORDER BY deploy_block DESC LIMIT 40`,
+    [artist],
+  )
   const refs: TokenRef[] = []
-  for (const m of sharedMints) {
-    if (haveToken.has(`${FND_SHARED}:${m.token_id}`)) continue
-    refs.push({
-      contract: FND_SHARED as `0x${string}`,
-      tokenId: m.token_id,
-      creator: artist as `0x${string}`,
-      collectionName: null,
-      platform: "fnd-shared",
-      mintBlock: m.mint_block,
-    })
-  }
-
   // Worker-scanned collections already contribute their tokens via
   // artist_tokens — only enumerate collections the index doesn't cover.
-  const unscanned = collections.filter((c) => !haveContract.has(c.collection))
+  const unscanned = collections.filter((c) => !indexed.includes(c.collection))
   const enumerated = await Promise.all(
     unscanned.map((c) =>
       readCollectionMintRefsOnchain(c.collection, artist, c.deploy_block).catch(
@@ -468,7 +370,6 @@ async function discoverSeedTokenRefs(
   )
   enumerated.forEach((mints, i) => {
     for (const m of mints) {
-      if (haveToken.has(`${unscanned[i].collection}:${m.tokenId}`)) continue
       refs.push({
         contract: unscanned[i].collection as `0x${string}`,
         tokenId: m.tokenId,

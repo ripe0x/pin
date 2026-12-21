@@ -9,6 +9,9 @@
  * (fork/sepolia, indexing lag, post-deploy transfer).
  */
 
+import Link from "next/link"
+import { MintGatePanel } from "../mint-gate/MintGatePanel"
+import { SaleSettingsPanel } from "../sale/SaleSettingsPanel"
 import { useState } from "react"
 import { isAddress } from "viem"
 import type { IndexedCollectionRow } from "@/lib/indexer-queries"
@@ -17,14 +20,19 @@ import { BTN, ERROR, HELP, INPUT, LABEL } from "@/components/studio/create/wizar
 import { CollectionSettingsPanel } from "./CollectionSettingsPanel"
 
 export function CollectionSettingsTool({
+  initialSection = "Contract",
+  createHref,
   owned = [],
   initialCollection = null,
 }: {
+  initialSection?: "Contract" | "Sale" | "Mint access"
+  createHref?: string
   owned?: IndexedCollectionRow[]
   /** Preselects a collection (e.g. `?collection=0x...` from the create
    *  wizard's done screen) instead of showing the picker. */
   initialCollection?: `0x${string}` | null
 }) {
+  const [section, setSection] = useState(initialSection)
   const [input, setInput] = useState("")
   const [collection, setCollection] = useState<`0x${string}` | null>(initialCollection)
 
@@ -33,15 +41,9 @@ export function CollectionSettingsTool({
 
   return (
     <div className="space-y-6">
-      <header className="space-y-1.5">
-        <h2 className="pnd-tool-heading">Collection settings</h2>
-        <p className="text-sm text-gray-500 leading-relaxed">
-          Manage the collection contract itself: swap or lock the renderer, set
-          or lock the supply cap, adjust the royalty, edit the cover, grant
-          extension minters, and edit the attribution roster. Only the
-          collection&apos;s owner or an admin can change them. Locks are
-          one-way and permanent.
-        </p>
+      <header className="flex flex-wrap items-baseline justify-between gap-3">
+        <h2 className="pnd-tool-heading">{collection ? owned.find(c => c.collection.toLowerCase() === collection.toLowerCase())?.name || "Collection" : "Collections"}</h2>
+        {!collection && createHref && <Link href={createHref} className="underline">Create with a deployed renderer →</Link>}
       </header>
 
       {!collection ? (
@@ -100,7 +102,7 @@ export function CollectionSettingsTool({
         </div>
       ) : (
         <div className="space-y-4">
-          <div className="flex items-center justify-between gap-4">
+          <div className="flex flex-wrap items-center justify-between gap-4">
             <p className="text-[11px] font-mono text-gray-500 break-all">{collection}</p>
             <div className="flex items-center gap-3 shrink-0">
               <a
@@ -120,7 +122,22 @@ export function CollectionSettingsTool({
               </button>
             </div>
           </div>
-          <CollectionSettingsPanel key={collection} collection={collection} />
+          <div className="flex flex-wrap gap-5" role="group" aria-label="Manage collection">
+            {(["Contract", "Sale", "Mint access"] as const).map(label => (
+              <button key={label} type="button" aria-pressed={section === label}
+                className="py-2 aria-pressed:underline underline-offset-8" onClick={() => setSection(label)}>
+                {label}
+              </button>
+            ))}
+          </div>
+          {section === "Contract" && (
+            <>
+              <p className={HELP}>Locks are permanent. Review the settings before you sign.</p>
+              <CollectionSettingsPanel key={collection} collection={collection} />
+            </>
+          )}
+          {section === "Sale" && <SaleSettingsPanel key={collection} collection={collection} />}
+          {section === "Mint access" && <MintGatePanel key={collection} collection={collection} />}
         </div>
       )}
     </div>

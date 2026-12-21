@@ -60,10 +60,11 @@ const nextConfig: NextConfig = {
       {
         source: "/studio/files",
         has: [{ type: "query", key: "artist", value: "(?<address>0x[a-fA-F0-9]{40})" }],
-        destination: "/dependency/:address",
+        destination: "/studio/:address",
         permanent: true,
       },
-      { source: "/studio/files", destination: "/dependency", permanent: true },
+      { source: "/studio/files", destination: "/studio", permanent: true },
+      { source: "/studio/:address/artist-page", destination: "/artist/:address", permanent: true },
       { source: "/record", destination: "/catalog", permanent: true },
       { source: "/record/:address", destination: "/catalog/:address", permanent: true },
       { source: "/api/record/:address", destination: "/api/catalog/:address", permanent: true },

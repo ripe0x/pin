@@ -33,7 +33,8 @@ test("signed-out visitors can set up a site without seeing editor links", async 
   await page.goto(home, { waitUntil: "domcontentloaded" })
   const section = page.locator("#artist-tools")
   await expect(section.getByRole("link", { name: "Set up your site" })).toHaveAttribute("href", "/sites")
-  await page.getByText("Do I need a website?", { exact: true }).click()
+  await expect(page.locator("#artist-tools")).toHaveCount(1)
+  await expect(page.getByRole("link", { name: "Open Studio", exact: true }).first()).toHaveAttribute("href", "/studio")
   await expect(page.getByRole("link", { name: "Edit artist page" })).toHaveCount(0)
 })
 

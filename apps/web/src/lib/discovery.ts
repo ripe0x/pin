@@ -71,15 +71,6 @@ export function preview(media?: DisplayMedia) {
   }
 }
 
-export function distinctWorks(works: GalleryWork[]) {
-  const byToken = new Map<string, GalleryWork>()
-  for (const work of works) {
-    const key = work.href.toLowerCase()
-    if (!byToken.has(key)) byToken.set(key, work)
-  }
-  return [...byToken.values()]
-}
-
 type Frame = { x: number; width: number; height: number }
 type Arrangement = [Frame | null, Frame, Frame | null]
 

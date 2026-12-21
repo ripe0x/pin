@@ -107,3 +107,7 @@
   outline: 2px solid var(--ink);
   outline-offset: 3px;
 }
+
+.studio-find form > div { gap: .7rem; }
+.studio-find input { min-width: 0; min-height: 3.3rem; font-size: 16px; }
+.studio-find button { white-space: nowrap; }

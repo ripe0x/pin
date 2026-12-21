@@ -338,7 +338,5 @@ html:has(.pnd-panel[open]) {
     font-size: 13px;
     padding-block: 0.4em;
   }
-  .pnd-strip > a {
-    width: calc(33.33% - 1em);
-  }
+  .pnd-strip .pnd-wallet { max-width: 8em; overflow: hidden; }
 }

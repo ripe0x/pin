@@ -16,9 +16,9 @@ import { getCollectionTokens, getMintSnapshot } from "@/lib/mint-onchain"
 import s from "@/components/discovery/pages.module.css"
 
 export const metadata: Metadata = {
-  title: "Collections",
+  title: "Releases",
   description:
-    "Release onchain art as sovereign collections you own. Every token keeps its own identity and onchain Mint Mark. Mainnet only. Honest pricing.",
+    "Selected projects and recent collections on PND.",
 }
 
 export const revalidate = 3600
@@ -96,12 +96,9 @@ export default async function CollectionsHome() {
   return (
     <div className={s.page}>
       <header className={s.head}>
-        <h1>Collections</h1>
-        <Link href="/studio/create" className={s.text}>
-          Create a collection <Icon name="arrow" />
-        </Link>
+        <h1>Releases</h1>
       </header>
-      {rows.length === 0 && <p className={s.empty}>No collections yet.</p>}
+      {rows.length === 0 && <p className={s.empty}>No releases yet.</p>}
       {rows.map((row) => (
         <article className={s.series} key={row.key}>
           <div>

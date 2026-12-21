@@ -47,8 +47,8 @@ test("training policy leaves search, user fetchers, and robots.txt available", (
   }
 })
 
-test("stored previews preserve artist card revisions and escape all public fields", async () => {
-  const { openGraph } = artistMetadata({ id: "0xabc", name: '"><script>', description: "A & B", revision: 7 })
+test("stored previews link the indexed artist card and escape public fields", async () => {
+  const { openGraph } = artistMetadata({ id: "0xabc", name: '"><script>', description: "A & B" })
   const response = previewDocument(openGraph, true)
   const body = await response.text()
   assert.doesNotMatch(body, /<script|__next/i)
@@ -56,7 +56,7 @@ test("stored previews preserve artist card revisions and escape all public field
   assert.match(body, /A &amp; B/)
   assert.match(body, /noindex, nofollow/)
   assert.match(body, /og:image:width" content="1200"/)
-  assert.match(body, /twitter:image".*\/share\/artist\/0xabc\?v=grid-7/)
+  assert.match(body, /twitter:image".*\/share\/artist\/0xabc\?v=index-1/)
   assert.match(response.headers.get("Netlify-CDN-Cache-Control")!, /max-age=300/)
 })
 

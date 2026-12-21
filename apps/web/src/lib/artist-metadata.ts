@@ -5,21 +5,20 @@ import { cardWidth, cardHeight } from "./artist-grid"
 export const directory = {
   id: "directory",
   name: "Artists",
-  description: "Browse artists and their work on PND. Find a profile by name, ENS, or wallet address.",
+  description: "Browse artists with indexed work who use PND auction houses, Catalog or Surface. Look up any artist by ENS name or wallet address.",
 }
 
-export function artistMetadata({ id, name, description, revision = 0, empty = false }: {
+export function artistMetadata({ id, name, description, empty = false }: {
   id: string
   name: string
   description: string
-  revision?: number
   empty?: boolean
 }) {
   const slug = id.toLowerCase()
   const index = slug === directory.id
   const url = SITE_URL + (index ? "/artists" : "/artist/" + slug)
   const image = {
-    url: SITE_URL + "/share/artist/" + slug + "?v=grid-" + revision,
+    url: SITE_URL + "/share/artist/" + slug + "?v=index-1",
     width: cardWidth,
     height: cardHeight,
     type: "image/png",

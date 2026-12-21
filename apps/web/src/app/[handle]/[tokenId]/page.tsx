@@ -27,8 +27,6 @@ import { getArtistIdentity, resolveDisplayName, resolveDisplayNames } from "@/li
 import { getMuriToken } from "@/lib/reads"
 import { MuriPreservationSection } from "@/components/token/MuriBadge"
 import { isCrawler } from "@/lib/crawler"
-import { readArtistPage } from "@/lib/artist-page-store"
-import { tokenKey } from "@/lib/artist-page"
 import { Icon } from "@/components/artist-page/PageChrome"
 import { workMedia } from "@/lib/work-media"
 import { PlayButton, WorkArt } from "@/components/discovery/PieceView"
@@ -297,15 +295,10 @@ export default async function TokenPage({
     )
   }
 
-  const [auction, settledAuctionRaw, artistPage] = await Promise.all([
+  const [auction, settledAuctionRaw] = await Promise.all([
     getAuctionForToken(data.contract, tokenId).catch(() => null),
     getSettledAuctionForToken(data.contract, tokenId).catch(() => null),
-    data.creator ? readArtistPage(data.creator).catch(() => null) : null,
   ])
-  // The artist's own note from their published page, when they wrote one.
-  const note = artistPage?.selection?.items.find(
-    (item) => item.id === tokenKey({ contract: data.contract, tokenId }),
-  )?.text
   const settledAuction = !auction ? settledAuctionRaw : null
 
   // Merge completed auction sales into the provenance timeline (ERC721 only;
@@ -421,7 +414,6 @@ export default async function TokenPage({
           {data.isErc1155 && data.edition != null && (
             <p className={s.edition}>Edition of {data.edition.toString()}</p>
           )}
-          {note && <blockquote className={s.verse}>&ldquo;{note}&rdquo;</blockquote>}
           {data.description && (
             <p className={s.about} data-long={data.description.length > 600 || undefined}>
               {data.description}

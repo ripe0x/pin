@@ -25,7 +25,7 @@ export function DependencyScanForm({ studio = false }: { studio?: boolean }) {
     }
     setError(null)
     const slug = ADDRESS_RE.test(trimmed) ? trimmed.toLowerCase() : trimmed
-    router.push(`/dependency/${encodeURIComponent(slug)}`)
+    router.push(`/studio/${encodeURIComponent(slug)}`)
   }
 
   return (
@@ -50,20 +50,16 @@ export function DependencyScanForm({ studio = false }: { studio?: boolean }) {
           placeholder={studio ? "name.eth or 0x…" : "0x... or name.eth"}
           aria-invalid={!!error}
           aria-describedby={error ? "dep-error" : undefined}
-          className={studio ? "flex-1 border border-gray-200 rounded-md px-3 py-2 font-mono text-sm focus:outline-none focus:border-gray-400" : "pnd-tool-field flex-1"}
+          className={studio ? "min-w-0 flex-1 border border-gray-200 rounded-md px-3 py-2 font-mono text-sm focus:outline-none focus:border-gray-400" : "pnd-tool-field flex-1"}
         />
         <button
           type="submit"
-          className={studio ? "bg-fg text-bg text-sm font-medium px-4 py-2 rounded-md hover:opacity-90 transition-opacity" : "pnd-tool-action"}
+          className={studio ? "whitespace-nowrap bg-fg text-bg text-sm font-medium px-4 py-2 rounded-md hover:opacity-90 transition-opacity" : "pnd-tool-action"}
         >
-          {studio ? <>Open report <span aria-hidden="true">↗</span></> : "Scan"}
+          Find work
         </button>
       </div>
       {error && <p id="dep-error" role="alert" className="text-xs text-amber-700">{error}</p>}
-      {!studio && <p className="text-xs text-gray-500">
-        PND only identifies what it can find in supported sources. Not
-        found, Unknown, and Not yet do not mean absent everywhere.
-      </p>}
     </form>
   )
 }

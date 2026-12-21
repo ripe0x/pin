@@ -13,7 +13,7 @@ import s from "@/components/discovery/pages.module.css"
 
 const TITLE = "Auctions"
 const DESCRIPTION =
-  "Every open auction across PND's artist-owned houses, plus how the contracts work: who deploys them, who owns them, and what happens if PND disappears."
+  "Open and recently settled auctions across PND’s artist-owned houses."
 
 export const metadata: Metadata = {
   title: TITLE,
@@ -43,15 +43,9 @@ type Search = Promise<{ view?: string; sort?: string }>
 export default async function AuctionsPage({ searchParams }: { searchParams: Search }) {
   const { view, sort } = await searchParams
   const settled = view === "settled"
-  const byPrice = sort === "price"
+  const byPrice = !settled && sort === "price"
   const lots = await (settled ? settledLots() : openLots())
   if (lots && byPrice) lots.sort((a, b) => Number(BigInt(a.priceWei) - BigInt(b.priceWei)))
-  const href = (next: { view?: string; sort?: string }) => {
-    const params = new URLSearchParams()
-    if (next.view) params.set("view", next.view)
-    if (next.sort) params.set("sort", next.sort)
-    return params.size ? `/auctions?${params}` : "/auctions"
-  }
 
   return (
     <div className={s.page}>
@@ -59,12 +53,12 @@ export default async function AuctionsPage({ searchParams }: { searchParams: Sea
         <h1>Auctions</h1>
         <nav className={s.options} aria-label="Auctions">
           <div>
-            <Link prefetch={false} href={href({ sort })} aria-current={settled ? undefined : "page"}>Open</Link>
-            <Link prefetch={false} href={href({ view: "settled", sort })} aria-current={settled ? "page" : undefined}>Settled</Link>
+            <Link prefetch={false} href="/auctions" aria-current={settled ? undefined : "page"}>Open</Link>
+            <Link prefetch={false} href="/auctions?view=settled" aria-current={settled ? "page" : undefined}>Recently settled</Link>
           </div>
-          {lots && lots.length > 1 && (
-            <Link prefetch={false} className={s.sort} href={href({ view, sort: byPrice ? undefined : "price" })}>
-              {byPrice ? (settled ? "Newest first" : "Ending soonest") : "Sort by price"}
+          {!settled && lots && lots.length > 1 && (
+            <Link prefetch={false} className={s.sort} href={byPrice ? "/auctions" : "/auctions?sort=price"}>
+              {byPrice ? "Ending soonest" : "Sort by price"}
             </Link>
           )}
         </nav>
@@ -110,16 +104,11 @@ export default async function AuctionsPage({ searchParams }: { searchParams: Sea
         </div>
       )}
 
-      <section className={s.guide} aria-labelledby="auction-guide">
-              <h2 id="auction-guide">How artist-owned auctions work</h2>
-        <p>
-          PND lets an artist deploy and run their own onchain auction
-          contract. This is a plain-language guide to how that works.
-        </p>
-        <p>
-          The mechanics here are not exotic. They are an ERC-721 reserve
-          auction with anti-snipe protection. The difference is who owns
-          the contract.
+      <details className={s.guide}>
+        <summary className="mb-4 cursor-pointer text-lg">How artist-owned auctions work</summary>
+        {/* A fragment inside the disclosure opens it for existing guide links. */}
+        <p id="auction-guide" className="scroll-mt-24">
+          PND lets an artist deploy and run their own onchain auction contract.
         </p>
       
               <h3>
@@ -235,12 +224,9 @@ export default async function AuctionsPage({ searchParams }: { searchParams: Sea
           What PND&rsquo;s frontend does
         </h3>
         <p>
-          The frontend is a convenience layer. It lets you deploy your
-          house in one click, list NFTs without opening a block explorer,
-          browse other artists&rsquo; houses, place bids, see live
-          activity, and settle auctions. There is also a per-artist site
-          template that reads a single house directly, so an artist can
-          point collectors at their own URL.
+          Artists can deploy an auction house, list work and settle auctions.
+          Collectors can bid on PND or on an artist’s own site. Both sites
+          use the same auction contract.
         </p>
         <p>
           The frontend reads the contracts. It is not in the path of any
@@ -329,7 +315,7 @@ export default async function AuctionsPage({ searchParams }: { searchParams: Sea
           </a>
           .
         </p>
-      </section>
+      </details>
     </div>
   )
 }

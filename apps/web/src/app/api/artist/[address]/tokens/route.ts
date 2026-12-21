@@ -1,5 +1,4 @@
 import { NextRequest, NextResponse } from "next/server"
-import { presentationWorks } from "@/lib/artist-presentation"
 import { getArtistGalleryPage } from "@/lib/artist-queries"
 import { checkRateLimit, getClientIp } from "@/lib/rate-limit"
 import { isCrawlerUserAgent } from "@/lib/crawler"
@@ -66,9 +65,7 @@ export async function GET(
     )
 
     return NextResponse.json(
-      url.searchParams.get("format") === "editor"
-        ? {items: await presentationWorks(result.tokens), hasMore:result.hasMore}
-        : { address, ...result },
+      { address, ...result },
       {
         headers: {
           // Browser may cache short-term; CDN/edge must NOT cache because

@@ -36,8 +36,6 @@ test("gallery navigation covers discovery, artist pages and public Studio tools"
     "/guides",
     "/studio",
     "/studio/create",
-    "/studio/page-editor",
-    "/studio/0xabc/artist-page",
   ])
     assert.deepEqual(chromeForPath(path), { navbar: "gallery", footer: false, padTop: false }, path)
 })
@@ -138,25 +136,23 @@ test("public listing, collection and work pages use the gallery shell", () => {
 test("Studio keeps the same section from direct entry to the owner tools", () => {
   const owner = "/studio/0xabc"
   for (const path of ["/auction/new", owner + "/auctions", owner + "/listings", owner + "/migrate"]) {
-    assert.equal(studioSection(path), "Auctions")
+    assert.equal(studioSection(path), "Sales")
   }
-  for (const path of ["/studio/create", owner + "/create", owner + "/mint-gate", owner + "/sale", owner + "/collections"]) {
+  for (const path of ["/studio/collections", "/studio/create", owner + "/create", owner + "/mint-gate", owner + "/sale", owner + "/collections"]) {
     assert.equal(studioSection(path), "Collections")
   }
   assert.equal(studioSection(owner + "/catalog/import"), "My work")
-  assert.equal(studioSection(owner + "/site"), "Sites")
+  assert.equal(studioSection(owner + "/site"), "Sales")
   assert.equal(studioSection("/preserve"), "My work")
-  for (const path of ["/dependency", "/dependency/artist.eth"]) {
-    assert.equal(studioSection(path), "Dependencies")
-  }
-  assert.equal(studioSection("/studio/page-editor?artist=0xabc"), "Artist page")
+  assert.equal(studioSection("/dependency"), null)
+  assert.equal(studioSection("/dependency/artist.eth"), null)
   assert.equal(studioSection("/collections"), null)
 })
 
-test("auction setup keeps Auctions active in both the Discover and Studio strips", () => {
+test("auction setup selects public Auctions and Studio Sales", () => {
   for (const path of ["/auction/new", "/auction/new/", "/auction/new?tokenId=1"]) {
     assert.equal(discoverSection(path), "/auctions")
-    assert.equal(studioSection(path), "Auctions")
+    assert.equal(studioSection(path), "Sales")
   }
   assert.equal(discoverSection("/artist/artist.eth"), "/artists")
   assert.equal(discoverSection("/collections/0xabc/1"), "/collections")

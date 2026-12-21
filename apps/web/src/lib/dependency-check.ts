@@ -34,20 +34,8 @@ import {
   type HostBucket,
 } from "./metadata-host"
 
-/**
- * Assemble the Artist Dependency Report.
- *
- * Goal: help artists understand the systems around their work — what
- * lives where, which parts appear artist-controlled, and which areas
- * still need a closer look. Not a contract audit, not a manifesto.
- *
- * Data path: Ponder Postgres for Foundation/PND, lazy-cached platform
- * adapters for Manifold/SuperRare/Transient (each with its own 30-day
- * cache and a 4s per-platform timeout in `artist-inventory.ts`). Zero
- * live RPC in steady state; cold-cache scans pay the platform adapter
- * cost once.
- */
-
+// Legacy /api/dependency response. Studio works from the same token
+// references as the artist page and doesn't run this platform fan-out.
 const LISTINGS_TIMEOUT_MS = 5_000
 
 export type CheckStatus =
@@ -126,7 +114,7 @@ export type DisplayPathSummary = {
  *   arweave / onchain     — analogous; arweave gets a probe loop
  *                           parallel to ipfs (deferred; counters
  *                           reported as unprobed in 2a-only mode);
- *                           onchain is trivially preserved.
+ *                           inline references are counted separately.
  *
  *   centralized.totalCount — count of URLs (not CIDs) — centralized
  *                            hosts don't have a content-address key
@@ -334,7 +322,7 @@ function emptyPreservationSummary(): PreservationSummary {
  *   Arweave:     same `cid_availability` table conceptually, but the
  *                worker doesn't probe Arweave gateways yet — so every
  *                Arweave CID is counted as `unprobed` until that ships.
- *   Onchain:     trivially preserved — data lives on-chain.
+ *   Onchain:     inline URI; no availability claim.
  *   Centralized: counts URLs (not CIDs — there's no content-address
  *                key) and surfaces the top hosts. `reachableCount` is
  *                always 0 in this initial Phase 2a; URL-liveness probe
@@ -370,7 +358,7 @@ async function getPreservationSummary(
     // Payload-presence: an all-null row contributes nothing.
     if (!r.raw_uri && !r.image_url && !r.animation_url) continue
 
-    const urls = [r.raw_uri, r.image_url ?? r.animation_url]
+    const urls = [r.raw_uri, r.image_url, r.animation_url]
     for (const url of urls) {
       const classification = classifyUrl(url)
       switch (classification.bucket) {
@@ -450,7 +438,7 @@ async function getPreservationSummary(
           SELECT COUNT(DISTINCT cid)::int AS count
             FROM token_pins
            WHERE artist = ${addrLower}
-             AND status IN ('pinned', 'queued')
+             AND status = 'pinned'
              AND cid = ANY(${ipfsCidArr}::text[])
         `) as Array<{ count: number }>
         summary.ipfs.artistPinnedCount = pinRows[0]?.count ?? 0
@@ -637,56 +625,6 @@ function computeInventoryTotals(map: ContractMapEntry[]): InventoryTotals {
   }
 }
 
-function computeDependencyRead(
-  map: ContractMapEntry[],
-  totals: InventoryTotals,
-): DependencyRead {
-  // Token-weighted, not contract-weighted: a single artist-owned
-  // contract with 100 tokens beats five shared-contract entries with
-  // 1 token each.
-  if (totals.totalTokens === 0) {
-    const hasHouse = map.some((e) => e.type === "pnd-auction")
-    if (hasHouse) {
-      return {
-        label: "Unknown",
-        summary:
-          "No tokens detected yet. PND found an artist-owned auction contract for this wallet.",
-      }
-    }
-    return {
-      label: "Unknown",
-      summary:
-        "PND did not find tokens connected to this wallet in supported sources.",
-    }
-  }
-
-  let artistOwnedTokens = 0
-  for (const e of map) {
-    if (e.type === "artist-owned") artistOwnedTokens += e.tokenCount
-  }
-  const ratio = artistOwnedTokens / totals.totalTokens
-
-  if (ratio >= 0.7) {
-    return {
-      label: "Lower",
-      summary:
-        "Most detected works sit on artist-owned contracts. Outside systems still apply to media, metadata, and sale paths — a closer look there is recommended.",
-    }
-  }
-  if (ratio >= 0.3) {
-    return {
-      label: "Moderate",
-      summary:
-        "Work is spread across artist-owned and shared or platform contracts. Reviewing where the media, metadata, and sale paths live can clarify which parts depend on outside systems.",
-    }
-  }
-  return {
-    label: "Higher",
-    summary:
-      "Most detected works sit on shared or platform contracts. That does not mean the work is broken — it means the artist may want to review where the media, metadata, sale paths, and public context live.",
-  }
-}
-
 // ── areas to review ──────────────────────────────────────────────────────
 
 type AreaInputs = {
@@ -713,7 +651,7 @@ function formatPreservationSummary(pres: PreservationSummary): string {
       ipfsParts.push(`${pres.ipfs.unprobedCount} not yet probed`)
     }
     if (pres.ipfs.artistPinnedCount > 0) {
-      ipfsParts.push(`${pres.ipfs.artistPinnedCount} artist-pinned`)
+      ipfsParts.push(`${pres.ipfs.artistPinnedCount} previously reported by the artist`)
     }
     parts.push(`IPFS: ${ipfsParts.join(", ")}`)
   }
@@ -735,7 +673,7 @@ function formatPreservationSummary(pres: PreservationSummary): string {
     parts.push(`Arweave: ${arParts.join(", ")}`)
   }
   if (pres.onchain.totalCount > 0) {
-    parts.push(`On-chain: ${pres.onchain.totalCount}`)
+    parts.push(`Inline references: ${pres.onchain.totalCount}`)
   }
   if (pres.centralized.totalCount > 0) {
     const topHost = pres.centralized.topHosts[0]
@@ -865,35 +803,17 @@ function buildAreasToReview(inputs: AreaInputs): AreaEntry[] {
       title: "Preservation",
       status: "NotYet",
       canCheckNow: false,
-      summary:
-        "PND has not yet checked whether the underlying media and metadata are pinned.",
-      whatWouldHelp:
-        "Pin-status writeback from the /preserve flow (planned).",
+      summary: "No indexed files to check.",
     })
   } else {
     const checkedAny =
-      pres.ipfs.retrievableCount > 0 ||
-      pres.arweave.retrievableCount > 0 ||
-      pres.onchain.totalCount > 0
-    const probedAny =
-      pres.ipfs.retrievableCount + pres.ipfs.unretrievableCount > 0 ||
-      pres.arweave.retrievableCount > 0 ||
-      pres.onchain.totalCount > 0
-    const status: CheckStatus = checkedAny
-      ? "Checked"
-      : probedAny
-        ? "Unable"
-        : "Unable"
+      pres.ipfs.retrievableCount > 0 || pres.arweave.retrievableCount > 0
     areas.push({
       id: "preservation",
       title: "Preservation",
-      status,
-      canCheckNow: status === "Checked",
+      status: checkedAny ? "Checked" : "Unable",
+      canCheckNow: checkedAny,
       summary: formatPreservationSummary(pres),
-      whatWouldHelp:
-        status === "Unable"
-          ? "Worker hasn't probed CIDs for this artist yet; check back in a few minutes."
-          : undefined,
     })
   }
 
@@ -927,56 +847,6 @@ function systemLabelForPlatform(p: PlatformId): string {
       return "PND"
   }
 }
-
-// ── recommended next steps ───────────────────────────────────────────────
-
-function buildNextSteps(args: {
-  map: ContractMapEntry[]
-  totals: InventoryTotals
-  sovereignHouse: string | null
-  ensUrl: string | null
-  artistAddress: string
-}): NextStep[] {
-  const steps: NextStep[] = []
-  const sharedTokens = args.map
-    .filter((e) => e.type === "shared-creator" || e.type === "unknown")
-    .reduce((s, e) => s + e.tokenCount, 0)
-
-  if (sharedTokens > 0) {
-    steps.push({
-      id: "review-shared",
-      title: "Check media and metadata locations for the largest contract groups",
-      href: `/artist/${args.artistAddress}`,
-      reason: `${sharedTokens} ${
-        sharedTokens === 1 ? "token" : "tokens"
-      } sit on shared or unknown contracts where the media and metadata sources are worth a closer look.`,
-    })
-  }
-
-  if (args.totals.totalTokens > 0) {
-    steps.push({
-      id: "preserve",
-      title: "Preserve files for works that depend on third-party storage",
-      href: "/preserve",
-      reason:
-        "PND cannot yet verify pin status. Running the preserve flow gives you a copy of metadata and media you control.",
-    })
-  }
-
-  if (!args.sovereignHouse) {
-    steps.push({
-      id: "auction",
-      title: "Create an artist-owned auction contract for future sales",
-      href: "/auction/new",
-      reason:
-        "An artist-owned auction contract keeps the sale path independent of platform marketplaces.",
-    })
-  }
-
-  return steps.slice(0, 3)
-}
-
-// ── orchestrator ─────────────────────────────────────────────────────────
 
 export async function buildDependencyReport(
   address: Address,
@@ -1037,7 +907,6 @@ export async function buildDependencyReport(
   })
 
   const inventoryTotals = computeInventoryTotals(contractMap)
-  const dependencyRead = computeDependencyRead(contractMap, inventoryTotals)
   const areasToReview = buildAreasToReview({
     totals: inventoryTotals,
     map: contractMap,
@@ -1049,14 +918,6 @@ export async function buildDependencyReport(
     displayPath,
     preservation,
   })
-  const recommendedNextSteps = buildNextSteps({
-    map: contractMap,
-    totals: inventoryTotals,
-    sovereignHouse: house,
-    ensUrl,
-    artistAddress: addrLower,
-  })
-
   // Platform coverage: which platforms reported successfully + which
   // errored. Foundation/Sovereign aren't in the fan-out (they're served
   // by Ponder/factory), so they're always considered covered when the
@@ -1082,9 +943,10 @@ export async function buildDependencyReport(
     },
     inventoryTotals,
     contractMap,
-    dependencyRead,
+    // Retain the public API shape for existing clients.
+    dependencyRead: { label: "Unknown", summary: "PND no longer grades dependency." },
     areasToReview,
-    recommendedNextSteps,
+    recommendedNextSteps: [],
     platformCoverage: {
       covered,
       errors: inventory.platformErrors,
@@ -1119,7 +981,7 @@ export const DEPENDENCY_SCAN_PARTIAL_TTL_S = 30
 async function fetchAndCacheReport(
   addressLower: string,
 ): Promise<DependencyReport> {
-  const key = `artist-dependency:${addressLower}`
+  const key = `artist-dependency-v9:${addressLower}`
 
   if (sql) {
     try {
@@ -1176,7 +1038,7 @@ async function fetchAndCacheReport(
  */
 export const getDependencyReport = unstable_cache(
   fetchAndCacheReport,
-  ["artist-dependency-v8"],
+  ["artist-dependency-v9"],
   {
     revalidate: DEPENDENCY_SCAN_PARTIAL_TTL_S,
     tags: ["artist-dependency"],

@@ -40,12 +40,12 @@ async function loadPage(kind: Directory, query: BrowseQuery) {
 }
 
 // Cache frequently shared pages, never arbitrary searches, failed queries, or every deep link.
-const firstPages = unstable_cache(loadPage, ["browse-v1", INDEXER_SCHEMA], { revalidate: 30 })
+const firstPages = unstable_cache(loadPage, ["browse-v5", INDEXER_SCHEMA], { revalidate: 30 })
 
 export async function browse(kind: Directory, query: BrowseQuery) {
   try {
     const load = !query.q && query.page <= 5 ? firstPages : loadPage
-    return await load(kind, { ...query, view: "wall" })
+    return await load(kind, query)
   } catch (error) {
     console.error("Directory unavailable", kind, error instanceof Error ? error.name : "unknown")
     return { works: [], total: 0, hasMore: false, unavailable: true }

@@ -11,33 +11,27 @@
  *
  * Marker for "Path B has been run for this artist": a row in
  * worker_cursors with task='scan-manifold' and scope='$artist:mints-to'.
- * On first ever Path B run for an artist the cursor row is created;
- * subsequent runs UPDATE it. So missing-cursor = never-run = newly-known.
+ * A completed scan writes a cursor even if the wallet has no qualifying
+ * work. An incomplete or failed scan remains eligible for retry.
  *
  * Cap enqueued artists per tick so a sudden burst (e.g. operator adds
  * 50 manual seeds at once) doesn't overrun the worker's refresh queue.
  */
 import { sql } from "../db.ts"
+import { pendingMintScans } from "../scanners/manifold.ts"
 import { enqueueRefreshArtist, type TaskResult } from "../scheduler.ts"
 
 const ONBOARD_PER_TICK = 5
+let lastAttempted = ""
 
 export async function seedKnownArtists(): Promise<TaskResult> {
   const rows = (await sql`SELECT COUNT(*)::int AS n FROM known_artists`) as Array<{ n: number }>
   const n = rows[0]?.n ?? 0
 
-  // Find artists in known_artists who have NEVER had a Path B run.
-  // The `:mints-to` cursor is created by discoverMintsToArtist on its
-  // first successful invocation; its absence is the "not yet onboarded"
-  // signal.
-  const newArtists = (await sql`
-    SELECT k.address
-    FROM known_artists k
-    LEFT JOIN worker_cursors c
-      ON c.task = 'scan-manifold' AND c.scope = (k.address || ':mints-to')
-    WHERE c.scope IS NULL
-    LIMIT ${ONBOARD_PER_TICK}
-  `) as Array<{ address: string }>
+  // Rotate past failures so five persistently failing scans cannot block
+  // every other wallet. A restart only resets the order, not completion.
+  const newArtists = await pendingMintScans(sql, lastAttempted, ONBOARD_PER_TICK)
+  lastAttempted = newArtists.at(-1)?.address ?? ""
 
   let enqueued = 0
   for (const r of newArtists) {

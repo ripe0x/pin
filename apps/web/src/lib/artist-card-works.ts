@@ -5,7 +5,7 @@ export const isThumbnail = (url: string) => derivative.test(url)
 
 export type CardWork = { contract: string; tokenId: string; url: string | null }
 
-// Fill the four slots in published order or across collection periods.
+// Fill the four slots across collection periods.
 // Leave a slot open for a pending representative instead of repeating a
 // collection while the worker prepares it.
 export function cardWorks(rows: CardWork[]) {

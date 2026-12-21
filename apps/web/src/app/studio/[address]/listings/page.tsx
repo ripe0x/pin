@@ -33,24 +33,10 @@ export default async function StudioListingsPage({
         </p>
       </header>
 
-      <div className="border border-gray-200 rounded-md p-4 flex flex-wrap items-center justify-between gap-4">
-        <div className="space-y-0.5">
-          <p className="text-sm font-medium">
-            Moving to your own auction house?
-          </p>
-          <p className="text-xs text-gray-500">
-            Cancel and relist in one guided flow — reserve and duration
-            prefilled from each existing listing.
-          </p>
-        </div>
-        <Link
-          href={`/studio/${address}/migrate`}
-          className="pnd-tool-action"
-        >
-          Migrate →
-        </Link>
+      <div className="flex flex-wrap gap-5 underline">
+        <Link href={`/studio/${address}/migrate`}>Move listings to your auction house</Link>
+        <Link href="/guides/delist">How to cancel listings</Link>
       </div>
-
       <BulkDelistPanel artistAddress={address} showEmptyState />
     </div>
   )

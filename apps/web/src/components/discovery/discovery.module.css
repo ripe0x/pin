@@ -85,7 +85,7 @@
 }
 
 .views, .views > *, .stepper, .credit, .promise a, .preview > span,
-.toggle, .toggle > *, .find, .artistRow, .searchHint {
+.find, .artistRow, .searchHint {
   display: flex;
   align-items: center;
   gap: 10px;
@@ -102,7 +102,7 @@
 }
 
 .views > *:hover, .promise a:hover, .credit:hover, .preview:hover > span,
-.caption > a:first-child:hover, .toggle a:hover, .cardLink:hover > span {
+.caption > a:first-child:hover, .cardLink:hover > span {
   text-decoration: underline;
   text-underline-offset: .2em;
 }
@@ -204,8 +204,10 @@
   margin: 0;
 }
 
+.directory .pageTitle { margin-bottom: 1em; }
+.scope { color: var(--muted); margin-bottom: 2em; text-wrap: pretty; }
 .directory ul { list-style: none; padding: 0; margin: 0; border-bottom: var(--line); }
-.filters, .pages, .pages a, .pages form {
+.filters, .pages, .pages a {
   display: flex;
   align-items: center;
   gap: 1em;
@@ -220,7 +222,7 @@
   min-width: 0;
 }
 .find { flex: 1 1 17em; }
-.find:focus-within, .filters select:focus-visible, .pages input:focus-visible {
+.find:focus-within, .filters select:focus-visible {
   outline: 2px solid var(--ink);
   outline-offset: 3px;
 }
@@ -228,7 +230,11 @@
 .find input::placeholder { opacity: 1; color: var(--muted); }
 .filters select { cursor: pointer; padding-right: .45em; }
 .directory .find { flex-basis: 100%; }
-.directory .filters select { flex-grow: 1; }
+.filters summary { cursor: pointer; padding-block: .8em; }
+.filters details { min-width: 0; }
+.filters details > div { display: flex; gap: 1em; flex-wrap: wrap; }
+.filters details[open] { flex-basis: 100%; }
+.pageTitle span { color: var(--muted); }
 .filters button {
   padding: 0 1.5em;
   height: 44px;
@@ -237,26 +243,15 @@
   border-radius: 4px;
 }
 .filters button:hover { opacity: .85; }
-.filters a, .pages button, .searchHint a { text-decoration: underline; text-underline-offset: .2em; }
-.filters a, .pages button { padding-block: .8em; }
+.filters a, .searchHint a { text-decoration: underline; text-underline-offset: .2em; }
+.filters a { padding-block: .8em; }
 .pages {
   justify-content: center;
   margin: 2em 0 0;
   font-variant-numeric: tabular-nums;
   color: var(--muted);
 }
-.pages:has([role="status"]) { margin: 0 0 1.25em; }
-.pages [role="status"] { margin-right: auto; }
-.pages a, .pages form { color: var(--ink); gap: .6em; }
-.pages a { min-height: 44px; }
-.pages form { white-space: nowrap; }
-.pages input {
-  width: 5em;
-  height: 36px;
-  border: var(--line);
-  border-radius: 3px;
-  text-align: center;
-}
+.pages a { color: var(--ink); gap: .6em; min-height: 44px; }
 .pages a:hover, .searchHint[href]:hover { text-decoration: underline; text-underline-offset: .2em; }
 .artistRow {
   border-top: var(--line);
@@ -299,11 +294,6 @@
 }
 .preview i { margin-right: .5em; }
 .mobileArt { display: none; }
-.toggle { gap: 1.6em; }
-.toggle > * { min-height: 36px; }
-.toggle a:last-child { margin-left: 1.2em; }
-.toggle a { color: var(--muted); }
-.toggle a[aria-current] { color: var(--ink); text-decoration: underline; text-underline-offset: .5em; }
 
 .wall { display: grid; gap: clamp(36px, 4.3vw, 84px); }
 .wallRow { display: flex; gap: var(--gap); }
@@ -316,33 +306,20 @@
 .cardImage > .image { max-height: inherit; }
 .card .credit { width: fit-content; }
 .card small { color: var(--muted); font-size: .9em; }
-.index .card {
-  display: grid;
-  align-items: center;
-  border-bottom: var(--line);
-  padding-block: 1.1em;
-  grid-template-columns: 2fr 1fr auto;
-  gap: 1em;
-}
+.mobileArt .missing { font-size: 0; }
 
-.index .card:first-child { border-top: var(--line); }
-.index .cardLink { display: flex; align-items: center; gap: 2vw; }
-.index .cardImage { width: 5vw; height: 5vw; min-width: 5vw; margin: 0; }
-.index .card .credit { justify-self: end; }
-.index .missing, .mobileArt .missing { font-size: 0; }
-
-.tools, .faq, .pair, .seriesText {
+.tools, .pair, .seriesText {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--gap);
 }
 
-.tools, .section, .series, .faq {
+.tools, .section, .series {
   padding: var(--section) var(--pad);
 }
 
-.tools, .faq { background: var(--wash); }
 .tools {
+  background: var(--wash);
   grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
   column-gap: 4vw;
   row-gap: 0;
@@ -363,9 +340,7 @@
 
 .tools > div:first-child > p { margin-top: 1.2em; max-width: 20.5em; text-wrap: balance; }
 .tools > div:first-child > p + p { margin-top: .55em; }
-.faq p { margin-top: .55em; color: var(--muted); line-height: 1.5; text-wrap: pretty; }
-.actions, .actions a,
-.head, .head > a, .noAuctions, .noAuctions a, .piece, .play, .faq a {
+.actions, .actions a, .head, .head > a, .piece, .play {
   display: flex;
   align-items: center;
   gap: .55em;
@@ -373,31 +348,14 @@
 
 .actions { align-self: start; margin-top: 2.35em; flex-wrap: wrap; gap: 1.65em; font-weight: 500; }
 .actions > a:first-child { background: var(--ink); color: var(--paper); padding: 1em 1.3em; border-radius: 4px; gap: 2.25em; }
-.actions a:hover, .head > a:hover, .faq a:hover, .piece:hover, .quote a:hover, .noAuctions a:hover {
+.actions a:hover, .head > a:hover, .piece:hover {
   text-decoration: underline;
   text-underline-offset: .2em;
 }
 
-.head, .noAuctions { justify-content: space-between; }
-
 .section { padding-block: calc(var(--section) * .83); }
-.head { margin-bottom: clamp(28px, 3.15vw, 70px); align-items: end; }
+.head { justify-content: space-between; margin-bottom: clamp(28px, 3.15vw, 70px); align-items: end; }
 .head > a { margin-bottom: .45em; flex: none; }
-.noteArt { display: block; height: clamp(320px, 30.6vw, 70svh); animation: reveal .36s ease; }
-.noteArt .image { object-position: left center; }
-.quote { display: grid; grid-template-rows: 1fr auto; gap: 2em; padding-left: 4vw; }
-.quote > div:first-child { align-self: center; }
-.quote blockquote {
-  max-width: 10.5em;
-  overflow-wrap: anywhere;
-  margin: 0 0 1em;
-  font: 400 clamp(32px, 3.55vw, 92px)/1.1 var(--serif);
-  letter-spacing: -.05em;
-  text-wrap: pretty;
-}
-.quote blockquote[data-long="true"] { max-width: 22em; font-size: clamp(23px, 2.2vw, 42px); }
-.quote .credit { font-size: 1.12em; }
-.quote a:last-child { overflow-wrap: anywhere; color: var(--muted); display: block; width: fit-content; margin-top: .5em; }
 .series { background: #131312; color: #fff; }
 .series .head p { color: #c3c3ba; margin-bottom: 1.25em; }
 .series .head .credit { margin-top: .65em; font-size: 1.2em; }
@@ -414,33 +372,6 @@
 .auctions .card { align-content: start; }
 .auctions .cardImage { height: 33vw; max-height: 65svh; }
 .auctions .cardImage > * { object-position: left bottom; }
-.releases { display: grid; grid-template-columns: var(--half); gap: var(--gap); margin-top: 4em; padding-top: 3em; border-top: var(--line); }
-.releases a { display: flex; justify-content: space-between; align-items: center; gap: 1em; padding-block: 1.1em; overflow-wrap: anywhere; }
-.releases a:first-child { padding-top: 0; }
-.releases a + a { border-top: var(--line); }
-.releases a:hover { text-decoration: underline; text-underline-offset: .2em; }
-.feed { border-top: var(--line); margin-top: 3em; }
-.feed[open] { max-height: 68svh; overflow: auto; }
-.faq a { width: fit-content; margin-top: 1.25em; font-weight: 500; }
-.faq h2 { font-size: clamp(40px, 3.8vw, 88px); line-height: 1; }
-.faq > div:first-child > p { margin-top: 1.35em; }
-.faq details { border-bottom: var(--line); }
-.faq details[open] { padding-bottom: 2em; }
-.faq details[open] summary { padding-bottom: .35em; }
-.faq summary, .feed summary {
-  padding-block: 1.4em;
-  font-size: clamp(16px, 1.22vw, 23px);
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 1em;
-  list-style: none;
-  cursor: pointer;
-}
-
-.faq summary::-webkit-details-marker, .feed summary::-webkit-details-marker { display: none; }
-.faq summary::after, .feed summary::after { content: "+"; font-size: 1.4em; line-height: 1; font-weight: 300; }
-.faq details[open] summary::after, .feed[open] summary::after { content: "−"; }
 @keyframes reveal { from { opacity: .24; } }
 
 @media (min-width: 761px) and (max-width: 980px) {
@@ -491,36 +422,23 @@
   .artistRow > span:nth-child(2) { font-size: clamp(20px, 5.5vw, 32px); margin-right: auto; }
   .artistRow small { display: block; margin: .3em 0 0; }
   .find { flex-basis: 100%; }
-  .find input, .pages input { font-size: 16px; }
+  .find input { font-size: 16px; }
   .filters select { flex-grow: 1; }
   .pages { gap: .75em; }
-  .pages [role="status"] { text-align: center; flex-basis: 100%; }
   .pages a { gap: .25em; }
-  .pages input { width: 4em; }
   .works .pageTitle { flex-wrap: wrap; gap: 18px; }
-  .toggle { gap: 1em; }
-  .toggle a:last-child { margin-left: 0; }
   .wall { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 32px 14px; }
   .wallRow { display: contents; }
   .wallRow .cardImage { aspect-ratio: auto!important; }
   .wallRow .cardImage { height: 52vw; margin-bottom: .8em; }
   .wallRow .image { object-position: left bottom; }
-  .index .card { gap: .55em; grid-template-columns: 1fr auto; }
-  .index .cardLink { gap: 12px; }
-  .index .cardImage { width: 13vw; height: 13vw; min-width: 13vw; }
-  .index .credit { max-width: 38vw; }
-  .index .card small { grid-column: 1 / -1; }
   .card .credit { flex-wrap: wrap; }
   .card .credit bdi { overflow-wrap: anywhere; white-space: initial; }
-  .faq, .section .pair, .seriesText, .releases { grid-template-columns: minmax(0, 1fr); gap: 36px; }
+  .seriesText { grid-template-columns: minmax(0, 1fr); gap: 36px; }
   .landing h2 { font-size: clamp(32px, 9vw, 55px); }
   .tools > div:first-child > p, .seriesText p { font-size: 16px; }
   .head { gap: 15px; flex-wrap: wrap; }
   .head > a { font-size: 13px; }
-  .noteArt { height: min(58vw, 345px); }
-  .noteArt .image { object-position: center; }
-  .quote { padding: 0; }
-  .quote blockquote { font-size: clamp(30px, 8vw, 44px); }
   .series .pair { gap: 12px; }
   .seriesControls { flex-wrap: wrap; justify-content: space-between; gap: .6em; margin-block: 2em; }
   .seriesControls > span { order: 3; width: 100%; }
@@ -528,8 +446,6 @@
   .seriesText { gap: 1.15em; padding-top: 2em; }
   .auctions { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 28px 14px; }
   .auctions .cardImage { height: 63vw; margin-bottom: .75em; }
-  .noAuctions { align-items: start; flex-direction: column; gap: 1.1em; }
-  .faq { gap: 24px; }
 }
 
 @media (max-width: 365px) {
@@ -541,5 +457,5 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .frame, .preview, .noteArt, .stepper button, .round, .play { animation: none; transition: none; }
+  .frame, .preview, .stepper button, .round, .play { animation: none; transition: none; }
 }

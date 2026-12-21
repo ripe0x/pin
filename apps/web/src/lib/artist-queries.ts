@@ -4,6 +4,9 @@
  * Fetches all artist data from on-chain sources via RPC — no indexer dependency.
  * Used by both the artist micro-site page and the preserve flow.
  */
+import { cache } from "react"
+import { withTimeout } from "./indexer-queries"
+import { profileWebsite } from "./artist-page"
 import { unstable_cache } from "next/cache"
 import { createPublicClient, type Address } from "viem"
 import { mainnet } from "viem/chains"
@@ -25,7 +28,6 @@ import {
 import {
   getCachedTokenRefs,
   getCachedEnrichedPage,
-  EnrichmentEmpty,
 } from "./artist-cache"
 import {
   getArtistSovereignAuctionMap,
@@ -111,6 +113,43 @@ export type ArtistIdentity = {
   displayName: string
   avatarUrl: string | null
 }
+
+// Public profiles refresh independently of the long-lived directory index.
+// Resolve the wallet's primary name even if the first visit found no ENS.
+// A failed lookup must never prevent viewing the work.
+export const getArtistProfile = cache(async (address: Address) => {
+  const profile = await withTimeout(() => pgCache(
+    "artist-ens-v1:" + address, 60 * 60 * 6, async () => {
+      const primary = await client.getEnsName({ address })
+      const ensName = primary ? normalize(primary) : null
+      const [avatarUrl, bio, url] = ensName ? await Promise.all([
+        client.getEnsAvatar({ name: ensName }).catch(() => null),
+        client.getEnsText({ name: ensName, key: "description" }).catch(() => null),
+        client.getEnsText({ name: ensName, key: "url" }).catch(() => null),
+      ]) : [null, null, null]
+      writeEnsIdentity(address, { ensName, avatarUrl })
+      return { ensName, avatarUrl, bio: bio?.trim().slice(0, 1000), website: profileWebsite(url) }
+    },
+  ), 3500)
+  const identity = profile ?? await readEnsIdentity(address)
+  return {
+    address, displayName: identity?.ensName || truncateAddress(address),
+    ensName: identity?.ensName ?? null, avatarUrl: identity?.avatarUrl ?? null,
+    bio: profile?.bio || "", website: profile?.website || "",
+  }
+})
+
+// Resolve names independently of the permanent reverse-lookup index.
+// An ENS name can move, and an alias needn't be the wallet's primary.
+export const resolveArtistName = cache(async (raw: string) => {
+  try {
+    const name = normalize(raw)
+    if (!name.includes(".")) return null
+    return await pgCache("artist-forward:" + name, 3600, () => client.getEnsAddress({ name }))
+  } catch {
+    return null
+  }
+})
 
 export type ArtistPortfolio = {
   identity: ArtistIdentity
@@ -490,6 +529,7 @@ export function tokenToDisplayData(token: DiscoveredToken) {
     // Narrow worker-side platform tags ("fnd-shared", "fnd-collection",
     // "srv2-shared") to the canonical PlatformId used by PlatformChip.
     platform: normalizePlatform(token.platform),
+    surface: token.platform === "surface",
   }
 }
 
@@ -544,12 +584,8 @@ export async function getArtistGalleryPage(
   artistAddress: string,
   page: number,
   pageSize: number,
-  selectedIds?: ReadonlySet<string>,
 ): Promise<GalleryPage> {
-  const allRefs = await getCachedTokenRefs(artistAddress)
-  const refs = selectedIds
-    ? allRefs.filter(r => selectedIds.has(r.contract.toLowerCase() + ":" + r.tokenId))
-    : allRefs
+  const refs = await getCachedTokenRefs(artistAddress)
   const total = refs.length
   const start = page * pageSize
   const slice = refs.slice(start, start + pageSize)
@@ -559,15 +595,8 @@ export async function getArtistGalleryPage(
   }
 
   const [enriched, prices, auctionMap, fndAuctionMap, muriCounts, deliveries] = await Promise.all([
-    // `getCachedEnrichedPage` throws `EnrichmentEmpty` when every token
-    // in the slice enriches to null (transient RPC/IPFS hiccup, not a
-    // real empty gallery) — the throw stops `unstable_cache` from
-    // persisting `[]` for the full 24h TTL. Render the page empty for
-    // this request; the next visitor's render retries from cold.
-    getCachedEnrichedPage(slice).catch((err) => {
-      if (err instanceof EnrichmentEmpty) return [] as DiscoveredToken[]
-      throw err
-    }),
+    // Failed enrichment must reach the retry UI, not render an empty gallery.
+    getCachedEnrichedPage(slice),
     fetchBuyPrices(slice),
     getArtistSovereignAuctionMap(artistAddress).catch(
       (): Record<string, SovereignAuctionLite> => ({}),

@@ -3,14 +3,11 @@
 import { useThumbnailDemand } from "@/lib/use-thumbnail-demand"
 import { useEffect, useMemo, useRef, useState } from "react"
 import Link from "next/link"
-import { useAccount } from "wagmi"
 import { useInfiniteQuery } from "@tanstack/react-query"
 import { formatEther } from "viem"
 import type { GalleryItem, GalleryPage } from "@/lib/artist-queries"
 import type { SovereignAuctionLite } from "@/lib/auctions"
-import { createProvider, type PinStatus } from "@/lib/pinning"
 import { useThumbnailMedia } from "@/lib/use-thumbnail-media"
-import { TokenPinStatus } from "@/components/preserve/TokenPinStatus"
 import { PlatformChip } from "@/components/PlatformChip"
 import { TokenCard } from "@/components/TokenCard"
 import { MuriTileBadge } from "@/components/token/MuriBadge"
@@ -22,14 +19,6 @@ export function ArtistGallery({
   artistAddress: string
   initialPage: GalleryPage
 }) {
-  // isOwner only feeds per-card pin-status affordances now — the
-  // deploy/list CTAs moved to /studio/[address]/auctions so the public
-  // gallery stays pure for everyone, including the artist.
-  const { address: connectedAddress } = useAccount()
-  const isOwner =
-    !!connectedAddress &&
-    connectedAddress.toLowerCase() === artistAddress.toLowerCase()
-
   const {
     data,
     fetchNextPage,
@@ -88,47 +77,6 @@ export function ArtistGallery({
       .map((entry) => entry.item)
   }, [data])
 
-  // Pin-status check across all loaded items. Re-runs as more pages load.
-  const [pinStatuses, setPinStatuses] = useState<Map<string, PinStatus>>(
-    new Map(),
-  )
-  const [hasProvider, setHasProvider] = useState(false)
-
-  useEffect(() => {
-    const providerType = localStorage.getItem("cg_pin_provider")
-    const apiKey = localStorage.getItem("cg_pin_key")
-    if (!providerType || !apiKey) return
-
-    setHasProvider(true)
-    const provider = createProvider(providerType as any, apiKey)
-
-    const cids = new Set<string>()
-    for (const item of items) {
-      if (item.metadataCid) cids.add(item.metadataCid)
-      if (item.mediaCid) cids.add(item.mediaCid)
-    }
-
-    let cancelled = false
-    async function checkAll() {
-      const statuses = new Map<string, PinStatus>()
-      await Promise.all(
-        Array.from(cids).map(async (cid) => {
-          try {
-            const status = await provider.checkPin(cid)
-            statuses.set(cid, status)
-          } catch {
-            statuses.set(cid, "unknown")
-          }
-        }),
-      )
-      if (!cancelled) setPinStatuses(statuses)
-    }
-    checkAll()
-    return () => {
-      cancelled = true
-    }
-  }, [items])
-
   // Infinite-scroll sentinel: trigger fetchNextPage when the bottom marker
   // enters the viewport (with a 600px margin so the next page starts loading
   // before the user actually hits the end).
@@ -154,8 +102,7 @@ export function ArtistGallery({
         <div className="text-center py-16 text-gray-400">
           <p className="text-lg">No works found</p>
           <p className="text-sm mt-1">
-            We don&apos;t see any works on supported platforms (Foundation,
-            Manifold, SuperRare, Sovereign, Transient) for this address yet.
+            PND hasn’t indexed work for this address yet.
           </p>
         </div>
       </div>
@@ -169,9 +116,6 @@ export function ArtistGallery({
           <GalleryCard
             key={`${item.contract}:${item.tokenId}`}
             item={item}
-            pinStatuses={pinStatuses}
-            hasProvider={hasProvider}
-            isOwner={isOwner}
           />
         ))}
       </div>
@@ -187,36 +131,8 @@ export function ArtistGallery({
   )
 }
 
-function getItemPinStatus(
-  item: GalleryItem,
-  pinStatuses: Map<string, PinStatus>,
-): PinStatus | null {
-  const mediaSt = item.mediaCid ? pinStatuses.get(item.mediaCid) : undefined
-  const metaSt = item.metadataCid
-    ? pinStatuses.get(item.metadataCid)
-    : undefined
-
-  if (mediaSt === "pinned" || mediaSt === "queued") return "pinned"
-  if (metaSt === "pinned" || metaSt === "queued") return "pinned"
-
-  if (mediaSt || metaSt) return "unknown"
-
-  return null
-}
-
-function GalleryCard({
-  item,
-  pinStatuses,
-  hasProvider,
-  isOwner,
-}: {
-  item: GalleryItem
-  pinStatuses: Map<string, PinStatus>
-  hasProvider: boolean
-  isOwner: boolean
-}) {
-  const href = `/${item.contract}/${item.tokenId}`
-  const pinStatus = hasProvider ? getItemPinStatus(item, pinStatuses) : null
+function GalleryCard({ item }: { item: GalleryItem }) {
+  const href = item.surface ? `/collections/${item.contract}/${item.tokenId}` : `/${item.contract}/${item.tokenId}`
   const [ratio, setRatio] = useState<number | null>(null)
   const { kind, imgSrc, imgRef, onImgError, videoSrc, onVideoError } =
     useThumbnailMedia(item.imageUrl, 800)
@@ -232,8 +148,6 @@ function GalleryCard({
       meta={
         item.auction ? (
           <AuctionCaption auction={item.auction} />
-        ) : pinStatus ? (
-          <TokenPinStatus status={pinStatus} />
         ) : undefined
       }
     >

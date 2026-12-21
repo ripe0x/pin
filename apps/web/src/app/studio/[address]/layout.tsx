@@ -1,6 +1,5 @@
 import { ToolPage } from "@/components/artist-page/ToolPage"
 import type { Metadata } from "next"
-import Link from "next/link"
 import { redirect } from "next/navigation"
 import { getArtistIdentity, resolveEnsAddress } from "@/lib/artist-queries"
 import { getIndexerFreshness } from "@/lib/indexer-health"
@@ -8,16 +7,7 @@ import { isFreshnessStale } from "@/lib/indexer-freshness-status"
 import { formatRelativeTime } from "@/lib/format-eth"
 import { ArtistAvatar } from "@/components/ArtistAvatar"
 import { CopyAddressButton } from "@/components/CopyAddressButton"
-import { StudioNav } from "@/components/studio/StudioNav"
-import { OwnerGate } from "@/components/studio/OwnerGate"
-
-/**
- * The studio shell: identity header + registry-driven tool nav around
- * every /studio/[address]/* page. The whole tree is noindex (see also
- * the /studio disallow in app/robots.ts) — these are owner workspaces,
- * not crawlable content, and keeping bots out is part of the
- * crawl-cost budget.
- */
+import { ArtistLinks, StudioAccess } from "@/components/studio/StudioAccess"
 
 type Params = Promise<{ address: string }>
 
@@ -97,23 +87,11 @@ export default async function StudioLayout({
             </div>
           </div>
         </div>
-        <Link
-          prefetch={false}
-          href={`/artist/${address.toLowerCase()}`}
-          className="pnd-wallet shrink-0"
-        >
-          View public page →
-        </Link>
+        <ArtistLinks address={address} />
       </header>
-
-      <div className="pnd-tool-section grid gap-8 lg:grid-cols-[14rem_minmax(0,1fr)] lg:gap-12">
-        <StudioNav address={address} />
-        <div className="min-w-0">
-          <OwnerGate address={address} displayName={displayName}>
-            {children}
-          </OwnerGate>
-        </div>
-      </div>
+      <StudioAccess address={address} displayName={displayName}>
+        {children}
+      </StudioAccess>
     </ToolPage>
   )
 }

@@ -12,15 +12,14 @@ export function Faq() {
           <p>
             Your site reads your auction house directly from Ethereum. Collectors can keep bidding
             as long as your site and its connection to Ethereum are available. Artwork files may
-            depend on other services. Check them in the <Link href="/dependency">dependency report</Link>.
+            depend on other services. Check them in <Link href="/studio">Studio</Link>.
           </p>
         </details>
         <details>
           <summary>What does the open-source site show?</summary>
           <p>
             The template reads auctions from your Sovereign V1 and V2 houses on Ethereum.
-            It displays current and past auctions and supports bidding. For a gallery of other works,
-            use the <Link href="/studio/page-editor">artist page editor</Link>.
+            It displays current and past auctions and supports bidding.
           </p>
         </details>
         <details>

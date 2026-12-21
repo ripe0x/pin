@@ -1,16 +1,12 @@
-import { formatEther } from "viem"
 import type { DiscoveredToken } from "@/lib/onchain-discovery"
 import { TokenCard } from "@/components/TokenCard"
 import { getCachedEnrichedPage } from "@/lib/artist-cache"
 import { getTokensByContractAndCreator } from "@/lib/contract-tokens"
-import { getLastSalePriceForToken, type LastSale } from "@/lib/last-sale"
 import { Artwork } from "@/components/media/Artwork"
 import { chooseDisplayMedia } from "@/lib/display-media"
 
 type Props = {
   tokens: DiscoveredToken[]
-  /** Keyed by tokenId. Only present for tokens we successfully resolved a sale for. */
-  lastSales: Map<string, LastSale>
   /** Display name for the heading. Falls back to truncated address. */
   creatorDisplay?: string
 }
@@ -22,12 +18,6 @@ type SectionProps = {
   excludeTokenId: string
 }
 
-/**
- * Server-side wrapper that fetches siblings + last-sale prices for the two
- * most-recently-minted siblings, then renders. Designed to be wrapped in a
- * Suspense boundary so it streams in below the auction without blocking the
- * primary token render.
- */
 export async function MoreFromContractSection({
   contract,
   creator,
@@ -42,64 +32,12 @@ export async function MoreFromContractSection({
   })
   if (refs.length === 0) return null
 
-  // Enrich all displayed siblings with metadata in parallel with sale lookup
-  // for just the 2 most recently minted (refs are already sorted newest-first
-  // within Foundation sources).
-  const priceTargets = refs.slice(0, 2)
-  const [tokens, salesArr] = await Promise.all([
-    getCachedEnrichedPage(refs),
-    Promise.all(
-      priceTargets.map((ref) =>
-        getLastSalePriceForToken(ref.contract, ref.tokenId, creator).catch(
-          () => null,
-        ),
-      ),
-    ),
-  ])
-
-  if (tokens.length === 0) return null
-
-  const lastSales = new Map<string, LastSale>()
-  priceTargets.forEach((ref, i) => {
-    const sale = salesArr[i]
-    if (sale) lastSales.set(ref.tokenId, sale)
-  })
-
-  return (
-    <MoreFromContract
-      tokens={tokens}
-      lastSales={lastSales}
-      creatorDisplay={creatorDisplay}
-    />
-  )
+  const tokens = await getCachedEnrichedPage(refs)
+  return <MoreFromContract tokens={tokens} creatorDisplay={creatorDisplay} />
 }
 
-function formatRelative(timestamp: number): string {
-  const diffSec = Math.floor(Date.now() / 1000) - timestamp
-  if (diffSec < 60) return "just now"
-  const min = Math.floor(diffSec / 60)
-  if (min < 60) return `${min}m ago`
-  const hr = Math.floor(min / 60)
-  if (hr < 24) return `${hr}h ago`
-  const day = Math.floor(hr / 24)
-  if (day < 30) return `${day}d ago`
-  const mo = Math.floor(day / 30)
-  if (mo < 12) return `${mo}mo ago`
-  const yr = Math.floor(day / 365)
-  return `${yr}y ago`
-}
-
-function formatPriceEth(wei: bigint): string {
-  const eth = formatEther(wei)
-  const num = Number(eth)
-  if (num >= 1) return `${num.toFixed(2)} ETH`
-  if (num >= 0.01) return `${num.toFixed(3)} ETH`
-  return `${num.toFixed(4)} ETH`
-}
-
-export function MoreFromContract({ tokens, lastSales, creatorDisplay }: Props) {
-  if (tokens.length === 0) return null
-
+function MoreFromContract({ tokens, creatorDisplay }: Props) {
+  if (!tokens.length) return null
   const heading = creatorDisplay
     ? `More from ${creatorDisplay}`
     : "More from this contract"
@@ -111,7 +49,6 @@ export function MoreFromContract({ tokens, lastSales, creatorDisplay }: Props) {
       </h2>
       <ul className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-4">
         {tokens.map((token) => {
-          const sale = lastSales.get(token.tokenId)
           const title = token.metadata?.name ?? `#${token.tokenId}`
           const href = `/${token.contract}/${token.tokenId}`
           return (
@@ -119,25 +56,6 @@ export function MoreFromContract({ tokens, lastSales, creatorDisplay }: Props) {
               <TokenCard
                 href={href}
                 title={title}
-                meta={
-                  sale ? (
-                    <div className="flex items-baseline justify-between gap-2 text-[11px] font-mono">
-                      <span className="inline-flex items-baseline gap-1.5 min-w-0 text-fg-muted">
-                        <span>Last sold</span>
-                        <span className="text-fg-subtle shrink-0">
-                          {formatRelative(sale.blockTime)}
-                        </span>
-                      </span>
-                      <span className="tabular-nums text-fg shrink-0">
-                        {formatPriceEth(sale.priceWei)}
-                      </span>
-                    </div>
-                  ) : (
-                    // Keep footer heights uniform across the grid row when a
-                    // sibling has no resolved sale (only the 2 newest are priced).
-                    <p className="text-[11px] font-mono">&nbsp;</p>
-                  )
-                }
               >
                 <div className="relative aspect-square overflow-hidden bg-gray-100">
                   {token.mediaHttpUrl ? (

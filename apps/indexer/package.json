@@ -9,7 +9,7 @@
     "codegen": "ponder codegen",
     "lint": "tsc --noEmit",
     "typecheck": "tsc --noEmit",
-    "test": "node --experimental-strip-types --test \"src/**/*.test.ts\"",
+    "test": "node --experimental-strip-types --test \"src/**/*.test.ts\" \"rpc/*.test.ts\"",
     "check:config-parity": "tsx scripts/check-config-parity.ts"
   },
   "dependencies": {

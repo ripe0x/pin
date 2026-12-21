@@ -8,7 +8,7 @@
 import { test } from "node:test"
 import assert from "node:assert/strict"
 import { BASE_CHAIN_ID, MAINNET_CHAIN_ID } from "@pin/addresses"
-import { anySurfaceFactoryLive, STUDIO_TOOLS, studioTools, studioToolHref } from "./studio-tools.ts"
+import { anySurfaceFactoryLive, studioToolHref } from "./studio-tools.ts"
 
 const ENV_V1 = "NEXT_PUBLIC_SURFACE_FACTORY"
 const ENV_V2 = "NEXT_PUBLIC_SURFACE_FACTORY_V2"
@@ -55,38 +55,16 @@ test("both -> live", () => {
   })
 })
 
-test("mainnet default (v1 already deployed) keeps create/mint-gate/sale/collections visible", () => {
-  withEnv({ [ENV_V1]: undefined, [ENV_V2]: undefined }, () => {
-    assert.equal(anySurfaceFactoryLive(MAINNET_CHAIN_ID), true)
-    const ids = studioTools().map((t) => t.id)
-    for (const id of ["create", "mint-gate", "sale", "collections"]) {
-      assert.ok(ids.includes(id), `${id} should be visible`)
-    }
-  })
+test("mainnet has a collection factory", () => {
+  assert.equal(anySurfaceFactoryLive(MAINNET_CHAIN_ID), true)
 })
 
-test("STUDIO_TOOLS still lists every always-on tool untouched", () => {
-  const ids = STUDIO_TOOLS.map((t) => t.id)
-  assert.deepEqual(ids, ["artist-page", "create", "listings", "auctions", "catalog", "dependency", "preserve", "site", "mint-gate", "sale", "collections"])
-})
-
-test("collections is gated by the exact same function as mint-gate/sale (any v1 or v2 factory)", () => {
-  const collections = STUDIO_TOOLS.find((t) => t.id === "collections")
-  const mintGate = STUDIO_TOOLS.find((t) => t.id === "mint-gate")
-  const sale = STUDIO_TOOLS.find((t) => t.id === "sale")
-  assert.equal(collections?.available, anySurfaceFactoryLive)
-  assert.equal(collections?.available, mintGate?.available)
-  assert.equal(collections?.available, sale?.available)
-})
-
-test("wallet editor uses a canonical artist parameter on the full-width editor", () => {
-  assert.equal(studioToolHref(DEV_ADDR, "artist-page"), "/studio/page-editor?artist=" + DEV_ADDR)
+test("auctions use the artist workspace", () => {
   assert.equal(studioToolHref(DEV_ADDR, "auctions"), "/studio/" + DEV_ADDR + "/auctions")
 })
 
-test("Studio opens the dependency report and creation wizard for the connected artist", () => {
+test("Direct tool links preserve artist context", () => {
   const address = "0xABCDEF0123456789abcdef0123456789ABCDEF01"
-  assert.equal(studioToolHref(address, "preserve"), "/preserve")
-  assert.equal(studioToolHref(address, "dependency"), "/dependency/" + address.toLowerCase())
+  assert.equal(studioToolHref(address, "preserve"), "/preserve?address=" + address.toLowerCase())
   assert.equal(studioToolHref(address, "create"), "/studio/" + address.toLowerCase() + "/create")
 })

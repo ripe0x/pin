@@ -1,17 +1,15 @@
 import { arweaveToHttp, ipfsToHttp, SITE_TITLE, SITE_URL } from "@pin/shared"
 import { artistMetadata, workCount } from "@/lib/artist-metadata"
-import { readArtistPage } from "@/lib/artist-page-store"
 import { shortAddress } from "@/lib/collection"
 import { sql } from "@/lib/db"
 import { readEnsIdentity } from "@/lib/ens-identity-store"
 import { getCatalogFromIndexer } from "@/lib/indexer-queries"
 import { storedArtworkSql } from "@/lib/record-preview-query"
-import { storedArtistTokensSql } from "@/lib/onchain-discovery"
+import { storedArtistTokensSql } from "@/lib/browse-query"
 import { previewDocument } from "@/lib/record-preview"
 
 const address = /^0x[0-9a-f]{40}$/
 const token = /^(0|[1-9]\d{0,77})$/
-const zero = "0x0000000000000000000000000000000000000000"
 
 async function storedName(id: string) {
   return (await readEnsIdentity(id))?.ensName || shortAddress(id)
@@ -19,23 +17,18 @@ async function storedName(id: string) {
 
 async function profile(id: string) {
   if (!sql) throw Error("No database")
-  const [stored, identity, [row]] = await Promise.all([
-    readArtistPage(id), storedName(id),
+  const [name, [row]] = await Promise.all([
+    storedName(id),
     sql.unsafe(`WITH refs AS (${storedArtistTokensSql})
-      SELECT count(DISTINCT (r.contract, r.token_id))::int AS total,
+      SELECT count(*)::int AS total,
         EXISTS (SELECT 1 FROM fnd_collections_seed c WHERE c.creator = $1
           AND NOT EXISTS (SELECT 1 FROM refs WHERE contract = c.collection)) AS incomplete
-      FROM refs r LEFT JOIN token_owners o USING (contract, token_id)
-      LEFT JOIN token_metadata m USING (contract, token_id)
-      WHERE o.owner IS DISTINCT FROM $2 AND NOT coalesce(m.burned, false)`, [id, zero]),
+      FROM refs`, [id]),
   ])
-  if (!stored.enabled) throw Error("Artist storage unavailable")
-  const name = stored.selection?.name || identity
   // Unscanned Foundation contracts can add works on the interactive page.
-  const summary = row.incomplete ? "Art by " + name + " on PND" : workCount(row.total) + " by " + name
   const meta = artistMetadata({
-    id, name, revision: stored.revision, empty: !row.total && !row.incomplete,
-    description: stored.selection?.statement || summary,
+    id, name, empty: !row.total && !row.incomplete,
+    description: row.incomplete ? "Art by " + name + " on PND" : workCount(row.total) + " by " + name,
   })
   return previewDocument(meta.openGraph, !!meta.robots)
 }

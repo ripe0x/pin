@@ -1,111 +1,46 @@
 "use client"
 
-import { useEffect, type ReactNode } from "react"
+import { useEffect } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { useAccount } from "wagmi"
-import { ConnectButton } from "@rainbow-me/rainbowkit"
-import { Icon } from "@/components/artist-page/PageChrome"
+import { WalletButton } from "@/components/WalletButton"
 import { DependencyScanForm } from "@/components/dependency/DependencyScanForm"
-import { PUBLIC_ARTIST_LINKS, studioToolHref, studioTools } from "@/lib/studio-tools"
+import { studioToolHref } from "@/lib/studio-tools"
+import { ToolHeader, ToolPage } from "@/components/artist-page/ToolPage"
 
-const shortcuts = [
-  { title: "Auctions", action: "Start an auction", href: "/auction/new" },
-  { title: "Collections", action: "Create a collection", href: "/studio/create" },
-  { title: "Sites", action: "Set up your own site", href: "/sites" },
-  { title: "Preservation", action: "Find Foundation files", href: "/preserve" },
-]
-
-function ConnectWallet() {
-  return (
-    <ConnectButton.Custom>
-      {({ openConnectModal }) => (
-        <button type="button" onClick={openConnectModal}>
-          Connect wallet <Icon name="arrow" />
-        </button>
-      )}
-    </ConnectButton.Custom>
-  )
-}
-
-export function StudioLanding({ children, create }: { children: ReactNode; create?: boolean }) {
+export function StudioLanding({ tool }: { tool?: "collections" | "create" | "auctions" }) {
   const router = useRouter()
   const { address, isConnected } = useAccount()
-
   useEffect(() => {
-    if (isConnected && address) router.replace(studioToolHref(address, create ? "create" : undefined))
-  }, [isConnected, address, create, router])
+    if (isConnected && address) router.replace(studioToolHref(address, tool))
+  }, [isConnected, address, tool, router])
 
-  if (create) {
-    return (
-      <div className="studio-landing">
-        <section className="studio-find">
-          <div>
-            <h1>Create a <em>collection</em></h1>
-            <p>Connect your wallet to open collection setup. You’ll need a deployed renderer contract.</p>
-            <div className="studio-links">
-              <ConnectWallet />
-              <Link href="/docs/surface/guides/surface-v2">Surface guide <Icon name="arrow" /></Link>
-            </div>
-          </div>
-          {children}
-        </section>
-      </div>
-    )
-  }
-
+  const sales = tool === "auctions"
   return (
-    <div className="studio-landing">
-      <section className="studio-find">
-        <div>
-          <h1>Find <em>your artwork</em></h1>
-          <p>Enter your wallet address to see which contracts and services your work relies on.</p>
+    <ToolPage>
+      <ToolHeader title={sales ? "Sales" : tool === "collections" ? "Collections" : tool ? "Create a collection" : "Artist studio"}>
+        <p>
+          {sales ? "Connect your wallet to manage auctions and marketplace listings."
+            : tool === "collections" ? "Connect your wallet to manage your collections, prices and mint access."
+            : tool ? "Connect your wallet to start. You’ll need a deployed renderer contract."
+            : "Connect your wallet to manage your work, sales and collections."}
+        </p>
+        <WalletButton className="pnd-tool-action" />
+      </ToolHeader>
+      {!tool && (
+        <section className="studio-find pnd-tool-section space-y-5">
+          <h2 className="pnd-tool-heading">Look up an artist</h2>
+          <p>Explore the work and its sources without connecting a wallet.</p>
           <DependencyScanForm studio />
+        </section>
+      )}
+      {sales && (
+        <div className="pnd-tool-section flex flex-wrap gap-6 underline">
+          <Link href="/delist">Find marketplace listings</Link>
+          <Link href="/sites">Run your own auction site</Link>
         </div>
-        {children}
-      </section>
-
-      <nav aria-label="Studio shortcuts" className="studio-shortcuts">
-        {shortcuts.map(({ title, action, href }) => (
-          <Link key={href} href={href}>
-            <strong>{title}</strong>
-            {action} <Icon name="arrow" />
-          </Link>
-        ))}
-      </nav>
-
-      <section className="studio-directory">
-        <div>
-          <h2>Artist page</h2>
-          <p>Choose which works to feature on PND. You can also publish the gallery on your own domain.</p>
-          <div className="studio-links">
-            <Link href="/studio/page-editor">Open the page editor →</Link>
-          </div>
-          <div className="studio-links">
-            {PUBLIC_ARTIST_LINKS.filter((link) =>
-              link.href !== "/studio/page-editor" && link.href !== "/dependency" && !shortcuts.some((shortcut) => shortcut.href === link.href)
-            ).map((link) => (
-              <Link key={link.href} href={link.href}>{link.label} →</Link>
-            ))}
-          </div>
-        </div>
-        <div>
-          <h2>Manage your work</h2>
-          <p>Connect the wallet you use for your work to open your studio.</p>
-          <div className="studio-links"><ConnectWallet /></div>
-          <details>
-            <summary>All Studio tools</summary>
-            <dl>
-              {studioTools().map((tool) => (
-                <div key={tool.id}>
-                  <dt>{tool.label}</dt>
-                  <dd>{tool.description}</dd>
-                </div>
-              ))}
-            </dl>
-          </details>
-        </div>
-      </section>
-    </div>
+      )}
+    </ToolPage>
   )
 }
