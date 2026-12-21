@@ -1,39 +1,37 @@
+import { readFile } from "node:fs/promises"
+import { join } from "node:path"
 import { ImageResponse } from "next/og"
 import { Logo } from "@/components/Logo"
-import { AuctionWireframe, description, frame, ink, labels, paper } from "@/components/discovery/AuctionWireframe"
 
-export const runtime = "edge"
-export const alt = description
+export const dynamic = "force-static"
+export const alt = "PND — Be your own platform"
 export const size = { width: 1200, height: 630 }
 export const contentType = "image/png"
 
-const scale = 1.7
-const width = frame.width * scale
-const height = frame.height * scale
+export default async function OGImage() {
+  // Static Basic Latin subset of Hanken Grotesk at weight 450, used only at build time.
+  const font = await readFile(join(process.cwd(), "public/fonts/hanken-grotesk/latin-450.ttf"))
 
-export default function OGImage() {
   return new ImageResponse(
-    <div style={{ ...size, display: "flex", backgroundColor: paper, color: ink }}>
-      <div style={{ display: "flex", position: "absolute", left: 64, top: 64 }}>
-        <Logo width={180} height={58} />
-      </div>
-      <div style={{ display: "flex", position: "absolute", left: 244, top: (size.height - height) / 2 }}>
-        <AuctionWireframe width={width} height={height} />
-        {/* next/og renders text outside SVG. Place it at the same points as the homepage labels. */}
-        {labels.map(({ title, x, y }) => (
-          <div key={title} style={{
-            position: "absolute",
-            left: (x - frame.x) * scale,
-            top: (y - frame.y) * scale - 30,
-            transform: "translateX(-50%)",
-            fontSize: 30,
-            letterSpacing: "-0.025em",
-          }}>
-            {title}
-          </div>
-        ))}
-      </div>
+    <div
+      style={{
+        ...size,
+        display: "flex",
+        flexDirection: "column",
+        alignItems: "center",
+        paddingTop: 86,
+        backgroundColor: "#f0f0eb",
+        color: "#181916",
+        fontFamily: "Hanken Grotesk",
+        fontSize: 170,
+        letterSpacing: "-0.028em",
+        lineHeight: 1.03,
+      }}
+    >
+      <Logo width={140} height={45} />
+      <div style={{ marginTop: 46 }}>Be your own</div>
+      <div>platform</div>
     </div>,
-    size,
+    { ...size, fonts: [{ name: "Hanken Grotesk", data: font }] },
   )
 }
