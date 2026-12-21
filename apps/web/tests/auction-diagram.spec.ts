@@ -8,7 +8,7 @@ test("each bid reaches the contract before both sites show the new price", async
   await page.goto(home, { waitUntil: "domcontentloaded" })
   const diagram = page.getByRole("figure", { name: "Two sites share one auction" })
   await diagram.scrollIntoViewIfNeeded()
-  await expect(diagram.locator("a, button, [tabindex]")).toHaveCount(0)
+  await expect(diagram.locator("a, button, [tabindex], image, img, video")).toHaveCount(0)
   const labels = () => diagram.locator("text").allTextContents()
   const state = (sites: string, contract: string) =>
     ["PND", sites, "Your site", sites, "Your auction contract", `Highest bid　${contract}`]

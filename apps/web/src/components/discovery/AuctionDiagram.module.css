@@ -1,7 +1,6 @@
 .diagram {
   width: min(100%, 1000px);
   container-type: inline-size;
-  text-align: center;
 }
 
 .diagram svg {
@@ -11,56 +10,38 @@
 }
 
 .edges, .arrow {
-  stroke: currentColor;
-  stroke-width: 1.25;
-}
-
-.arrow {
   fill: none;
-  stroke-width: 1.6;
+  stroke: currentColor;
+  stroke-width: 1.5;
 }
 
 .title {
-  font: 400 34px var(--serif);
-  letter-spacing: -.05em;
+  font: 500 30px var(--sans);
+  letter-spacing: -.04em;
 }
 
 .amount, .offer {
-  font: 500 22px var(--sans);
-  letter-spacing: -.025em;
-  font-variant-numeric: tabular-nums;
-}
-
-.diagram figcaption {
-  font-size: clamp(12px, 1.6cqi, 16px);
-  margin-top: 1.25em;
-  color: var(--muted);
+  font: 400 23px ui-monospace, Menlo, monospace;
+  letter-spacing: -.045em;
 }
 
 @container (max-width: 640px) {
-  .edges { stroke-width: 1.9; }
-  .arrow { stroke-width: 2.4; }
-  .title { font-size: 38px; }
-  .amount, .offer { font-size: 32px; }
+  .edges, .arrow { stroke-width: 2.2; }
+  .title { font-size: 36px; }
+  .amount, .offer { font-size: 30px; }
 }
 
 @container (max-width: 425px) {
-  .title { font-size: 42px; }
-  .amount, .offer { font-size: 36px; }
+  .edges, .arrow { stroke-width: 2.6; }
+  .title { font-size: 40px; }
+  .amount, .offer { font-size: 35px; }
 }
 
 .left { --dx: 134px; }
 .right { --dx: -134px; }
 
 .offer, .returning {
-  fill: #853863;
   animation: travel 900ms ease-in-out both;
-}
-
-.offer {
-  stroke: var(--wash);
-  stroke-width: 14;
-  paint-order: stroke;
 }
 
 .returning {
@@ -71,7 +52,7 @@
 @keyframes travel {
   from { transform: translate(0, 0); opacity: 0; }
   16%, 84% { opacity: 1; }
-  to { transform: translate(var(--dx), 122px); opacity: 0; }
+  to { transform: translate(var(--dx), 112px); opacity: 0; }
 }
 
 @media (prefers-reduced-motion: reduce) {
