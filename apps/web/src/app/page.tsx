@@ -59,8 +59,8 @@ export default async function HomePage() {
           <div>
             <h1>Be your own <i>platform.</i></h1>
             <p>
-              Artists should be able to publish, present, and sell their work without depending on any platform, including PND.<br />
-              These tools let them do all three through websites and Ethereum contracts they own.
+              Artists should be able to publish, present, and sell their work without depending on any platform, including PND.
+              <span>These tools let them do all three through websites and Ethereum contracts they own.</span>
             </p>
           </div>
           <AuctionDiagram />

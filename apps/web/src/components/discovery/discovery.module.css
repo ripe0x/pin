@@ -361,7 +361,8 @@
   max-width: 28em;
 }
 
-.tools > div:first-child > p { margin-top: 1.2em; max-width: 19em; text-wrap: balance; }
+.tools > div:first-child > p { margin-top: 1.2em; max-width: 20.5em; text-wrap: balance; }
+.tools p > span { display: block; }
 .faq p { margin-top: .55em; color: var(--muted); line-height: 1.5; text-wrap: pretty; }
 .actions, .actions a,
 .head, .head > a, .noAuctions, .noAuctions a, .piece, .play, .faq a {
