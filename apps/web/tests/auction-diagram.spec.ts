@@ -10,15 +10,15 @@ test("each bid reaches the contract before both sites show the new price", async
   await diagram.scrollIntoViewIfNeeded()
   await expect(diagram.locator("a, button, [tabindex], image, img, video")).toHaveCount(0)
   const labels = () => diagram.locator("text").allTextContents()
-  const state = (sites: string, contract: string) =>
-    ["PND", sites, "Your site", sites, "Your auction contract", `Highest bid　${contract}`]
+  const state = (pnd: string, site: string, contract: string) =>
+    ["PND", pnd, "Your site", site, "Your auction contract", contract]
   const poll = () => expect.poll(labels, { intervals: [50] })
-  await poll().toEqual(["PND", "—", "0.1 ETH", "Your site", "—", "Your auction contract", "Highest bid　—"])
-  await poll().toEqual(state("—", "0.1 ETH"))
-  await poll().toEqual(state("0.1 ETH", "0.1 ETH"))
-  await poll().toEqual(["PND", "0.1 ETH", "Your site", "0.1 ETH", "0.2 ETH", "Your auction contract", "Highest bid　0.1 ETH"])
-  await poll().toEqual(state("0.1 ETH", "0.2 ETH"))
-  await poll().toEqual(state("0.2 ETH", "0.2 ETH"))
+  await poll().toEqual(state("0.1 ETH bid", "—", "—"))
+  await poll().toEqual(state("0.1 ETH bid", "—", "0.1 ETH"))
+  await poll().toEqual(state("0.1 ETH", "0.1 ETH", "0.1 ETH"))
+  await poll().toEqual(state("0.1 ETH", "0.2 ETH bid", "0.1 ETH"))
+  await poll().toEqual(state("0.1 ETH", "0.2 ETH bid", "0.2 ETH"))
+  await poll().toEqual(state("0.2 ETH", "0.2 ETH", "0.2 ETH"))
 })
 
 test("reduced motion shows the complete example on mobile without playback", async ({ page }) => {

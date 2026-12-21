@@ -5,27 +5,60 @@ import s from "./AuctionDiagram.module.css"
 
 const bids = ["—", "0.1 ETH", "0.2 ETH"]
 const frames = [
-  { at: 0,    sites: 0, contract: 0, sending: 0 },
-  { at: 400,  sites: 0, contract: 0, sending: 1 },
-  { at: 1300, sites: 0, contract: 1, sending: 0 },
-  { at: 1800, sites: 1, contract: 1, sending: 0 },
-  { at: 2600, sites: 1, contract: 1, sending: 2 },
-  { at: 3500, sites: 1, contract: 2, sending: 0 },
-  { at: 4000, sites: 2, contract: 2, sending: 0 },
+  { at: 0,    sites: 0, contract: 0, offer: 0 },
+  { at: 400,  sites: 0, contract: 0, offer: 1 },
+  { at: 1300, sites: 0, contract: 1, offer: 1 },
+  { at: 1800, sites: 1, contract: 1, offer: 0 },
+  { at: 2600, sites: 1, contract: 1, offer: 2 },
+  { at: 3500, sites: 1, contract: 2, offer: 2 },
+  { at: 4000, sites: 2, contract: 2, offer: 0 },
 ]
 const settled = frames[frames.length - 1]
 
-function Plate({ width, title, amount }: { width: number; title: string; amount: string }) {
-  // Every plate has the same projection and thickness. Its origin is the top center.
-  const left = -width / 2 - 44
+// Both paths run from a site's bid mark to the same cell in the contract.
+const sites = [
+  { title: "PND", origin: "8 122", label: "56 49", route: "M187 130V187L253 166V240" },
+  { title: "Your site", origin: "227 53", label: "423 125", route: "M327 86V143L253 166V240" },
+]
+
+function Website({ origin, mirrored }: { origin: string; mirrored: boolean }) {
   return (
-    <g>
-      <g className={s.edges}>
-        <path d={`M${left} 176l88 -176h${width}l-88 176Z v16h${width}`} />
-        <path fill="url(#auction-hatch)" d={`M${left + width} 176v16l88 -176V0`} />
+    <g transform={`matrix(.76 -.24 .56 .43 ${origin})`}>
+      <rect width="213" height="135" fill="var(--wash)" />
+      <path d="M0 16H213M8 8h4m5 0h4m5 0h4M40 8H201" strokeWidth="1" />
+      <path transform={`translate(${mirrored ? 113 : 17} 34)`} fill="currentColor" stroke="none"
+        d="M0 0h20v20L10 10H0zM21 0h20L21 20zM42 0h20v10H52v10H42zM63 0h20v20H73V10H63z
+           M0 21h10v10H0zM21 21h10v10H21zM31 31h10v10H31zM42 21h20L42 41zM63 21h20L73 31l10 10H63z
+           M0 42h10v10h10v10H0zM21 42h20v20zM42 42h10v10h10v10H42zM73 42h10v10H73z
+           M0 63h20L0 83zM21 63h20L31 73l10 10H21zM52 63h10v10H52zM63 63h20v20z" />
+      <g transform={`translate(${mirrored ? 15 : 120} 31)`}>
+        <path d="M0 0h76M0 10h64M0 28h76M0 38h72M0 48h50" strokeWidth="1.3" />
+        <rect y="65" width="76" height="21" className={s.bid} />
       </g>
-      <text y="76" className={s.title}>{title}</text>
-      <text y="128" className={s.amount}>{amount}</text>
+    </g>
+  )
+}
+
+function Contract() {
+  return (
+    <g transform="matrix(.76 -.24 .56 .43 85 253)">
+      <rect width="314" height="111" />
+      <g transform="translate(9 11)" strokeWidth="1">
+        {Array.from({ length: 40 }, (_, i) => (
+          <rect key={i} x={(i % 10) * 30} y={Math.floor(i / 10) * 23} width="26" height="19"
+            fill={[2, 17, 23, 38].includes(i) ? "currentColor" : "none"}
+            className={i === 25 ? s.bid : undefined} />
+        ))}
+      </g>
+    </g>
+  )
+}
+
+function Label({ at, title, amount }: { at: string; title: string; amount: string }) {
+  return (
+    <g transform={`translate(${at})`} stroke="none">
+      <text fill="currentColor">{title}</text>
+      <text className={s.amount} y="1.47em">{amount}</text>
     </g>
   )
 }
@@ -66,34 +99,29 @@ export function AuctionDiagram() {
     }
   }, [])
 
+  const returning = frame.contract !== frame.sites
   return (
     <figure ref={diagram} className={s.diagram} aria-label="Two sites share one auction">
-      <svg viewBox="0 0 840 560" textAnchor="middle" role="img"
+      <svg viewBox="-8 -26 498 359" textAnchor="middle" role="img"
         aria-label="Example auction. A 0.1 ETH bid on PND is outbid by 0.2 ETH on your site. Your contract on Ethereum records both bids. Both sites show 0.2 ETH.">
-        <defs>
-          <pattern id="auction-hatch" width="8" height="8" patternUnits="userSpaceOnUse">
-            <path d="M0 8L8 0" stroke="currentColor" />
-          </pattern>
-        </defs>
-        {["PND", "Your site"].map((site, i) => (
-          <g key={site} transform={`translate(${202 + i * 436} 8)`}>
-            <Plate width={300} title={site} amount={bids[frame.sites]} />
-            <g transform="translate(0 216)" className={i ? s.right : s.left}>
-              <path className={s.arrow} transform={i ? "scale(-1 1)" : undefined}
-                d="M0 0L134 112m-18-1 18 1-4-18" />
-              {frame.sending === i + 1 && (
-                <g className={s.offer}>
-                  <rect x="-2.2em" y="-.6em" width="4.4em" height="1.2em" fill="var(--wash)" />
-                  <text y=".35em">{bids[frame.sending]}</text>
-                </g>
+        <Contract />
+        <path className={s.guides} d="M41 133v65l234-74V62M135 113V282M355 74V207" />
+        <path className={s.route} d="M187 130V187L253 166 327 143V86M253 166V240" />
+        <path className={s.leaders} d="M56 107V86M423 73V100M375 229V266" />
+        {sites.map(({ title, origin, label, route }, i) => {
+          const bidder = frame.offer === i + 1
+          return (
+            <g key={title}>
+              <Website origin={origin} mirrored={i === 1} />
+              <Label at={label} title={title} amount={bidder ? `${bids[frame.offer]} bid` : bids[frame.sites]} />
+              {(bidder || returning) && (
+                <path key={returning ? "back" : "out"} d={route} pathLength="100"
+                  className={returning ? s.returning : s.sending} />
               )}
-              {frame.contract !== frame.sites && <circle className={s.returning} r="6" />}
             </g>
-          </g>
-        ))}
-        <g transform="translate(420 360)">
-          <Plate width={492} title="Your auction contract" amount={`Highest bid　${bids[frame.contract]}`} />
-        </g>
+          )
+        })}
+        <Label at="375 290" title="Your auction contract" amount={bids[frame.contract]} />
       </svg>
     </figure>
   )
