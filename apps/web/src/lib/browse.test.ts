@@ -17,6 +17,7 @@ test("pagination preserves searches, filters and ordering but drops retired view
     assert.deepEqual(parseBrowse(kind, Object.fromEntries(href.searchParams)), query)
     const { text, values } = browseStatement(kind, query)
     assert.equal(text.includes(query.q), false)
+    assert.doesNotMatch(text, /\bartist_pages\b/i)
     assert.deepEqual(values.slice(0, 4), ["foundation", query.q, pageSize, 16 * pageSize])
   }
 })
@@ -49,6 +50,12 @@ test("directory pagination and lookup on the real index", {
       for (const kind of ["works", "artists"] as const) {
         const first = await read(kind, {})
         const second = await read(kind, { page: "2" })
+        const wallets = first.flatMap(row => row.artist?.startsWith("0x") ? [row.artist] : [])
+        const identities = await tx`SELECT address, ens_name FROM ens_identities WHERE address = ANY(${wallets}::text[])`
+        const names = new Map(identities.map(row => [row.address, row.ens_name]))
+        for (const row of first) {
+          if (row.artist?.startsWith("0x")) assert.equal(row.display_name, names.get(row.artist) ?? null)
+        }
         const total = first[0].total
         assert.ok(total > 2 * pageSize)
         assert.equal(second[0].total, total)

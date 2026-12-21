@@ -36,8 +36,6 @@ test("gallery navigation covers discovery, artist pages and public Studio tools"
     "/guides",
     "/studio",
     "/studio/create",
-    "/studio/page-editor",
-    "/studio/0xabc/artist-page",
   ])
     assert.deepEqual(chromeForPath(path), { navbar: "gallery", footer: false, padTop: false }, path)
 })
@@ -146,10 +144,8 @@ test("Studio keeps the same section from direct entry to the owner tools", () =>
   assert.equal(studioSection(owner + "/catalog/import"), "My work")
   assert.equal(studioSection(owner + "/site"), "Sales")
   assert.equal(studioSection("/preserve"), "My work")
-  for (const path of ["/dependency", "/dependency/artist.eth"]) {
-    assert.equal(studioSection(path), "My work")
-  }
-  assert.equal(studioSection("/studio/page-editor?artist=0xabc"), "My work")
+  assert.equal(studioSection("/dependency"), null)
+  assert.equal(studioSection("/dependency/artist.eth"), null)
   assert.equal(studioSection("/collections"), null)
 })
 

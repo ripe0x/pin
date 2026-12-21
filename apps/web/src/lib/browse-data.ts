@@ -40,7 +40,7 @@ async function loadPage(kind: Directory, query: BrowseQuery) {
 }
 
 // Cache frequently shared pages, never arbitrary searches, failed queries, or every deep link.
-const firstPages = unstable_cache(loadPage, ["browse-v1", INDEXER_SCHEMA], { revalidate: 30 })
+const firstPages = unstable_cache(loadPage, ["browse-v2", INDEXER_SCHEMA], { revalidate: 30 })
 
 export async function browse(kind: Directory, query: BrowseQuery) {
   try {

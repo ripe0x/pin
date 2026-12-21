@@ -7,7 +7,6 @@ import { INDEXER_SCHEMA as schema } from "./indexer-schema"
 export type BrowseRow = {
   artist: string | null
   display_name: string | null
-  ens_name: string | null
   contract: string | null
   token_id: string | null
   title: string | null
@@ -96,7 +95,7 @@ const works = `
       AND ${live}
   )`
 
-// An artist may have a collection or a profile without a single live token.
+// An artist may have a collection or a catalog without a single live token.
 // The worker admission view is a spending limit, not directory membership.
 const artists = `
   , identities AS (
@@ -108,14 +107,13 @@ const artists = `
     UNION ALL SELECT artist, NULL, NULL FROM ${schema}.catalog_tokens
     UNION ALL SELECT artist, NULL, NULL FROM ${schema}.catalog_ranges
     UNION ALL SELECT address, NULL, NULL FROM artist_seeds
-    UNION ALL SELECT address, NULL, NULL FROM artist_pages WHERE selection IS NOT NULL
   ), directory AS (
     SELECT artist, max(block) AS latest FROM identities
     WHERE artist IS NOT NULL AND artist <> '${zeroAddress}' AND ($1 = 'all' OR platform = $1)
     GROUP BY artist
   )`
 
-// Select a cover only for the artists on this page, preferring the artist's featured work.
+// Prefer a recent work with a preview, only for the artists on this page.
 const covers = `
   , candidates AS (
     SELECT s.contract, s.token_id, s.artist, s.platform, s.block FROM sources s
@@ -131,10 +129,8 @@ const covers = `
            coalesce(nullif(m.name, ''), c.name || ' #' || token_id) AS title
     FROM candidates s LEFT JOIN token_metadata m USING (contract, token_id)
     LEFT JOIN ${schema}.collections c ON c.collection = s.contract
-    LEFT JOIN artist_pages p ON p.address = s.artist
     WHERE ${live}
-    ORDER BY artist, (p.selection->'items'->0->>'id' = contract || ':' || token_id) DESC NULLS LAST,
-      ${hasPreview} DESC, block DESC NULLS LAST, contract, token_id
+    ORDER BY artist, ${hasPreview} DESC, block DESC NULLS LAST, contract, token_id
   )
   SELECT r.*, c.contract, c.token_id, c.platform, c.title FROM results r LEFT JOIN covers c USING (artist)`
 
@@ -164,16 +160,14 @@ function ordering(kind: Directory, sort: string) {
 export function browseStatement(kind: Directory, query: BrowseQuery) {
   const people = kind === "artists"
   const text = `${sources}${people ? artists : works}, named AS (
-    SELECT d.*, e.ens_name, coalesce(nullif(trim(p.selection->>'name'), ''), e.ens_name,
-           CASE WHEN d.artist = 'anton-dubrovin' THEN $5::text END) AS display_name
+    SELECT d.*, CASE WHEN d.artist = 'anton-dubrovin' THEN $5::text ELSE e.ens_name END AS display_name
     FROM directory d
     LEFT JOIN ens_identities e ON e.address = d.artist
-    LEFT JOIN artist_pages p ON p.address = d.artist
     ${people ? "" : "WHERE $1 = 'all' OR d.platform = $1"}
   ), counted AS (
     SELECT *, count(*) OVER ()::int AS total FROM named
     WHERE $2 = '' OR strpos(lower(display_name), lower($2)) > 0
-      OR strpos(lower(ens_name), lower($2)) > 0 OR strpos(artist, lower($2)) > 0
+      OR strpos(artist, lower($2)) > 0
       ${people ? "" : `OR strpos(lower(title), lower($2)) > 0 OR strpos(contract, lower($2)) > 0
         OR token_id = regexp_replace($2, '^#', '')`}
   ), results AS (

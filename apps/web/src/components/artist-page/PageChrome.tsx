@@ -92,7 +92,6 @@ const primary = [
 export function PageHeader() {
   const path = usePathname()
   const { address } = useAccount()
-  const own = address && path.toLowerCase() === "/artist/" + address.toLowerCase()
   const inStudio = studioSection(path)
   const discovery = discoverSection(path)
   const tools = [
@@ -125,8 +124,8 @@ export function PageHeader() {
           ))}
         </nav>
         <div className="pnd-actions">
-          <Link prefetch={false} className="pnd-studio" href={own ? studioToolHref(address, "artist-page") : "/studio"}>
-            {own ? "Edit page" : "Artist studio"} <Icon name="arrow" />
+          <Link prefetch={false} className="pnd-studio" href={address ? studioToolHref(address) : "/studio"}>
+            Artist studio <Icon name="arrow" />
           </Link>
         </div>
       </div>

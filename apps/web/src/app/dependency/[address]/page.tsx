@@ -8,7 +8,7 @@ export default async function DependencyResultPage({
 }) {
   const { address } = await params
   if (!/^0x[0-9a-f]{40}$/i.test(address) && !/^[a-z0-9-]+(\.[a-z0-9-]+)+$/i.test(address)) {
-    redirect("/dependency")
+    redirect("/studio")
   }
   redirect(`/studio/${encodeURIComponent(address.toLowerCase())}`)
 }

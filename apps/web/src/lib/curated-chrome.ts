@@ -67,7 +67,7 @@ export function chromeForPath(pathname: string): SiteChrome {
   const page = pathname.replace(/\/$/, "")
   if (
     /^\/(?:artists|works|auctions|collections|sites|guides|guides\/delist|delist|preserve|muri|about|log|archive\/singularity)$/.test(page) ||
-    /^\/studio(?:\/[^/]+(?:\/(?:artist-page|auctions|catalog(?:\/import)?|collections|create|listings|migrate|mint-gate|sale|site))?)?$/.test(page) ||
+    /^\/studio(?:\/[^/]+(?:\/(?:auctions|catalog(?:\/import)?|collections|create|listings|migrate|mint-gate|sale|site))?)?$/.test(page) ||
     /^\/(?:catalog|dependency)(?:\/[^/]+)?$/.test(page) ||
     /^\/collections\/0x[0-9a-f]{40}(?:\/(?:batch\/)?\d+)?$/i.test(page) ||
     /^\/auction\/(?:new|0x[0-9a-fA-F]{40}\/[^/]+)$/.test(page) ||
@@ -89,7 +89,7 @@ export function studioSection(path: string) {
   const page = path.split("?")[0].replace(/\/$/, "")
   if (["/auction/new", "/delist", "/sites", "/studio/sales"].includes(page)) return "Sales"
   if (["/studio/create", "/studio/collections"].includes(page)) return "Collections"
-  if (/^\/(muri|preserve|dependency)(\/|$)/.test(page)) return "My work"
+  if (/^\/(muri|preserve)(\/|$)/.test(page)) return "My work"
   if (page !== "/studio" && !page.startsWith("/studio/")) return null
   switch (page.split("/")[3]) {
     case "auctions":

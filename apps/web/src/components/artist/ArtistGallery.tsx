@@ -15,11 +15,9 @@ import { MuriTileBadge } from "@/components/token/MuriBadge"
 export function ArtistGallery({
   artistAddress,
   initialPage,
-  showAuctions = true,
 }: {
   artistAddress: string
   initialPage: GalleryPage
-  showAuctions?: boolean
 }) {
   const {
     data,
@@ -61,7 +59,6 @@ export function ArtistGallery({
         seen.add(key)
         return true
       })
-    if (!showAuctions) return deduped.map(item => ({ ...item, auction: null }))
     const bucketRank = (item: GalleryItem) => {
       if (!item.auction) return 3
       if (item.auction.bucket === "active") return 0
@@ -78,7 +75,7 @@ export function ArtistGallery({
         return a.idx - b.idx
       })
       .map((entry) => entry.item)
-  }, [data, showAuctions])
+  }, [data])
 
   // Infinite-scroll sentinel: trigger fetchNextPage when the bottom marker
   // enters the viewport (with a 600px margin so the next page starts loading

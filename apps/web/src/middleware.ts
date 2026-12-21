@@ -27,15 +27,6 @@ export function middleware(request: NextRequest) {
     return NextResponse.redirect(url)
   }
 
-  // The wallet editor has its own full-width layout and owner gate.
-  // Redirect before StudioLayout can hide its children from visitors.
-  if (addr && ADDRESS_RE.test(addr) && segments[3] === "artist-page" && segments.length === 4) {
-    const url = request.nextUrl.clone()
-    url.pathname = "/studio/page-editor"
-    url.searchParams.set("artist", addr.toLowerCase())
-    return NextResponse.redirect(url)
-  }
-
   if (addr && ADDRESS_RE.test(addr) && addr !== addr.toLowerCase()) {
     segments[2] = addr.toLowerCase()
     const url = request.nextUrl.clone()

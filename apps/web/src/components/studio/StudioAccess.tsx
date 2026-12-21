@@ -20,15 +20,12 @@ export function StudioAccess({ address, displayName, children }: {
 }
 
 export function ArtistLinks({ address }: { address: string }) {
-  const owner = useIsStudioOwner(address)
   const { isConnected } = useAccount()
   const tool = useSelectedLayoutSegment()
   return (
     <div className="flex flex-wrap items-center gap-4">
       <Link prefetch={false} href={`/artist/${address}`}>View public page ↗</Link>
-      {owner ? (
-        <Link prefetch={false} href={studioToolHref(address, "artist-page")} className="pnd-wallet">Edit page</Link>
-      ) : !tool && !isConnected && <WalletButton className="pnd-wallet" />}
+      {!tool && !isConnected && <WalletButton className="pnd-wallet" />}
     </div>
   )
 }

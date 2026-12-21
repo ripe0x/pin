@@ -5,7 +5,7 @@ import { artistMetadata, directory, workCount } from "./artist-metadata"
 test("profile, canonical and both social cards share one lowercase identity", () => {
   const id = "0xcb43078c32423f5348cab5885911c3b5fae217f9"
   const meta = artistMetadata({
-    id: id.toUpperCase(), name: "ripe0x.eth", description: "Works by ripe0x.eth", revision: 3,
+    id: id.toUpperCase(), name: "ripe0x.eth", description: "Works by ripe0x.eth",
   })
   assert.equal(meta.alternates?.canonical, "https://pnd.fyi/artist/" + id)
   assert.equal(meta.openGraph?.url, meta.alternates?.canonical)
@@ -13,7 +13,7 @@ test("profile, canonical and both social cards share one lowercase identity", ()
   assert.equal(meta.twitter?.description, meta.description)
   assert.deepEqual(meta.twitter?.images, meta.openGraph?.images)
   assert.deepEqual(meta.openGraph?.images, [{
-    url: "https://pnd.fyi/share/artist/" + id + "?v=grid-3",
+    url: "https://pnd.fyi/share/artist/" + id + "?v=index-1",
     width: 1200, height: 630, type: "image/png", alt: "ripe0x.eth on PND",
   }])
   assert.equal(meta.robots, undefined)

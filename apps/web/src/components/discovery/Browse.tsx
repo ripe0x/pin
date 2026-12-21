@@ -30,7 +30,7 @@ function Filters({ kind, query }: Directory) {
           <circle cx="8.5" cy="8.5" r="5.75" /><path d="m13 13 5 5" />
         </svg>
         <input type="search" name="q" aria-label={artists ? "Search artists" : "Search works"}
-          placeholder={artists ? "Name, ENS, or wallet address" : "Title, artist, contract, or token ID"}
+          placeholder={artists ? "ENS name or wallet address" : "Title, artist, contract, or token ID"}
           maxLength={128} defaultValue={query.q} autoComplete="off" />
       </label>
       <details open={query.platform !== "all" || query.sort !== sorts[0][0]}>
@@ -86,7 +86,7 @@ export function Artists({ works, query, total, hasMore, unavailable }: Results) 
   const [selected, select] = useState<string>()
   const preview = works.find(work => work.artist?.href === selected) ?? works.find(work => work.image) ?? works[0]
   const term = query.q.toLowerCase()
-  // An artist can use another wallet's ENS as a display name. Resolve the input independently.
+  // Anyone can open a profile, including addresses outside the directory.
   const direct = /^0x[a-f0-9]{40}$/.test(term) || /^[^\s/%.\\?#]+(?:\.[^\s/%.\\?#]+)+$/.test(term)
   return (
     <div className={s.directory}>

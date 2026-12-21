@@ -229,7 +229,6 @@ const ENTRIES: LogEntry[] = [
       "Dependency reports show where metadata and media live, gateway availability, and unresolved sources. Artists can sign a message recording which IPFS files they personally pinned, adding a self-declared preservation signal to their report.",
     technical:
       "Gateway availability is an observation, and a signed pin declaration is the artist's statement. Neither is a guarantee that a file will remain available.",
-    link: { href: "/dependency", label: "View a dependency report" },
   },
   {
     date: "May 22, 2026",

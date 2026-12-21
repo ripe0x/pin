@@ -11,8 +11,6 @@ export function anySurfaceFactoryLive(chainId: number = MAINNET_CHAIN_ID): boole
 }
 
 export function studioToolHref(address: string, toolId?: string): string {
-  if (toolId === "artist-page") return `/studio/page-editor?artist=${address.toLowerCase()}`
-  if (toolId === "dependency") return `/dependency/${address.toLowerCase()}`
   if (toolId === "preserve") return `/preserve?address=${address.toLowerCase()}`
   const base = `/studio/${address.toLowerCase()}`
   return toolId ? `${base}/${toolId}` : base

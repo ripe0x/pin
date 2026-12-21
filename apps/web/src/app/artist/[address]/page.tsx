@@ -4,7 +4,7 @@ import { shortAddress } from "@/lib/collection"
 import { Suspense } from "react"
 import { redirect } from "next/navigation"
 import type { Address } from "viem"
-import { getArtistGalleryPage, getArtistIdentity, resolveEnsAddress } from "@/lib/artist-queries"
+import { getArtistGalleryPage, getArtistProfile, resolveArtistName } from "@/lib/artist-queries"
 import { getArtistFndAuctionMap, getArtistSovereignAuctionMap } from "@/lib/auctions"
 import { tokenKey } from "@/lib/artist-page"
 import { formatEther } from "viem"
@@ -17,8 +17,7 @@ import { ArtistHeader } from "@/components/artist/ArtistHeader"
 import { ArtistGallery } from "@/components/artist/ArtistGallery"
 import { CatalogSection } from "@/components/artist/CatalogSection"
 import { sql } from "@/lib/db"
-import { editorialPage, presentation } from "@/lib/artist-presentation"
-import { readArtistPage } from "@/lib/artist-page-store"
+import { editorialPage } from "@/lib/artist-presentation"
 import { Folio } from "@/components/artist-page/Folio"
 
 const INITIAL_PAGE_SIZE = 24
@@ -32,7 +31,7 @@ async function resolveParam(raw: string): Promise<string | null> {
   if (ADDRESS_RE.test(decoded)) return decoded.toLowerCase()
 
   // Try ENS resolution
-  const resolved = await resolveEnsAddress(decoded)
+  const resolved = await resolveArtistName(decoded)
   return resolved?.toLowerCase() ?? null
 }
 
@@ -52,15 +51,14 @@ export async function generateMetadata({ params }: { params: Params }): Promise<
   }
 
   try {
-    const [identity, refs, stored] = await Promise.all([
-      getArtistIdentity(address),
+    const [identity, refs] = await Promise.all([
+      getArtistProfile(address as Address),
       getCachedTokenRefs(address),
-      readArtistPage(address),
     ])
-    const name = stored.selection?.name || identity.displayName
+    const name = identity.displayName
     return artistMetadata({
-      id: address, name, revision: stored.revision,
-      description: stored.selection?.statement || workCount(refs.length) + " by " + name,
+      id: address, name,
+      description: identity.bio || workCount(refs.length) + " by " + name,
       empty: !refs.length,
     })
   } catch {
@@ -106,34 +104,25 @@ async function ArtistPageBody({ address }: { address: string }) {
   if (await isCrawler()) return <ArtistCrawlerShell />
 
   const [identity, firstPage] = await Promise.all([
-    getArtistIdentity(address),
+    getArtistProfile(address as Address),
     withSingleFlight(`artist-gallery:${address.toLowerCase()}:0:${INITIAL_PAGE_SIZE}`, () =>
       getArtistGalleryPage(address, 0, INITIAL_PAGE_SIZE),
     ),
   ])
 
-  const { page, published, enabled } = await presentation(address, identity.displayName, firstPage.tokens)
-  // Respect an artist's opt-out even when their saved preferences fail to load.
-  const showAuctions = enabled && page.sales
-  const featured = published && page.items.some(item => item.visible)
   return (
-    <>
-      {featured && <Folio page={page} />}
-      <section className="pnd-records">
-        <ArtistHeader identity={identity} totalWorks={firstPage.total} featured={featured} />
-        {showAuctions && (
-          <Suspense fallback={null}>
-            <ArtistAuctions address={address} />
-          </Suspense>
-        )}
-        <div className="mt-10">
-          <ArtistGallery artistAddress={address} initialPage={firstPage} showAuctions={showAuctions} />
-        </div>
-        <div className="mt-12">
-          <CatalogSection address={address as Address} />
-        </div>
-      </section>
-    </>
+    <section className="pnd-records">
+      <ArtistHeader identity={identity} totalWorks={firstPage.total} />
+      <Suspense fallback={null}>
+        <ArtistAuctions address={address} />
+      </Suspense>
+      <div className="mt-10">
+        <ArtistGallery artistAddress={address} initialPage={firstPage} />
+      </div>
+      <div className="mt-12">
+        <CatalogSection address={address as Address} />
+      </div>
+    </section>
   )
 }
 

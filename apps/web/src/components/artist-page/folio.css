@@ -1,14 +1,7 @@
 .folioLinks,
 .folioFoot,
 .creditActions,
-.folioLine,
-.editorHeading,
-.editTabs,
-.canvasBar,
-.editBlurb,
-.pickedWorks > div,
-.pickedWorks > div > div,
-.selectWorks label {
+.folioLine {
   display: flex;
   align-items: center;
   gap: 1.5em;
@@ -243,11 +236,6 @@
     }
   }
 }
-.editorHeading,
-.canvasBar,
-.editBlurb {
-  justify-content: space-between;
-}
 @media (max-width: 1010px) {
   .folioLead {
     grid-template-columns: minmax(0, 44fr) minmax(0, 56fr);
@@ -263,7 +251,7 @@
   }
 }
 @media (max-width: 760px) {
-  .artistPage:not(.previewHolder) .folioLead {
+  .artistPage .folioLead {
     grid-template-columns: minmax(0, 1fr);
     grid-template-areas: "id" "art" "notes" "foot";
     grid-template-rows: auto;
@@ -335,425 +323,11 @@
   }
 }
 
-.pageDesk {
-  display: grid;
-  grid-template-columns: clamp(430px, 36.1vw, 720px) minmax(0, 1fr);
-  min-height: calc(100svh - var(--head) - var(--strip));
-}
-.pageControls {
-  display: flex;
-  flex-direction: column;
-  padding: calc(0.64 * var(--block)) var(--pad) 2em;
-  min-width: 0;
-}
-.editorHeading {
-  gap: 0.85em;
-}
-.editorHeading h1 {
-  font-size: clamp(37px, 3.08vw, 72px);
-  letter-spacing: -0.05em;
-  flex: none;
-}
-.switchProject {
-  gap: 0.4em;
-  justify-content: flex-end;
-  text-align: right;
-  overflow-wrap: anywhere;
-  min-width: 0;
-  min-height: 2.65em;
-  font-size: 0.96em;
-}
-.switchProject .i {
-  width: 1em;
-}
-.editTabs {
-  margin-top: 1.75em;
-  border-bottom: 1px solid var(--rule);
-  gap: 2.05em;
-}
-.editTabs button {
-  padding: 0.9em 0;
-  margin-bottom: -1px;
-  border-bottom: 1.5px solid transparent;
-  color: var(--quiet);
-}
-.editTabs [aria-pressed="true"] {
-  color: var(--ink);
-  border-color: var(--ink);
-}
-.editPanel {
-  flex: 1;
-}
-.editBlurb {
-  font-size: 0.92em;
-  gap: 1.05em;
-  margin-top: 1.1em;
-}
-.editBlurb > span {
-  color: var(--sub);
-}
-.editBlurb button {
-  flex: none;
-  min-height: 2.65em;
-  gap: 0.36em;
-}
-.editBlurb button .i {
-  order: -1;
-}
-.pickedWorks > div {
-  border-bottom: 1px solid var(--rule);
-  padding: 0.61em 0;
-  gap: 1em;
-  min-height: 4.6em;
-}
-.pickedWorks > div.dragHere {
-  box-shadow: 0 -2px 0 var(--ink);
-}
-.pickedWorks > div > button {
-  display: grid;
-  grid-template-columns: 3.1em 1fr;
-  align-items: center;
-  justify-content: start;
-  gap: 1.25em;
-  flex: 1;
-  min-width: 0;
-}
-.pickedWorks > div > button > span {
-  min-width: 0;
-  overflow-wrap: anywhere;
-  line-height: 1.22;
-}
-.pickedWorks small {
-  font-size: 0.82em;
-  margin-top: 0.27em;
-}
-.pickedWorks img {
-  width: 100%;
-  height: clamp(43px, 5.92svh, 91px);
-  object-position: center;
-}
-.pickedWorks > div > div {
-  gap: 0.02em;
-  flex: none;
-}
-.pickedWorks .ic {
-  width: 2.18em;
-  height: 2.36em;
-}
-.pickedWorks .ic .i {
-  width: 1.1em;
-  height: 1.1em;
-}
-.pickedWorks > div > div > button:last-child {
-  margin-left: 0.5em;
-}
-.pickedWorks p {
-  font-size: 1em;
-  padding: 2.6em 0;
-}
-.editPanel .row {
-  border-top: none;
-  border-bottom: 1px solid var(--rule);
-  font-size: 0.96em;
-  padding-block: 0.89em;
-  min-height: 3.24em;
-}
-.editPanel label {
-  margin: 2em 0 1.68em;
-}
-.editPanel input,
-.editPanel textarea {
-  margin-top: 0.8em;
-}
-.editPanel textarea,
-#workNote {
-  resize: vertical;
-  line-height: 1.54;
-}
-.editPanel input[aria-invalid="true"] {
-  border-color: #a55027;
-}
-.editorEnd {
-  margin-top: 1.47em;
-}
-.editorEnd small {
-  margin-top: 1.23em;
-  font-size: 0.84em;
-}
-.pagePreview {
-  background: var(--soft);
-  padding: 0 var(--pad) var(--pad);
-  position: sticky;
-  top: 0;
-  height: max(599px, 100svh - var(--head) - var(--strip));
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: stretch;
-}
-.canvasBar {
-  flex: none;
-  height: clamp(60px, 5.2vw, 110px);
-  width: 100%;
-  font-size: 0.93em;
-}
-.previewHolder {
-  container-type: inline-size;
-  background: var(--paper);
-  width: 100%;
-  flex: 1;
-  min-height: 0;
-  overflow: auto;
-  box-shadow:
-    0 1px 3px #1919100a,
-    0 12px 28px #1415110b;
-}
-.previewHolder .folioLead {
-  min-height: 100%;
-  height: auto;
-  padding: 4.5cqw 4cqw;
-  gap: 2.8cqw;
-  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
-  grid-template-rows: auto 1fr;
-  grid-template-areas: "id art" "notes art";
-  font-size: clamp(12px, 1.47cqw, 22px);
-}
-.previewHolder .folioIdentity h1 {
-  font-size: 6.15cqw;
-}
-.previewHolder .folioIdentity .statement {
-  font-size: 1.15em;
-}
-.previewHolder .folioMount,
-.previewHolder .isCode .folioMount {
-  height: 62cqw;
-  min-height: 0;
-  width: 100%;
-  aspect-ratio: auto;
-}
-.previewHolder .folioStage {
-  align-self: center;
-}
-.previewHolder .folioFoot,
-.previewHolder .folioMount .folioExpand {
-  display: none;
-}
-.previewHolder .folioLine {
-  margin-top: 0.8em;
-  font-size: 1.02em;
-}
-.previewHolder .folioMiddle {
-  gap: 4em;
-  min-width: 0;
-  align-self: end;
-  padding-bottom: 3.6em;
-}
-.previewHolder .pieceWords {
-  max-width: 100%;
-}
-.previewHolder .pieceWords small {
-  font-size: 1em;
-  margin-bottom: 0.96em;
-}
-.previewHolder .pieceWords blockquote {
-  font-size: 2.95cqw;
-}
-.previewHolder .folioThumbs {
-  order: 2;
-  gap: 1.12cqw;
-}
-.previewHolder .folioThumbs button {
-  height: 7.8cqw;
-  max-width: 8.5cqw;
-}
-.previewHolder .isCode .folioThumbs button {
-  height: 4.9cqw;
-}
-.previewHolder .folioThumbs button[aria-pressed="true"] {
-  outline-offset: 2px;
-}
-.blankPage {
-  height: 100%;
-  min-height: 22em;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-direction: column;
-  gap: 1.8em;
-  padding: 2em;
-}
-.blankPage > .i {
-  width: 3.5em;
-  height: 3.5em;
-  stroke-width: 0.7;
-}
-.blankPage h2 {
-  font-size: 3em;
-  text-align: center;
-}
-.editWorkImage img {
-  height: 100%;
-  width: 100%;
-}
-.editWorkImage {
-  width: 100%;
-  height: min(30svh, 355px);
-  margin: 2.4em auto 1.8em;
-}
-.selectWorks label {
-  display: grid;
-  grid-template-columns: 3.5em minmax(0, 1fr) auto;
-  min-height: 5em;
-  padding: 0.9em 0;
-  border-top: 1px solid var(--rule);
-  margin: 0;
-  gap: 1em;
-}
-.selectWorks img {
-  height: 4.6em;
-  width: 100%;
-}
-.selectWorks input {
-  display: block;
-  width: 1.2em;
-  height: 1.2em;
-  accent-color: var(--ink);
-  margin: 0 0.2em;
-}
-@container (max-width:535px) {
-  .previewHolder .folioLead {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-areas: "id" "art" "notes";
-    grid-template-rows: auto;
-    gap: 2em;
-    padding: 7cqw 5cqw;
-    min-height: auto;
-    font-size: clamp(12px, 3.3cqw, 16px);
-  }
-  .previewHolder .folioIdentity h1 {
-    font-size: 10.3cqw;
-  }
-  .previewHolder .folioIdentity .statement {
-    font-size: 1.16em;
-  }
-  .previewHolder .folioMount,
-  .previewHolder .isCode .folioMount {
-    height: min(95cqw, 340px);
-  }
-  .previewHolder .folioMiddle {
-    padding-bottom: 0.85em;
-    gap: 1.8em;
-  }
-  .previewHolder .pieceWords blockquote {
-    font-size: 6.6cqw;
-  }
-  .previewHolder .folioThumbs {
-    order: -1;
-    gap: 3cqw;
-    align-self: center;
-  }
-  .previewHolder .folioThumbs button {
-    height: 14cqw;
-    max-width: 20cqw;
-  }
-  .previewHolder .isCode .folioThumbs button {
-    height: 10.2cqw;
-    max-width: 14cqw;
-  }
-}
-@media (min-width: 761px) and (max-width: 1080px) {
-  .pageDesk {
-    grid-template-columns: minmax(370px, 0.98fr) minmax(0, 1fr);
-  }
-  .pageControls {
-    padding-inline: var(--pad);
-  }
-  .pickedWorks > div {
-    gap: 0.5em;
-  }
-  .pickedWorks > div > button {
-    gap: 0.9em;
-  }
-  .pickedWorks .ic {
-    width: 2.05em;
-  }
-}
-@media (max-width: 760px) {
-  .pageDesk {
-    display: flex;
-    flex-direction: column;
-  }
-  .pageControls {
-    padding-block: 2em 2.4em;
-    min-height: 0;
-  }
-  .pagePreview {
-    position: static;
-    height: auto;
-    min-height: 0;
-    padding-bottom: 2em;
-  }
-  .previewHolder {
-    height: auto;
-    flex: none;
-  }
-  .editTabs {
-    margin-top: 1.3em;
-  }
-  .pickedWorks > div {
-    gap: 0.4em;
-  }
-  .pickedWorks > div > button {
-    gap: 1em;
-    grid-template-columns: 2.9em minmax(0, 1fr);
-  }
-  .editorEnd {
-    margin-top: 1.18em;
-  }
-  .editorEnd small {
-    font-size: 12.5px;
-  }
-  .editPanel label {
-    margin-top: 1.6em;
-  }
-  .editorHeading h1 {
-    font-size: clamp(35px, 8.4vw, 50px);
-  }
-}
-@media (max-width: 370px) {
-  .pickedWorks > div > button {
-    grid-template-columns: 2.5em minmax(0, 1fr);
-  }
-  .pickedWorks > div > div > button:last-child {
-    margin-left: 0.04em;
-  }
-  .pickedWorks .ic {
-    width: 1.9em;
-  }
-  .editorHeading h1 {
-    font-size: 31px;
-  }
-  .editBlurb {
-    font-size: 12px;
-  }
-}
-
 .folioIdentity h1.mediumName {
   font-size: clamp(36px, 4.9vw, 125px);
 }
 .folioIdentity h1.longName {
   font-size: clamp(31px, 4.05vw, 108px);
-}
-.previewHolder .folioIdentity h1.mediumName {
-  font-size: 5.05cqw;
-}
-.previewHolder .folioIdentity h1.longName {
-  font-size: 4cqw;
-}
-.previewHolder .folioThumbs img {
-  max-width: 100%;
-  object-fit: contain;
 }
 .folioIdentity,
 .folioMiddle,
@@ -762,41 +336,6 @@
 .folioTitle,
 .folioStage {
   min-width: 0;
-}
-.editorEnd {
-  margin-top: 1.15em;
-}
-@media (min-width: 761px) {
-  .pageControls {
-    padding-block: min(2em, 3svh) 1.2em;
-  }
-  .editorEnd small {
-    margin-top: 1em;
-  }
-  .editTabs {
-    margin-top: 1.2em;
-  }
-  .editBlurb {
-    margin-top: 0.62em;
-  }
-  .pickedWorks > div {
-    padding: 0.49em 0;
-    min-height: 4.04em;
-  }
-  .pickedWorks img {
-    height: clamp(40px, 5.28svh, 82px);
-  }
-  .editPanel .row {
-    min-height: 2.85em;
-    padding-block: 0.76em;
-  }
-  .editPanel .pickedWorks {
-    max-height: max(230px, calc(100svh - var(--head) - var(--strip) - 26.6em));
-    overflow: auto;
-  }
-  .pagePreview {
-    top: 0;
-  }
 }
 @media (max-width: 760px) {
   .folioIdentity h1.mediumName {
@@ -822,73 +361,37 @@
   .artistPage .one .folioMiddle:empty {
     display: none;
   }
-  .pageControls {
-    padding-block: 1.6em;
-  }
-  .pickedWorks > div {
-    min-height: 4.25em;
-    padding-block: 0.52em;
-  }
-  .editTabs {
-    margin-top: 1em;
-  }
-  .editorEnd small {
-    margin-top: 0.95em;
-  }
-  .editBlurb {
-    margin-top: 0.82em;
-  }
-  .editPanel .pickedWorks {
-    max-height: 66svh;
-    overflow: auto;
-  }
-  .editorEnd {
-    margin-top: 1.3em;
-  }
-  .editPanel input,
-  .editPanel textarea,
-  #workNote {
-    font-size: 16px;
-  }
-}
-@container (max-width:535px) {
-  .previewHolder .folioIdentity h1.mediumName {
-    font-size: 9.7cqw;
-  }
-  .previewHolder .folioIdentity h1.longName {
-    font-size: 8.9cqw;
-  }
 }
 
-:is(.artistPage, .miniFolio, .pageDesk, .pnd-panel) :is(h1, h2, blockquote),
+:is(.artistPage, .pnd-panel) :is(h1, h2, blockquote),
 .pnd-records :is(h1, h2) {
   font-family: var(--serif);
   font-weight: 440;
   line-height: 1.05;
   letter-spacing: -0.045em;
 }
-:is(.artistPage, .miniFolio, .pageDesk, .pnd-panel) :is(a, button, .countMove) {
+:is(.artistPage, .pnd-panel) :is(a, button, .countMove) {
   display: inline-flex;
   align-items: center;
   gap: 0.6em;
 }
-:is(.artistPage, .miniFolio, .pageDesk, .pnd-panel) button {
+:is(.artistPage, .pnd-panel) button {
   text-align: left;
 }
-:is(.artistPage, .miniFolio, .pageDesk, .pnd-panel) small {
+:is(.artistPage, .pnd-panel) small {
   display: block;
   color: var(--quiet);
   line-height: 1.5;
 }
-:is(.artistPage, .miniFolio, .pageDesk, .pnd-panel) img {
+:is(.artistPage, .pnd-panel) img {
   object-fit: contain;
 }
-:is(.artistPage, .miniFolio, .pageDesk, .pnd-panel) .i {
+:is(.artistPage, .pnd-panel) .i {
   flex: none;
   width: 1.17em;
   height: 1.17em;
 }
-:is(.artistPage, .miniFolio, .pageDesk, .pnd-panel) .ic {
+:is(.artistPage, .pnd-panel) .ic {
   width: 2.88em;
   height: 2.88em;
   border-radius: 50%;
@@ -954,9 +457,6 @@
   gap: 1em;
   padding: 0.75em;
 }
-.miniFolio {
-  height: 100%;
-}
 .still-missing {
   display: grid;
   height: 100%;
@@ -966,81 +466,4 @@
   text-align: center;
   color: var(--quiet);
   background: var(--soft);
-}
-.pnd-shell .pickedWorks > div > button {
-  display: grid;
-}
-.pnd-shell .pickedWorks .ic {
-  width: 2.15em;
-  height: 2.3em;
-}
-.pnd-shell .pickedWorks button:disabled {
-  visibility: hidden;
-}
-.pnd-shell .editPanel .row {
-  border-top: 0;
-}
-.pnd-shell input[hidden] {
-  display: none !important;
-}
-.pnd-panel .selectWorks label {
-  display: grid;
-  margin: 0;
-  overflow-wrap: anywhere;
-}
-.pnd-panel .selectWorks {
-  margin: 1em 0;
-}
-.pnd-panel .prime {
-  margin-top: 1em;
-}
-.pnd-panel .row small {
-  max-width: 60%;
-}
-.pnd-panel .row + small,
-.pnd-panel .prime + small {
-  margin: 1em 0;
-}
-.pnd-shell .pageStatus {
-  font-size: 0.91em;
-  padding: 1em 0;
-  overflow-wrap: anywhere;
-}
-.pnd-shell .pageStatus[role="alert"] {
-  color: #94301b;
-}
-.pageControls .editorEnd button.pageStatus {
-  display: block;
-}
-.pageControls .editorEnd .publish {
-  margin-top: 1em;
-}
-.pnd-shell .switchProject {
-  max-width: 48%;
-  color: var(--sub);
-}
-.pageDesk .editPanel input[type="checkbox"] {
-  accent-color: var(--ink);
-  width: 1.3em;
-  height: 1.3em;
-  margin: 0;
-}
-.pageDesk .editPanel label.row {
-  display: flex;
-  margin: 0;
-}
-.pnd-shell .blankPage .prime {
-  width: auto;
-}
-.pnd-shell .blankPage h2 {
-  font-size: clamp(31px, 4.8cqw, 72px);
-  line-height: 1.12;
-}
-@media (max-width: 760px) {
-  .pnd-shell .pickedWorks .ic {
-    width: 2em;
-  }
-  .pnd-shell .pageDesk .pickedWorks > div > button {
-    gap: 0.7em;
-  }
 }

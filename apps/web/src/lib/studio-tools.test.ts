@@ -59,14 +59,12 @@ test("mainnet has a collection factory", () => {
   assert.equal(anySurfaceFactoryLive(MAINNET_CHAIN_ID), true)
 })
 
-test("wallet editor uses a canonical artist parameter on the full-width editor", () => {
-  assert.equal(studioToolHref(DEV_ADDR, "artist-page"), "/studio/page-editor?artist=" + DEV_ADDR)
+test("auctions use the artist workspace", () => {
   assert.equal(studioToolHref(DEV_ADDR, "auctions"), "/studio/" + DEV_ADDR + "/auctions")
 })
 
 test("Direct tool links preserve artist context", () => {
   const address = "0xABCDEF0123456789abcdef0123456789ABCDEF01"
   assert.equal(studioToolHref(address, "preserve"), "/preserve?address=" + address.toLowerCase())
-  assert.equal(studioToolHref(address, "dependency"), "/dependency/" + address.toLowerCase())
   assert.equal(studioToolHref(address, "create"), "/studio/" + address.toLowerCase() + "/create")
 })
