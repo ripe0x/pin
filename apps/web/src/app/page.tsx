@@ -2,7 +2,8 @@ import type { Metadata } from "next"
 import Link from "next/link"
 import { Suspense } from "react"
 import { Arrow, WorkCard } from "@/components/discovery/Artwork"
-import { Hosting, Notes, Solitude, Homage } from "@/components/discovery/Features"
+import { AuctionDemo } from "@/components/discovery/AuctionDemo"
+import { Notes, Solitude, Homage } from "@/components/discovery/Features"
 import { Gallery } from "@/components/discovery/Gallery"
 import { ActivityFeed } from "@/components/home/v2/ActivityFeed"
 import { discovery, hasIndex } from "@/lib/discovery-data"
@@ -55,18 +56,14 @@ export default async function HomePage() {
       <div className={s.landing}>
         <section id="artist-tools" className={s.tools}>
           <div>
-            <h1>Own the systems<br /><i>around your work.</i></h1>
-            <p>Use PND to publish your work, release collections, and run auctions. As you take on more yourself, you can keep the same contracts and rely less on PND.</p>
-            <div className={s.explain}>
-              <strong>One auction on two sites</strong>
-              <p>A collector can bid on PND and another can outbid them on your site. Your auction house on Ethereum records both bids.</p>
-            </div>
-            <div className={s.actions}>
-              <Link href="/studio/page-editor">Edit artist page <Arrow /></Link>
-              <Link href="/sites">Set up your site <Arrow /></Link>
-            </div>
+            <h1>Two sites. <i>One auction.</i></h1>
+            <p>Take bids on PND, your site, or both. You own the auction contract.</p>
           </div>
-          <Hosting work={gallery[0]} />
+          <AuctionDemo />
+          <div className={s.actions}>
+            <Link href="/studio/page-editor">Edit artist page <Arrow /></Link>
+            <Link href="/sites">Set up your site <Arrow /></Link>
+          </div>
         </section>
         <Notes works={notes} />
         {solitude ? <Solitude work={solitude} /> : homage && <Homage work={homage} />}
