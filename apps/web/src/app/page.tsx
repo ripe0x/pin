@@ -42,10 +42,8 @@ export default function HomePage() {
         <section id="artist-tools" className={s.tools}>
           <div>
             <h1>Be your own <i>platform.</i></h1>
-            <p>
-              Artists should be able to publish, present, and sell their work without depending on any platform, including PND.
-              <span>These tools let them do all three through websites and Ethereum contracts they own.</span>
-            </p>
+            <p>Artists should be able to publish, present, and sell their work without depending on any platform, including PND.</p>
+            <p>These tools let them do all three through websites and Ethereum contracts they own.</p>
           </div>
           <AuctionDiagram />
           <div className={s.actions}>
