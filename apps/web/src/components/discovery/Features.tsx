@@ -9,28 +9,6 @@ import { images } from "@/lib/solitude-gallery"
 import { Arrow, Artwork, Credit, Stepper } from "./Artwork"
 import s from "./discovery.module.css"
 
-export function Hosting({ work }: { work: GalleryWork }) {
-  const [own, setOwn] = useState(true)
-  return (
-    <div className={s.hosting}>
-      <div className={s.example} data-own={own}>
-        <div><bdi>{own ? work.artist?.name : "PND"}</bdi><span>Gallery preview</span></div>
-        <Link href={work.href} prefetch={false}><Artwork work={work} /></Link>
-        <div>
-          <i>{work.title}</i>
-          <Link href={work.href} prefetch={false}>View work <Arrow /></Link>
-        </div>
-      </div>
-      <div className={s.exampleActions}>
-        <div role="group" aria-label="Preview the same work on both sites">
-          <button type="button" aria-pressed={!own} onClick={() => setOwn(false)}>PND preview</button>
-          <button type="button" aria-pressed={own} onClick={() => setOwn(true)}>Artist site preview</button>
-        </div>
-      </div>
-    </div>
-  )
-}
-
 export function Notes({ works }: { works: GalleryWork[] }) {
   const [index, setIndex] = useState(0)
   const work = works[index] ?? works[0]

@@ -1,0 +1,200 @@
+.demo {
+  container-type: inline-size;
+  width: 100%;
+  max-width: 1100px;
+  --gutter: clamp(10px, 1.5vw, 30px);
+  --accent: #853863;
+  --plum: #261c27;
+  --blush: #ffdfec;
+}
+
+.controls, .controls button, .masthead, .sale {
+  display: flex;
+  align-items: center;
+}
+
+.controls {
+  gap: 1.5em;
+  font-size: clamp(13px, 1.65cqi, 17px);
+  margin-bottom: .6em;
+}
+
+.controls > span { margin-right: auto; font-weight: 650; }
+.controls small { font-size: inherit; color: var(--muted); margin-left: 1em; font-weight: 440; }
+.controls button { min-height: 44px; gap: .5em; }
+.controls button:hover { text-decoration: underline; text-underline-offset: .2em; }
+
+.sites {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--gutter);
+}
+
+.pnd, .artist {
+  display: flex;
+  flex-direction: column;
+  background: white;
+  border-radius: clamp(7px, 1.15cqi, 13px);
+  overflow: hidden;
+  box-shadow: 0 0 0 1px #1718141a, 0 5px 16px -6px #1718141a;
+  font-size: clamp(11px, 1.4cqi, 15px);
+}
+
+.artist { background: var(--plum); color: var(--blush); }
+.address {
+  position: relative;
+  background: var(--paper);
+  color: var(--ink);
+  border-bottom: 1px solid #0001;
+  line-height: clamp(28px, 4cqi, 42px);
+  text-align: center;
+  font-size: clamp(12px, 1.5cqi, 16px);
+}
+
+.address::before {
+  content: "";
+  position: absolute;
+  left: 4%;
+  top: calc(50% - 3px);
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #c6c6c1;
+  box-shadow: 10px 0 #c6c6c1, 20px 0 #c6c6c1;
+}
+
+.masthead {
+  justify-content: space-between;
+  padding: 0 5%;
+  height: clamp(42px, 7cqi, 80px);
+}
+
+.masthead svg { width: clamp(34px, 5.1cqi, 60px); }
+.artist .masthead { font: italic 400 clamp(16px, 2cqi, 24px)/1 var(--serif); }
+.masthead b { font: 930 clamp(25px, 4cqi, 46px)/1 var(--sans); letter-spacing: -.1em; }
+.art { display: block; width: 100%; aspect-ratio: 800 / 533; }
+.pnd .art { width: 86%; margin: auto; }
+.demo .art:focus-visible { outline-offset: -3px; outline-color: white; box-shadow: 0 0 0 2px var(--ink); }
+.sale { padding: 4% 5%; gap: 4%; justify-content: space-between; }
+
+.credit { margin-right: auto; }
+.credit i { display: block; font: 400 2.7cqi/1 var(--serif); letter-spacing: -.055em; }
+.price { white-space: nowrap; }
+.price strong { display: block; font-weight: 550; font-size: clamp(16px, 2.05cqi, 22px); }
+.artist .price strong { font: 400 clamp(19px, 3cqi, 34px)/1.1 var(--serif); letter-spacing: -.04em; }
+.demo .sale button {
+  font-size: clamp(13px, 1.72cqi, 19px);
+  font-weight: 500;
+  background: var(--ink);
+  color: white;
+  border-radius: 4px;
+  min-height: 44px;
+  padding: .8em 1.15em;
+  white-space: nowrap;
+}
+
+.demo .artist button { background: var(--blush); color: var(--plum); border-radius: 99px; }
+.demo .sale button:focus-visible { outline-color: var(--ink); }
+.demo .artist button:focus-visible { outline-color: var(--blush); }
+.demo .sale button:hover { opacity: .85; }
+.demo .sale button[data-sending="true"] { background: var(--accent); color: white; }
+.demo .sale button[aria-disabled="true"] { cursor: default; }
+.offline {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: .6em;
+  padding: 8%;
+  text-align: center;
+  text-wrap: balance;
+  color: var(--muted);
+  background: var(--wash);
+  font-size: clamp(13px, 1.7cqi, 19px);
+}
+
+.offline strong { font: 400 clamp(18px, 3.5cqi, 42px)/1 var(--serif); letter-spacing: -.05em; }
+
+.paths {
+  display: flex;
+  width: calc((100% + var(--gutter)) / 2);
+  margin: auto;
+  height: clamp(54px, 8cqi, 90px);
+}
+
+.path { position: relative; width: 50%; }
+.path:last-child { transform: scaleX(-1); margin-left: auto; }
+.path svg { width: 100%; height: 100%; overflow: visible; color: #72736a; }
+.offer, .receipt {
+  position: absolute;
+  top: 0;
+  left: 0;
+  offset-path: shape(from 0% 0%, curve to 100% 100% with 0% 70% / 100% 30%);
+  offset-rotate: 0deg;
+  background: var(--accent);
+  border-radius: 99px;
+  animation: travel var(--send) ease-in-out both;
+}
+
+.offer { color: white; padding: 4px 10px; font-size: 13px; white-space: nowrap; }
+.path:last-child .offer { transform: scaleX(-1); }
+.receipt { width: 9px; height: 9px; animation: travel var(--sync) ease-in-out reverse both; }
+@keyframes travel {
+  from { offset-distance: 0%; opacity: 0; }
+  15%, 85% { opacity: 1; }
+  to { offset-distance: 100%; opacity: 0; }
+}
+
+.contract { text-align: center; color: var(--muted); font-size: clamp(14px, 1.8cqi, 19px); }
+.contract strong {
+  display: block;
+  margin-top: .35em;
+  font: 400 clamp(30px, 4.5cqi, 54px)/1.1 var(--serif);
+  letter-spacing: -.055em;
+  color: var(--ink);
+}
+
+@container (max-width: 715px) {
+  .sale { flex-direction: column; gap: 12px; margin-top: auto; padding: 6%; text-align: center; }
+  .sale button { width: 100%; }
+  .credit { text-align: left; }
+  .credit i { font-size: clamp(17px, 4.8cqi, 26px); margin-bottom: 2px; }
+  .pnd .price { width: 100%; display: flex; gap: 4px; align-items: baseline; justify-content: space-between; }
+  .pnd .price strong { font-size: clamp(13px, 3.8cqi, 18px); }
+  .artist .price strong { font-size: clamp(23px, 6.6cqi, 28px); }
+  .masthead span { font-size: 10px; }
+  .artist .masthead span { font-size: 15px; }
+}
+
+@container (max-width: 525px) {
+  .address::before, .masthead span { display: none; }
+  .pnd .masthead::after { content: ""; width: 15px; height: 6px; border-block: 1px solid currentColor; }
+  .masthead { padding: 0 7%; }
+  .artist .masthead { justify-content: center; height: 50px; }
+  .masthead b { font-size: 30px; }
+  .controls { gap: 1.1em; }
+  .controls small { display: none; }
+}
+
+@container (max-width: 350px) {
+  .controls { gap: 1.15em; font-size: 12px; }
+  .controls svg { display: none; }
+}
+
+@supports not (offset-path: shape(from 0% 0%, line to 100% 100%)) {
+  .offer, .receipt { top: 50%; left: 50%; translate: -50% -50%; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .artist .updated { --accent: #ff8ac7; }
+  .updated { animation: received 750ms ease-out; }
+  @keyframes received {
+    0%, 45% { color: var(--accent); }
+    20% { transform: scale(1.08); }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .offer, .receipt { display: none; }
+}
