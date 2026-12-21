@@ -3,6 +3,7 @@ import Link from "next/link"
 import { Suspense } from "react"
 import { Arrow, WorkCard } from "@/components/discovery/Artwork"
 import { AuctionDiagram } from "@/components/discovery/AuctionDiagram"
+import { EditArtistPageLink } from "@/components/discovery/EditArtistPageLink"
 import { Notes, Solitude, Homage } from "@/components/discovery/Features"
 import { Gallery } from "@/components/discovery/Gallery"
 import { ActivityFeed } from "@/components/home/v2/ActivityFeed"
@@ -19,12 +20,12 @@ export const dynamic = "force-dynamic"
 
 const questions = [
   ["What happens if PND goes offline?", "Your contracts stay on Ethereum. A gallery you host yourself can stay online. Keep copies of your files and check which services your artwork uses.", "/dependency", "Open dependency report"],
-  ["Do I need a website?", "No. Connect your wallet to publish indexed works on PND. You can also download your gallery and host it on your own domain.", "/studio/page-editor", "Edit artist page"],
+  ["Do I need a website?", "No. Connect your wallet to publish indexed works on PND. You can also download your gallery and host it on your own domain.", <EditArtistPageLink />],
   ["How do I run my own auction?", "Create an auction house with your wallet, choose a work and set the reserve and duration. Collectors can bid on PND. To accept bids on your own site, fork and deploy the open-source template.", "/auction/new", "Start an auction"],
   ["Can I release generative art?", "Yes. A generative collection needs a renderer, the program that draws each work. Deploy a compatible renderer, then connect it in the studio.", "/studio/create", "Create a collection"],
   ["What should I save for a generative work?", "Save the source code, the libraries it uses, the seed for each work and a reference image. Include instructions for running it.", "/docs/surface/guides/surface-v2", "Surface guide"],
   ["Can I use the auction template for a mint?", "The auction template supports bidding. A collection mint needs its own sale contract and mint page.", "/sites", "How artist sites work"],
-]
+] as const
 
 async function RecentReleases() {
   const model = await getVenueModel().catch(() => null)
@@ -56,12 +57,12 @@ export default async function HomePage() {
       <div className={s.landing}>
         <section id="artist-tools" className={s.tools}>
           <div>
-            <h1>Two sites. <i>One auction.</i></h1>
-            <p>You own the auction contract on Ethereum. If PND goes offline, collectors can still bid on your site.</p>
+            <h1>Be your own <i>platform.</i></h1>
+            <p>Publish and sell your work on Ethereum through contracts you own. If PND disappeared tomorrow, collectors could keep bidding on your site.</p>
           </div>
           <AuctionDiagram />
           <div className={s.actions}>
-            <Link href="/studio/page-editor">Edit artist page <Arrow /></Link>
+            <EditArtistPageLink />
             <Link href="/sites">Set up your site <Arrow /></Link>
           </div>
         </section>
@@ -102,7 +103,7 @@ export default async function HomePage() {
               <details key={title}>
                 <summary>{title}</summary>
                 <p>{answer}</p>
-                <Link href={href}>{action} <Arrow /></Link>
+                {typeof href === "string" ? <Link href={href}>{action} <Arrow /></Link> : href}
               </details>
             ))}
           </div>

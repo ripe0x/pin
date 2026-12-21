@@ -2,7 +2,6 @@
   width: min(100%, 680px);
   container-type: inline-size;
   color: #222624;
-  --accent: #bd3f1d;
 }
 
 .diagram svg {
@@ -10,7 +9,7 @@
   fill: none;
   stroke: currentColor;
   stroke-width: 1.7;
-  font: 500 14px var(--sans);
+  font: 500 15px var(--sans);
   letter-spacing: -.025em;
 }
 
@@ -21,45 +20,38 @@
 }
 
 .leaders { stroke-width: .7; opacity: .65; }
-.bid { fill: var(--accent); stroke: none; }
-.route { stroke: var(--accent); stroke-width: 2.3; stroke-dasharray: 6 4; }
+.bid { fill: currentColor; stroke: none; }
+.route { stroke: currentColor; stroke-width: 2.3; stroke-dasharray: 6 4; }
 
-.amount {
-  fill: #a4371a;
-  font-size: 12px;
-  font-weight: 450;
-  font-variant-numeric: tabular-nums;
-  letter-spacing: 0;
+.diagram text {
+  fill: currentColor;
+  stroke: none;
 }
 
 @container (max-width: 540px) {
-  .diagram svg { font-size: 18.5px; }
-  .amount { font-size: 17px; }
+  .diagram svg { font-size: 19px; }
 }
 
 @container (max-width: 325px) {
   .diagram svg { font-size: 21px; }
-  .amount { font-size: 20px; }
 }
 
-.sending, .returning {
-  stroke: var(--accent);
+.motion {
+  opacity: 0;
   stroke-width: 9;
   stroke-linecap: round;
   stroke-dasharray: 0 101;
-  animation: travel 900ms ease-in-out both;
 }
 
-.returning {
-  animation-duration: 500ms;
-  animation-direction: reverse;
+@media (prefers-reduced-motion: no-preference) {
+  /* One bid from each site. Both sites receive each result. */
+  .diagram[data-visible] .motion {
+    animation: travel 900ms ease-in-out, travel 500ms reverse, travel 500ms reverse;
+  }
 }
 
 @keyframes travel {
-  from { stroke-dashoffset: 0; }
-  to { stroke-dashoffset: -100; }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .sending, .returning { display: none; }
+  from { stroke-dashoffset: 0; opacity: 0; }
+  10%, 90% { opacity: 1; }
+  to { stroke-dashoffset: -100; opacity: 0; }
 }

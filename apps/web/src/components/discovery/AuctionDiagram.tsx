@@ -3,22 +3,10 @@
 import { useEffect, useRef, useState } from "react"
 import s from "./AuctionDiagram.module.css"
 
-const bids = ["—", "0.1 ETH", "0.2 ETH"]
-const frames = [
-  { at: 0,    sites: 0, contract: 0, offer: 0 },
-  { at: 400,  sites: 0, contract: 0, offer: 1 },
-  { at: 1300, sites: 0, contract: 1, offer: 1 },
-  { at: 1800, sites: 1, contract: 1, offer: 0 },
-  { at: 2600, sites: 1, contract: 1, offer: 2 },
-  { at: 3500, sites: 1, contract: 2, offer: 2 },
-  { at: 4000, sites: 2, contract: 2, offer: 0 },
-]
-const settled = frames[frames.length - 1]
-
 // Both paths run from a site's bid mark to the same cell in the contract.
 const sites = [
-  { title: "PND", origin: "8 122", label: "56 49", route: "M187 130V187L253 166V240" },
-  { title: "Your site", origin: "227 53", label: "423 125", route: "M327 86V143L253 166V240" },
+  { title: "PND", origin: "8 122", label: "56 66", route: "M187 130V187L253 166V240" },
+  { title: "Your site", origin: "227 53", label: "423 119", route: "M327 86V143L253 166V240" },
 ]
 
 function Website({ origin, mirrored }: { origin: string; mirrored: boolean }) {
@@ -54,74 +42,37 @@ function Contract() {
   )
 }
 
-function Label({ at, title, amount }: { at: string; title: string; amount: string }) {
-  return (
-    <g transform={`translate(${at})`} stroke="none">
-      <text fill="currentColor">{title}</text>
-      <text className={s.amount} y="1.47em">{amount}</text>
-    </g>
-  )
-}
-
 export function AuctionDiagram() {
   const diagram = useRef<HTMLElement>(null)
-  const [frame, setFrame] = useState(settled)
+  const [visible, setVisible] = useState(false)
 
   useEffect(() => {
-    const motion = window.matchMedia("(prefers-reduced-motion: reduce)")
-    if (motion.matches || !diagram.current || !("IntersectionObserver" in window)) return
-
-    // Keep the completed illustration for short viewports and non-scripted visits.
-    const threshold = 0.8
-    if (diagram.current.clientHeight * threshold > window.innerHeight) return
-    setFrame(frames[0])
-    const timers: number[] = []
+    if (!diagram.current || !("IntersectionObserver" in window)) return
     const observer = new IntersectionObserver(([entry]) => {
-      if (entry.intersectionRatio < threshold) return
+      if (entry.intersectionRatio < 0.8) return
       observer.disconnect()
-      for (const step of frames.slice(1)) {
-        timers.push(window.setTimeout(() => setFrame(step), step.at))
-      }
-    }, { threshold })
+      setVisible(true)
+    }, { threshold: 0.8 })
     observer.observe(diagram.current)
-    function stop() {
-      observer.disconnect()
-      timers.forEach(id => window.clearTimeout(id))
-    }
-    function finish() {
-      stop()
-      setFrame(settled)
-    }
-    motion.addEventListener("change", finish)
-    return () => {
-      stop()
-      motion.removeEventListener("change", finish)
-    }
+    return () => observer.disconnect()
   }, [])
 
-  const returning = frame.contract !== frame.sites
   return (
-    <figure ref={diagram} className={s.diagram} aria-label="Two sites share one auction">
-      <svg viewBox="-8 -26 498 359" textAnchor="middle" role="img"
-        aria-label="Example auction. A 0.1 ETH bid on PND is outbid by 0.2 ETH on your site. Your contract on Ethereum records both bids. Both sites show 0.2 ETH.">
+    <figure ref={diagram} className={s.diagram} data-visible={visible || undefined}>
+      <svg viewBox="-8 -18 498 338" textAnchor="middle" role="img"
+        aria-label="PND and your site both accept bids on the same auction through a contract you own on Ethereum.">
         <Contract />
         <path className={s.guides} d="M41 133v65l234-74V62M135 113V282M355 74V207" />
         <path className={s.route} d="M187 130V187L253 166 327 143V86M253 166V240" />
-        <path className={s.leaders} d="M56 107V86M423 73V100M375 229V266" />
-        {sites.map(({ title, origin, label, route }, i) => {
-          const bidder = frame.offer === i + 1
-          return (
-            <g key={title}>
-              <Website origin={origin} mirrored={i === 1} />
-              <Label at={label} title={title} amount={bidder ? `${bids[frame.offer]} bid` : bids[frame.sites]} />
-              {(bidder || returning) && (
-                <path key={returning ? "back" : "out"} d={route} pathLength="100"
-                  className={returning ? s.returning : s.sending} />
-              )}
-            </g>
-          )
-        })}
-        <Label at="375 290" title="Your auction contract" amount={bids[frame.contract]} />
+        <path className={s.leaders} d="M56 107V76M423 73V96M375 229V260" />
+        {sites.map(({ title, origin, label, route }, i) => (
+          <g key={title}>
+            <Website origin={origin} mirrored={i === 1} />
+            <text transform={`translate(${label})`}>{title}</text>
+            <path d={route} pathLength="100" className={s.motion} style={{ animationDelay: `${i ? 2600 : 400}ms, 1300ms, 3500ms` }} />
+          </g>
+        ))}
+        <text x="375" y="284">Your auction contract</text>
       </svg>
     </figure>
   )
