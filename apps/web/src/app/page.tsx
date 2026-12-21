@@ -2,7 +2,7 @@ import type { Metadata } from "next"
 import Link from "next/link"
 import { Suspense } from "react"
 import { Arrow, WorkCard } from "@/components/discovery/Artwork"
-import { AuctionDemo } from "@/components/discovery/AuctionDemo"
+import { AuctionDiagram } from "@/components/discovery/AuctionDiagram"
 import { Notes, Solitude, Homage } from "@/components/discovery/Features"
 import { Gallery } from "@/components/discovery/Gallery"
 import { ActivityFeed } from "@/components/home/v2/ActivityFeed"
@@ -57,9 +57,9 @@ export default async function HomePage() {
         <section id="artist-tools" className={s.tools}>
           <div>
             <h1>Two sites. <i>One auction.</i></h1>
-            <p>Take bids on PND, your site, or both. You own the auction contract.</p>
+            <p>You own the auction contract on Ethereum. If PND goes offline, collectors can still bid on your site.</p>
           </div>
-          <AuctionDemo />
+          <AuctionDiagram />
           <div className={s.actions}>
             <Link href="/studio/page-editor">Edit artist page <Arrow /></Link>
             <Link href="/sites">Set up your site <Arrow /></Link>
