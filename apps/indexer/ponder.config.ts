@@ -1,5 +1,6 @@
 import { createConfig, factory } from "ponder"
-import { http, parseAbiItem, type Transport } from "viem"
+import { http, parseAbiItem } from "viem"
+import { publicMainnetRpc, tenderly } from "./rpc/mainnet"
 import { sovereignAuctionHouseAbi } from "./abis/SovereignAuctionHouse"
 import { sovereignAuctionHouseFactoryAbi } from "./abis/SovereignAuctionHouseFactory"
 import { sovereignAuctionHouseV2Abi } from "./abis/SovereignAuctionHouseV2"
@@ -208,27 +209,11 @@ if (!RPC_URL && !SEPOLIA_ONLY_MODE) {
 const SEPOLIA_RPC_URL =
   process.env.SEPOLIA_RPC_URL ?? "https://ethereum-sepolia-rpc.publicnode.com"
 
-// The public gateway rejects oversized log ranges as "invalid params"
-// and reports rate limits as JSON-RPC errors, which Ponder 0.16 cannot
-// reliably adapt to. Pace starts before viem starts its request timeout.
+// Both public Tenderly aliases share one cooldown. Explicit private RPCs
+// and local forks stay on their configured network.
 const publicTenderly = RPC_URL === "https://gateway.tenderly.co/public/mainnet" ||
-  RPC_URL === "https://mainnet.gateway.tenderly.co"
-
-const mainnetTransport: Transport = (options) => {
-  const transport = http(RPC_URL)(options)
-  if (!publicTenderly) return transport
-  let nextStart = 0
-  return {
-    ...transport,
-    request: async (args, config) => {
-      const now = Date.now()
-      const start = Math.max(now, nextStart)
-      nextStart = start + 200
-      if (start > now) await new Promise((resolve) => setTimeout(resolve, start - now))
-      return transport.request(args, config)
-    },
-  }
-}
+  RPC_URL === tenderly
+const mainnetTransport = publicTenderly ? publicMainnetRpc() : http(RPC_URL)
 
 export default createConfig({
   // In sepolia-only mode `mainnet` is omitted entirely, not just
