@@ -16,8 +16,9 @@ export const workSorts = [
   ["title", "Title A–Z"],
 ] as const
 export const artistSorts = [
-  ["az", "Name A–Z"],
+  ["activity", "Latest PND activity"],
   ["recent", "Latest mint"],
+  ["az", "Name A–Z"],
 ] as const
 
 export type Directory = "works" | "artists"

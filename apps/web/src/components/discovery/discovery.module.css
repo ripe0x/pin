@@ -204,6 +204,8 @@
   margin: 0;
 }
 
+.directory .pageTitle { margin-bottom: 1em; }
+.scope { color: var(--muted); margin-bottom: 2em; text-wrap: pretty; }
 .directory ul { list-style: none; padding: 0; margin: 0; border-bottom: var(--line); }
 .filters, .pages, .pages a {
   display: flex;

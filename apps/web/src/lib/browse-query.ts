@@ -31,7 +31,7 @@ const sources = `
   ), surface AS (
     SELECT collection, CASE WHEN collection = '${solitudeToken}' THEN 'anton-dubrovin'
       WHEN owner_confirmed IS NOT FALSE THEN CASE WHEN owner_renounced THEN launch_owner ELSE owner END
-    END AS artist FROM ${schema}.collections
+    END AS artist, owner_confirmed, created_at_block FROM ${schema}.collections
   ), sources(contract, token_id, artist, platform, block, position, priority) AS NOT MATERIALIZED (
     SELECT lower(contract), token_id, lower(artist),
            CASE platform WHEN 'fnd-collection' THEN 'foundation' WHEN 'fnd-shared' THEN 'foundation'
@@ -96,22 +96,31 @@ const works = `
       AND ${live}
   )`
 
-// An artist may have a collection or a catalog without a single live token.
-// The worker admission view is a spending limit, not directory membership.
+// Only artist-side PND actions qualify. The worker's known_artists view
+// also includes manual seeds and deployments on unrelated platforms.
+// House owners create listings, even when selling an approved owner's work.
+// Anyone can name a Surface owner, so require indexed owner confirmation.
 const artists = `
-  , identities AS (
+  , activity(artist, block) AS (
+    SELECT h.owner, greatest(h.created_at_block, a.created_at_block)
+    FROM ${schema}.pnd_houses h LEFT JOIN ${schema}.pnd_auctions a USING (house)
+    UNION ALL SELECT artist, block_number FROM ${schema}.catalog_contracts
+    UNION ALL SELECT artist, block_number FROM ${schema}.catalog_tokens
+    UNION ALL SELECT artist, block_number FROM ${schema}.catalog_ranges
+    UNION ALL SELECT artist, created_at_block FROM surface WHERE owner_confirmed IS TRUE
+  ), participants AS (
+    SELECT artist, max(block) AS last_action FROM activity
+    WHERE artist IS NOT NULL AND artist <> '${zeroAddress}'
+    GROUP BY artist
+  ), inventory AS (
     SELECT artist, platform, block FROM sources
     UNION ALL SELECT creator, platform, NULL FROM factories
     UNION ALL SELECT artist, 'surface', NULL FROM surface
-    UNION ALL SELECT owner, NULL, NULL FROM ${schema}.pnd_houses
-    UNION ALL SELECT artist, NULL, NULL FROM ${schema}.catalog_contracts
-    UNION ALL SELECT artist, NULL, NULL FROM ${schema}.catalog_tokens
-    UNION ALL SELECT artist, NULL, NULL FROM ${schema}.catalog_ranges
-    UNION ALL SELECT address, NULL, NULL FROM artist_seeds
   ), directory AS (
-    SELECT artist, max(block) AS latest FROM identities
-    WHERE artist IS NOT NULL AND artist <> '${zeroAddress}' AND ($1 = 'all' OR platform = $1)
-    GROUP BY artist
+    SELECT artist, last_action, max(block) AS latest
+    FROM participants LEFT JOIN inventory USING (artist)
+    WHERE $1 = 'all' OR platform = $1
+    GROUP BY artist, last_action
   )`
 
 // Wallet pages and directory covers must agree even when all we have
@@ -168,6 +177,7 @@ const recentPreview = "preview DESC, " + newest
 
 function ordering(kind: Directory, sort: string) {
   if (kind === "artists") {
+    if (sort === "activity") return "last_action DESC, artist"
     if (sort === "recent") return "latest DESC NULLS LAST, artist"
     return "lower(display_name) ASC NULLS LAST, artist"
   }

@@ -95,13 +95,16 @@ export function Artists({ works, query, total, hasMore, unavailable }: Results) 
           <h1>Artists</h1>
           {!unavailable && total > 0 && <span role="status">{total.toLocaleString("en-US")} {total === 1 ? "artist" : "artists"}</span>}
         </header>
+        <p className={s.scope}>Artists with a PND auction house, Catalog entry or Surface collection.</p>
         <Filters kind="artists" query={query} />
-        {direct && (
+        {direct && !works.some(work => work.artist?.address === term || work.artist?.name.toLowerCase() === term) && (
           <Link href={`/artist/${encodeURIComponent(term)}`} prefetch={false} className={s.searchHint}>
             <span>Open profile for <bdi>{query.q}</bdi></span> <Arrow />
           </Link>
         )}
-        {!works.length ? <Empty kind="artists" query={query} unavailable={unavailable} /> : (
+        {!works.length ? (
+          (!direct || unavailable) && <Empty kind="artists" query={query} unavailable={unavailable} />
+        ) : (
           <ul>
             {works.map(work => {
               const artist = work.artist!
