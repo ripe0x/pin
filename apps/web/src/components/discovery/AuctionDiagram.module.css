@@ -1,31 +1,12 @@
 .diagram {
   width: min(100%, 680px);
   container-type: inline-size;
-  color: #222624;
 }
 
 .diagram svg {
   width: 100%;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.7;
   font: 500 15px var(--sans);
   letter-spacing: -.025em;
-}
-
-.guides {
-  stroke: #75786e;
-  stroke-width: 1.2;
-  stroke-dasharray: 3 5;
-}
-
-.leaders { stroke-width: .7; opacity: .65; }
-.bid { fill: currentColor; stroke: none; }
-.route { stroke: currentColor; stroke-width: 2.3; stroke-dasharray: 6 4; }
-
-.diagram text {
-  fill: currentColor;
-  stroke: none;
 }
 
 @container (max-width: 540px) {
