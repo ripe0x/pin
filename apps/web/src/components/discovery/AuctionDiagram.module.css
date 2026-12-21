@@ -1,0 +1,57 @@
+.diagram {
+  width: min(100%, 680px);
+  container-type: inline-size;
+  color: #222624;
+}
+
+.diagram svg {
+  width: 100%;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  font: 500 15px var(--sans);
+  letter-spacing: -.025em;
+}
+
+.guides {
+  stroke: #75786e;
+  stroke-width: 1.2;
+  stroke-dasharray: 3 5;
+}
+
+.leaders { stroke-width: .7; opacity: .65; }
+.bid { fill: currentColor; stroke: none; }
+.route { stroke: currentColor; stroke-width: 2.3; stroke-dasharray: 6 4; }
+
+.diagram text {
+  fill: currentColor;
+  stroke: none;
+}
+
+@container (max-width: 540px) {
+  .diagram svg { font-size: 19px; }
+}
+
+@container (max-width: 325px) {
+  .diagram svg { font-size: 21px; }
+}
+
+.motion {
+  opacity: 0;
+  stroke-width: 9;
+  stroke-linecap: round;
+  stroke-dasharray: 0 101;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  /* One bid from each site. Both sites receive each result. */
+  .diagram[data-visible] .motion {
+    animation: travel 900ms ease-in-out, travel 500ms reverse, travel 500ms reverse;
+  }
+}
+
+@keyframes travel {
+  from { stroke-dashoffset: 0; opacity: 0; }
+  10%, 90% { opacity: 1; }
+  to { stroke-dashoffset: -100; opacity: 0; }
+}

@@ -2,6 +2,7 @@ import type { Metadata } from "next"
 import Link from "next/link"
 import { Suspense } from "react"
 import { Arrow, WorkCard } from "@/components/discovery/Artwork"
+import { AuctionDiagram } from "@/components/discovery/AuctionDiagram"
 import { Solitude } from "@/components/discovery/Features"
 import { Gallery } from "@/components/discovery/Gallery"
 import { featuredAuctions } from "@/lib/discovery-data"
@@ -36,9 +37,18 @@ export default function HomePage() {
   const solitude = works.find(work => work.href === "/mint/form-of-solitude")
   return (
     <>
-      <h1 className="sr-only">PND · Featured artwork</h1>
       <Gallery works={works} />
       <div className={s.landing}>
+        <section id="artist-tools" className={s.tools}>
+          <div>
+            <h1>Be your own <i>platform.</i></h1>
+            <p>Artists should be able to publish, present, and sell their work without depending on any platform, including PND. These tools let them do all three through websites and Ethereum contracts they own.</p>
+          </div>
+          <AuctionDiagram />
+          <div className={s.actions}>
+            <Link href="/sites">Set up your site <Arrow /></Link>
+          </div>
+        </section>
         {solitude && <Solitude work={solitude} />}
         <Suspense fallback={null}><Auctions /></Suspense>
       </div>
