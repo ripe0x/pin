@@ -3,6 +3,8 @@ import { resolveMintCollection } from "@/lib/mint-collections"
 
 // Editorial selections from the work pages. A link identifies the source
 // token and its description, never a current listing or an artist endorsement.
+// Files in /works are 1600px copies: those originals run up to 48 MB, or the
+// image resizer fails on them.
 export function editorialWorks(): GalleryWork[] {
   const ripe = {
     name: "ripe",
@@ -54,20 +56,20 @@ export function editorialWorks(): GalleryWork[] {
     title: "Hermit",
     artist: { name: "daisa.eth", href: "/artist/0xa867126424924af383490bb3fb521de8f49fad0d" },
     href: "/0x40ff11caa0bf141ab9e7c6c45a4daffad64f7253/1",
-    image: "https://nft-cdn.alchemy.com/eth-mainnet/afdb19816c6abc1363855b90fb805ed2",
+    image: "/works/hermit.webp",
     ratio: 2 / 3,
     note: "The lonely journey to the inside self.",
   }, {
     title: "the burden of existence",
     artist: b888b,
     href: "/0x5f7a68f0549464dd524ab5670f6d83c26f2d48a0/94",
-    image: "https://arweave.net/ZMHqus-mo0dRGIMJw44XU_xzNsLnqMUoQ6GJqg2QdJ4",
+    image: "/works/the-burden-of-existence.webp",
     ratio: 2 / 3,
   }, {
     title: "Paint Squiggle",
     artist: { name: "ansia.eth", href: "/artist/0xd910201439151ab8d3a2601a99b1f70347b92a3d" },
     href: "/0x468e9c91724bbb036ea44b836ddde2d40482fae9/5",
-    image: "https://nft-cdn.alchemy.com/eth-mainnet/f0789778eb060b6a2d12f0afb348606d",
+    image: "/works/paint-squiggle.webp",
     ratio: 1,
   }, {
     title: "Singularity",
@@ -85,19 +87,20 @@ export function editorialWorks(): GalleryWork[] {
     title: "Love Thy Neighbour",
     artist: { name: "agrimony.eth", href: "/artist/0xdb3ec7b16fd60fb4fdb58a438bd8af57d8d3a91c" },
     href: "/0x7d00245705f749e702ce10a1534c35727da88639/6",
-    image: "https://nft-cdn.alchemy.com/eth-mainnet/272bda0184ac8885778911d9b7a473b2",
+    image: "/works/love-thy-neighbour.webp",
     ratio: 4 / 5,
   }, {
     title: "Miami Beach",
     artist: { name: "brandondonnelly.eth", href: "/artist/0xd496380248f848c1cab3e3b0f1106302b9a3cf0b" },
     href: "/0x88be420d31136955c522cfc82ce737b85ae451b6/1",
-    image: "https://nft-cdn.alchemy.com/eth-mainnet/efc0a6d537ca902ce88ec7827ed3cbfa",
+    image: "/works/miami-beach.webp",
     ratio: 3137 / 4704,
   }, {
     title: "L’Orage Arrive",
     artist: { name: "4448digitalart.eth", href: "/artist/0xba83e03d4e7a2cedde43553d4caf9a16ffe4a59d" },
     href: "/0xb491b139b51b2fe0701e425f6337f6d41c1ca1f5/4",
-    image: "https://nft-cdn.alchemy.com/eth-mainnet/c55d4a7fdd3a8f5157f5f23b37e0645d",
+    // First frame of the token's video.
+    image: "/works/lorage-arrive.webp",
     ratio: 800 / 533,
     note: "The air is still but not for long. Far away, a storm is coming.",
   }]
