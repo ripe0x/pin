@@ -1,5 +1,5 @@
 import { FOUNDATION_NFT, MAINNET_CHAIN_ID } from "@pin/addresses"
-import { images, solitudeArtist, solitudeToken } from "./solitude-gallery"
+import { solitudeArtist, worksDirectorySql } from "@pin/shared"
 import { zeroAddress } from "viem"
 import { pageSize, type BrowseQuery, type Directory } from "./browse"
 import { INDEXER_SCHEMA as schema } from "./indexer-schema"
@@ -19,82 +19,7 @@ export type BrowseRow = {
 }
 
 const foundation = FOUNDATION_NFT[MAINNET_CHAIN_ID].toLowerCase()
-
-// A mint can occur in the worker, the live index and a historical seed.
-// Deduplicate the token before filtering. Auction sellers are never artist credits.
-const sources = `
-  WITH factories(collection, creator, platform) AS (
-    SELECT collection, creator, 'foundation' FROM fnd_collections_seed
-    UNION ALL SELECT collection, creator, 'foundation' FROM ${schema}.fnd_collections
-    UNION ALL SELECT contract, address, 'mint' FROM ${schema}.mint_creators
-    UNION ALL SELECT contract, sender, 'tl' FROM ${schema}.tl_creators
-  ), surface AS (
-    SELECT collection, CASE WHEN collection = '${solitudeToken}' THEN 'anton-dubrovin'
-      WHEN owner_confirmed IS NOT FALSE THEN CASE WHEN owner_renounced THEN launch_owner ELSE owner END
-    END AS artist, owner_confirmed, created_at_block FROM ${schema}.collections
-  ), sources(contract, token_id, artist, platform, block, position, priority) AS NOT MATERIALIZED (
-    SELECT lower(contract), token_id, lower(artist),
-           CASE platform WHEN 'fnd-collection' THEN 'foundation' WHEN 'fnd-shared' THEN 'foundation'
-             WHEN 'srv2-shared' THEN 'superrare' WHEN 'sovereign' THEN 'other' ELSE platform END,
-           mint_block, mint_log_index, 1
-    FROM artist_tokens
-    UNION ALL
-    SELECT contract, token_id::text, creator, 'foundation', block_number, log_index, 2
-    FROM ${schema}.fnd_artist_tokens
-    UNION ALL
-    SELECT contract, token_id::text, creator, 'superrare', block_number, log_index, 2
-    FROM ${schema}.srv2_artist_tokens
-    UNION ALL
-    SELECT '${foundation}', token_id, creator, 'foundation', mint_block, mint_log_index, 3
-    FROM fnd_shared_mints_seed
-    UNION ALL
-    SELECT t.collection, t.token_id::text, c.artist, 'surface', t.updated_at_block, t.mint_index, 0
-    FROM ${schema}.collection_tokens t JOIN surface c USING (collection)
-  )`
-
-// The ownership mirrors and the Surface tables can know about a burn
-// before metadata refresh. All three keys are non-null in their source tables.
-const live = `
-    (NOT coalesce(m.burned, false) OR (contract, token_id) IN (
-      SELECT collection, token_id::text FROM ${schema}.collection_tokens WHERE NOT burned
-    ))
-    AND (contract, token_id) NOT IN (
-      SELECT contract, token_id FROM token_owners WHERE owner = '${zeroAddress}'
-      UNION ALL SELECT contract, token_id::text FROM ${schema}.token_ownership WHERE owner = '${zeroAddress}'
-      UNION ALL SELECT collection, token_id::text FROM ${schema}.collection_tokens WHERE burned
-    )`
-
-const hasPreview = `(m.image_url IS NOT NULL OR m.animation_url IS NOT NULL
-  OR (contract = '${solitudeToken}' AND token_id IN (${images.map((_, i) => `'${i + 1}'`).join(", ")})))`
-
-const works = `
-  , traded AS (
-    SELECT token_contract AS contract, token_id::text, 'other' AS platform FROM ${schema}.pnd_auctions
-    UNION ALL SELECT nft_contract, token_id::text, 'other' FROM ${schema}.fnd_auctions
-    UNION ALL SELECT nft_contract, token_id::text, 'other' FROM ${schema}.fnd_buy_nows
-    UNION ALL SELECT nft_contract, token_id::text, 'other' FROM ${schema}.fnd_sales
-    UNION ALL SELECT contract, token_id::text,
-      CASE WHEN source = 'foundation-shared' THEN 'foundation' ELSE 'superrare' END
-      FROM ${schema}.token_ownership
-  ), tokens AS (
-    SELECT DISTINCT ON (contract COLLATE "C", token_id COLLATE "C") contract, token_id, artist, platform, block, position
-    FROM (
-      SELECT * FROM sources
-      UNION ALL SELECT contract, token_id, NULL, platform, NULL, NULL, 4 FROM traded
-    ) refs ORDER BY contract COLLATE "C", token_id COLLATE "C", priority, block, position, artist, platform
-  ), directory AS (
-    SELECT contract, token_id, nullif(coalesce(t.artist, f.creator), '${zeroAddress}') AS artist,
-           coalesce(f.platform, t.platform, 'other') AS platform,
-           t.block, t.position, coalesce(nullif(m.name, ''), c.name || ' #' || token_id) AS title,
-           ${hasPreview} AS preview
-    FROM tokens t FULL JOIN token_metadata m USING (contract, token_id)
-    LEFT JOIN (SELECT DISTINCT ON (collection COLLATE "C") * FROM factories ORDER BY collection COLLATE "C", platform, creator) f
-      ON f.collection = contract AND t.artist IS NULL
-    LEFT JOIN ${schema}.collections c ON c.collection = t.contract
-    WHERE (t.contract IS NOT NULL OR (m.contract ~ '^0x[a-f0-9]{40}$' AND m.token_id ~ '^(0|[1-9][0-9]{0,77})$'
-      AND (m.name IS NOT NULL OR m.image_url IS NOT NULL OR m.animation_url IS NOT NULL)))
-      AND ${live}
-  )`
+const { sources, live, hasPreview, works } = worksDirectorySql({ schema, foundation })
 
 // Wallet pages and directory covers must agree even when all we have
 // is historical mint data or stored media from an artist's collection.
@@ -206,4 +131,32 @@ export function browseStatement(kind: Directory, query: BrowseQuery) {
   ${people ? "SELECT * FROM results" : auctions}
   ORDER BY ${ordering(kind, query.sort)}`
   return { text, values: [query.platform, query.q, pageSize, (query.page - 1) * pageSize, solitudeArtist.name] }
+}
+
+// Read the worker's stored copy of the directory (migration 033). Same rows,
+// order and matching rules as browseStatement("works"), without rebuilding
+// the whole directory for each search. Auctions still join live.
+export function directoryStatement(query: BrowseQuery) {
+  const values: (string | number)[] = [pageSize, (query.page - 1) * pageSize]
+  const bind = (value: string) => "$" + values.push(value)
+  const where: string[] = []
+  if (query.platform !== "all") where.push(`platform = ${bind(query.platform)}`)
+  if (query.q) {
+    // Escape LIKE wildcards so % and _ in a search stay literal.
+    const term = bind("%" + query.q.toLowerCase().replace(/[\\%_]/g, "\\$&") + "%")
+    where.push(`(search LIKE ${term} OR token_id = ${bind(query.q.replace(/^#/, ""))})`)
+  }
+  const rank = query.sort === "artists"
+    ? `, row_number() OVER (PARTITION BY coalesce(artist, contract) COLLATE "C" ORDER BY ${recentPreview}) AS artist_turn`
+    : ""
+  const text = `WITH counted AS (
+    SELECT contract, token_id, artist, display_name, platform, block, position, title, preview,
+           count(*) OVER ()::int AS total${rank}
+    FROM works_directory ${where.length ? "WHERE " + where.join(" AND ") : ""}
+  ), results AS (
+    SELECT * FROM counted ORDER BY ${ordering("works", query.sort)} LIMIT $1 OFFSET $2
+  )
+  ${auctions}
+  ORDER BY ${ordering("works", query.sort)}`
+  return { text, values }
 }

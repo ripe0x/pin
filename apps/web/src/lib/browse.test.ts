@@ -4,7 +4,7 @@ import postgres from "postgres"
 import { INDEXER_SCHEMA as schema } from "./indexer-schema.ts"
 import { solitudeToken } from "./solitude-gallery.ts"
 import { browseHref, pageSize, parseBrowse, type Directory, type Params } from "./browse.ts"
-import { browseStatement, storedArtistTokensSql, type BrowseRow } from "./browse-query.ts"
+import { browseStatement, directoryStatement, storedArtistTokensSql, type BrowseRow } from "./browse-query.ts"
 
 test("pagination preserves searches, filters and ordering but drops retired view controls", () => {
   for (const kind of ["works", "artists"] as const) {
@@ -47,6 +47,15 @@ test("invalid or repeated controls cannot select an arbitrary order or offset", 
   assert.equal(browseHref("works", parseBrowse("works", { sort: "preview" })), "/works")
   assert.equal(browseHref("works", parseBrowse("works", { sort: "newest" })), "/works?sort=newest")
   assert.equal(works.q, "x" + "y".repeat(127))
+})
+
+test("stored directory search binds user text and keeps LIKE wildcards literal", () => {
+  const query = parseBrowse("works", { q: "50%_A\\b", platform: "mint", page: "3" })
+  const { text, values } = directoryStatement(query)
+  assert.equal(text.includes(query.q), false)
+  assert.deepEqual(values, [pageSize, 2 * pageSize, "mint", "%50\\%\\_a\\\\b%", "50%_A\\b"])
+  assert.equal(directoryStatement(parseBrowse("works", { q: "#12" })).values.at(-1), "12")
+  assert.doesNotMatch(directoryStatement(parseBrowse("works", {})).text, /WHERE (?!token_contract)/)
 })
 
 // Opt in with a populated index. Read one snapshot so new mints cannot move the boundary.

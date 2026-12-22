@@ -20,3 +20,4 @@ export {
   IPNS_GATEWAYS,
 } from "./ipfs.ts"
 export { sha256Hex, sha256HexOfBlob } from "./hash.ts"
+export * from "./works-directory.ts"

@@ -20,7 +20,9 @@ apps/worker   Node. Owns ALL per-token chain scanning + enrichment.
               Writes the public-schema tables web reads: artist_tokens,
               token_owners, token_transfers, token_metadata,
               token_1155_stats, token_1155_mints, contract_identity,
-              ens_identities, worker_cursors/iterations.
+              ens_identities, worker_cursors/iterations, and
+              works_directory (the stored /works list that search reads;
+              web falls back to the live query when it is missing or stale).
 apps/indexer  Ponder. DISCOVERY ONLY for the long tail (which artist
               deployed which contract): mint_creators, tl_creators,
               fnd_collections — plus fully-indexed fixed contracts

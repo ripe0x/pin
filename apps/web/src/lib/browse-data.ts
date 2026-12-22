@@ -4,14 +4,42 @@ import { formatEther } from "viem"
 import { sql } from "./db"
 import { INDEXER_SCHEMA } from "./indexer-schema"
 import { pageSize, type BrowseQuery, type Directory } from "./browse"
-import { browseStatement, type BrowseRow } from "./browse-query"
+import { browseStatement, directoryStatement, type BrowseRow } from "./browse-query"
 import { preview, profile, type GalleryWork } from "./discovery"
 import { getDisplayMedia } from "./display-media"
 import { images, solitudeArtist, solitudeToken } from "./solitude-gallery"
 
+// The worker rebuilds works_directory every few minutes. If it is missing
+// (migration not applied), stale, or built from another indexer schema, use
+// the live query instead. The answer is reused briefly per instance.
+const maxDirectoryAge = 30 * 60
+let directoryCheck: { fresh: Promise<boolean>; expires: number } | undefined
+
+function directoryIsFresh() {
+  if (!directoryCheck || directoryCheck.expires < Date.now()) {
+    directoryCheck = { fresh: checkDirectory(), expires: Date.now() + 60_000 }
+  }
+  return directoryCheck.fresh
+}
+
+async function checkDirectory() {
+  if (!sql) return false
+  try {
+    const rows = await sql<{ fresh: boolean }[]>`
+      SELECT indexer_schema = ${INDEXER_SCHEMA}
+        AND refreshed_at > now() - make_interval(secs => ${maxDirectoryAge}) AS fresh
+      FROM works_directory_state`
+    return rows[0]?.fresh === true
+  } catch {
+    return false
+  }
+}
+
 async function loadPage(kind: Directory, query: BrowseQuery) {
   if (!sql || process.env.INDEXER_DISABLED === "1") throw Error("Index unavailable")
-  const { text, values } = browseStatement(kind, query)
+  const { text, values } = kind === "works" && await directoryIsFresh()
+    ? directoryStatement(query)
+    : browseStatement(kind, query)
   const rows = await sql.unsafe<BrowseRow[]>(text, values)
   const media = await getDisplayMedia(rows.flatMap(({ contract, token_id }) =>
     contract && token_id ? [{ contract, tokenId: token_id }] : [],
@@ -47,7 +75,11 @@ export async function browse(kind: Directory, query: BrowseQuery) {
     const load = !query.q && query.page <= 5 ? firstPages : loadPage
     return await load(kind, query)
   } catch (error) {
-    console.error("Directory unavailable", kind, error instanceof Error ? error.name : "unknown")
+    console.error("Directory unavailable", kind, {
+      name: error instanceof Error ? error.name : "unknown",
+      // Postgres codes tell a timeout (57014) from a full pool (53300).
+      code: (error as { code?: unknown } | null)?.code,
+    })
     return { works: [], total: 0, hasMore: false, unavailable: true }
   }
 }
