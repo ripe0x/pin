@@ -17,6 +17,12 @@ import { sql } from "./db"
  */
 const THUMB_TTL_S = 600
 
+// Onchain works can carry an image of hundreds of KB inline. Larger ones
+// become links to /api/media/token (same limit as artist-cache.ts), keeping
+// them out of page HTML and the data cache. That route 404s burned tokens,
+// so the query skips them.
+const INLINE_LIMIT = 32_768
+
 async function fetchContractThumbnails(
   contractsCsv: string,
 ): Promise<Record<string, string>> {
@@ -30,11 +36,16 @@ async function fetchContractThumbnails(
   const rows = (await sql<
     Array<{ contract: string; image_url: string }>
   >`
-    SELECT DISTINCT ON (contract) contract, image_url
+    SELECT DISTINCT ON (contract) contract,
+      CASE WHEN image_url ILIKE 'data:%' AND length(image_url) > ${INLINE_LIMIT}
+        THEN '/api/media/token/' || contract || '/' || token_id
+        ELSE image_url
+      END AS image_url
     FROM token_metadata
     WHERE contract = ANY(${lowered})
       AND image_url IS NOT NULL
       AND image_url <> ''
+      AND COALESCE(burned, false) = false
     ORDER BY contract, token_id::numeric
   `) as Array<{ contract: string; image_url: string }>
 
@@ -43,7 +54,7 @@ async function fetchContractThumbnails(
   return out
 }
 
-const cachedFetch = unstable_cache(fetchContractThumbnails, ["catalog-thumbs-v2"], {
+const cachedFetch = unstable_cache(fetchContractThumbnails, ["catalog-thumbs-v3"], {
   revalidate: THUMB_TTL_S,
   tags: ["catalog"],
 })
