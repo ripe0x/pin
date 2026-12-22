@@ -72,11 +72,13 @@ export function Gallery({ works }: { works: GalleryWork[] }) {
         }}
       >
         {frames.map((frame, i) => {
-          if (frame === null) return null
+          // Narrow screens show one work. Load the next and previous ones out
+          // of sight once it is in, so stepping does not wait on the network.
+          if (frame === null && !(neighbors && ratios[active.href])) return null
           const item = at(i - 1)
           const style = frame ? {
             width: frame.width, height: frame.height, transform: `translate(-50%, -50%) translateX(${frame.x}px)`,
-          } : undefined
+          } : frame === null ? { display: "none" } : undefined
           const image = <Artwork work={item} priority onRatio={v => remember(item, v)}
             onUnavailable={() => remember(item, 0)} />
           return (
