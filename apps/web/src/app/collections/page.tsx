@@ -75,9 +75,7 @@ export default async function CollectionsHome() {
       const cap = c.cfg.supplyCap
       const state = surfaceMintState(c, now)
       const owner = c.owner.toLowerCase()
-      const thumb = thumbs[c.address.toLowerCase()]
-      // An inline onchain image is sent twice (HTML and RSC payload); skip large ones.
-      const image = metas[i]?.image || (thumb && !(thumb.startsWith("data:") && thumb.length > 65_536) ? thumb : undefined)
+      const image = metas[i]?.image || thumbs[c.address.toLowerCase()]
       return {
         key: c.address,
         href: `/collections/${c.address}`,
