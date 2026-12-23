@@ -104,12 +104,12 @@ export default async function MyWork({ params, searchParams }: {
               <li key={work.id} className="min-w-0">
                 <Link href={`/${work.contract}/${work.tokenId}`} prefetch={false} className="group">
                   <div className="aspect-square bg-gray-100">
-                    <Artwork media={media.get(work.id) ?? {kind: "none"}} alt={work.title} className="w-full h-full object-contain" />
+                    <Artwork media={media.get(work.id) ?? {kind: "none"}} alt="" className="w-full h-full object-contain" />
                   </div>
                   <h3 className="mt-3 font-medium group-hover:underline">{work.title}</h3>
                 </Link>
                 <details className="mt-1 text-sm text-gray-600">
-                  <summary className="cursor-pointer">File sources</summary>
+                  <summary className="cursor-pointer py-1">File sources</summary>
                   <dl className="my-2">
                     {work.files.map(({label, source}) => (
                       <div key={label} className="flex justify-between gap-2"><dt>{label}</dt><dd>{source}</dd></div>

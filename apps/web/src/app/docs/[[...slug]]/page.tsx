@@ -1,6 +1,7 @@
 import type { Metadata } from "next"
 import Link from "next/link"
 import { notFound } from "next/navigation"
+import { pageMetadata } from "@/lib/page-metadata"
 import content from "@/lib/docs/content.json"
 import manifest from "@/lib/docs/manifest.json"
 import { DocClient } from "../DocClient"
@@ -21,6 +22,14 @@ interface RenderedPage {
 
 const CONTENT = content as unknown as Record<string, RenderedPage>
 const DEFAULT_KEY = "introduction/overview"
+
+/** Wide tables and code scroll on their own, reachable by keyboard. */
+function focusableScrollers(html: string) {
+  return html
+    .replace(/<table>/g, '<div class="doc-table" role="group" aria-label="Table" tabindex="0"><table>')
+    .replace(/<\/table>/g, "</table></div>")
+    .replace(/<pre class="shiki">/g, '<pre class="shiki" tabindex="0">')
+}
 
 /** Flat page order across all groups + sections, for prev/next links. */
 const ORDER: { path: string; title: string }[] = manifest.groups.flatMap((g) =>
@@ -43,7 +52,9 @@ export async function generateMetadata({
   const { slug } = await params
   const page = CONTENT[keyFor(slug)]
   if (!page) return {}
-  return { title: page.title, description: page.description }
+  const path = `/docs/${keyFor(slug)}`
+  const { title, description } = page
+  return pageMetadata({ title, shareTitle: `${title} | PND protocols`, description, path })
 }
 
 export default async function DocPage({
@@ -64,8 +75,8 @@ export default async function DocPage({
   return (
     <div className="doc-layout">
       <article>
-        <div className="doc-body" dangerouslySetInnerHTML={{ __html: page.html }} />
-        <nav className="doc-pagenav">
+        <div className="doc-body" dangerouslySetInnerHTML={{ __html: focusableScrollers(page.html) }} />
+        <nav className="doc-pagenav" aria-label="Previous and next page">
           {prev ? (
             <Link href={prev.path}>
               <span>Previous</span>

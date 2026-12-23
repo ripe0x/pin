@@ -305,7 +305,7 @@ export function CollaboratorFields({
         ))}
         <button
           type="button"
-          className="text-[10px] font-mono uppercase tracking-wider text-gray-500 hover:text-fg disabled:opacity-30"
+          className="text-[11px] font-mono uppercase tracking-wider text-gray-500 hover:text-fg disabled:opacity-30"
           onClick={() => set("collaborators", [...state.collaborators, { address: "" }])}
           disabled={disabled}
         >

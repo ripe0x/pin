@@ -185,7 +185,7 @@ function GalleryCard({ item }: { item: GalleryItem }) {
           <img
             ref={imgRef}
             src={imgSrc}
-            alt={item.title}
+            alt=""
             className="block w-full h-auto"
             // No loading="lazy": WebKit (iOS Safari) never loads lazy images
             // inside a CSS multi-column (`columns-*`) container, so this

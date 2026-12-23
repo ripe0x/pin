@@ -121,7 +121,7 @@ export function GenerativeHero({
         className="aspect-square w-full border border-gray-200 dark:border-gray-800"
         title={latest ? `token ${latest.tokenId} live render` : "preview render"}
       />
-      <figcaption className="mt-2 text-[10px] font-mono uppercase tracking-wider text-gray-400">
+      <figcaption className="mt-2 text-[11px] font-mono uppercase tracking-wider text-gray-400">
         {latest
           ? `Token #${latest.tokenId} · live render from its onchain seed`
           : "Preview render · deterministic seed, no tokens minted yet"}
@@ -158,7 +158,7 @@ export function RecentMintsGrid({
             className="aspect-square w-full border border-gray-200 dark:border-gray-800 pointer-events-none"
             title={`token ${e.tokenId}`}
           />
-          <span className="mt-1 block text-[10px] font-mono text-gray-400 group-hover:text-gray-600 dark:group-hover:text-gray-300">
+          <span className="mt-1 block text-[11px] font-mono text-gray-400 group-hover:text-gray-600 dark:group-hover:text-gray-300">
             #{e.tokenId}
           </span>
         </Link>

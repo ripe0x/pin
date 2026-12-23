@@ -256,7 +256,7 @@ export function HomageAboutSections() {
                       loading="lazy"
                     />
                     {b.caption && (
-                      <figcaption className="mt-2 text-[10px] font-mono uppercase tracking-wider text-gray-400">
+                      <figcaption className="mt-2 text-[11px] font-mono uppercase tracking-wider text-gray-400">
                         {b.caption}
                       </figcaption>
                     )}

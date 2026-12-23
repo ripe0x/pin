@@ -82,7 +82,7 @@ export function AllowlistEditor({
         />
       </label>
 
-      <div className="flex items-center justify-between text-[10px] font-mono text-gray-400">
+      <div className="flex items-center justify-between text-[11px] font-mono text-gray-400">
         <span>
           {unique.size} unique address{unique.size === 1 ? "" : "es"}
           {invalid.length > 0 && <span className="text-red-500"> · {invalid.length} invalid</span>}
@@ -104,7 +104,7 @@ export function AllowlistEditor({
 
       {published && (
         <div className="rounded border border-gray-200 bg-surface-muted/40 px-3 py-2.5 space-y-1">
-          <p className="text-[10px] font-mono uppercase tracking-wider text-gray-400">Published</p>
+          <p className="text-[11px] font-mono uppercase tracking-wider text-gray-400">Published</p>
           <p className="text-[11px] font-mono text-gray-600">
             Root {published.root.slice(0, 10)}…{published.root.slice(-6)} · {published.count} address
             {published.count === 1 ? "" : "es"}

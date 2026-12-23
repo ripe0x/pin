@@ -166,7 +166,7 @@ export function LazyAuctionCard({
         >
           {title}
         </p>
-        <p className="text-[10px] font-mono uppercase tracking-wider text-gray-500">
+        <p className="text-[11px] font-mono uppercase tracking-wider text-gray-500">
           {priceLine}
         </p>
       </div>

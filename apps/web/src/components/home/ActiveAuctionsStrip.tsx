@@ -35,10 +35,10 @@ export function ActiveAuctionsStrip({
   return (
     <section className="py-6 space-y-4">
       <header className="flex items-baseline justify-between gap-4">
-        <h2 className="text-[10px] font-mono uppercase tracking-wider text-gray-500">
+        <h2 className="text-[11px] font-mono uppercase tracking-wider text-gray-500">
           Live auctions
         </h2>
-        <span className="text-[10px] font-mono uppercase tracking-wider text-gray-400">
+        <span className="text-[11px] font-mono uppercase tracking-wider text-gray-400">
           {auctions.length} now
         </span>
       </header>

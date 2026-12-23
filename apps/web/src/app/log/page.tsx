@@ -1,16 +1,15 @@
+import { pageMetadata } from "@/lib/page-metadata"
 import { ToolHeader, ToolPage } from "@/components/artist-page/ToolPage"
-import type { Metadata } from "next"
 
 const TITLE = "Build log"
 const DESCRIPTION =
   "What PND has shipped, in the order it shipped. A timeline of artist-owned infrastructure built one tool at a time."
 
-export const metadata: Metadata = {
+export const metadata = pageMetadata({
   title: TITLE,
   description: DESCRIPTION,
-  openGraph: { title: TITLE, description: DESCRIPTION, type: "website" },
-  twitter: { card: "summary_large_image", title: TITLE, description: DESCRIPTION },
-}
+  path: "/log",
+})
 
 type LogEntry = {
   /** ISO date or a short human label. Used both for the time element
@@ -248,7 +247,7 @@ const ENTRIES: LogEntry[] = [
     forArtists:
       "If you mint editions instead of one-of-ones, the page reflects that. Collectors see how many copies exist and who minted each one.",
     technical:
-      "Worker records one row per TransferSingle/TransferBatch from the zero address and derives total supply from SUM(amount) per token. Falls back to the on-chain totalSupply() only when the contract implements ERC1155Supply (several common edition contracts, including Mint protocol, revert on totalSupply()). Token pages read from Postgres; no per-view RPC.",
+      "Worker records one row per TransferSingle/TransferBatch from the zero address and derives total supply from SUM(amount) per token. Falls back to the onchain totalSupply() only when the contract implements ERC1155Supply (several common edition contracts, including Mint protocol, revert on totalSupply()). Token pages read from Postgres; no per-view RPC.",
   },
   {
     date: "May 21, 2026",
@@ -266,15 +265,15 @@ const ENTRIES: LogEntry[] = [
     summary:
       "Tokens whose tokenURI or embedded image points at ipns:// now load. PND previously only recognized ipfs:// and HTTPS gateways, so IPNS-backed metadata fell through to a failed fetch and the token showed a placeholder.",
     forArtists:
-      "If your tokens use IPNS for mutable pointers (so you can update where the media lives without changing the on-chain reference), they now render on PND like any other token.",
+      "If your tokens use IPNS for mutable pointers (so you can update where the media lives without changing the onchain reference), they now render on PND like any other token.",
   },
   {
     date: "May 21, 2026",
     title: "Catalog page pre-fills from PND's indexed work",
     summary:
-      "When a catalog owner visits their own /catalog/[address] page, a checklist of work PND has indexed for that address appears inline, pre-normalized against what's already declared on-chain. The owner can tick the works they want to include and sign a batched commit without leaving the page. Catalog import via a self-published feed lives on as a separate route for sources PND doesn't index.",
+      "When a catalog owner visits their own /catalog/[address] page, a checklist of work PND has indexed for that address appears inline, pre-normalized against what's already declared onchain. The owner can tick the works they want to include and sign a batched commit without leaving the page. Catalog import via a self-published feed lives on as a separate route for sources PND doesn't index.",
     forArtists:
-      "If your work is already on a platform PND covers (Foundation, Sovereign, Manifold, SuperRare V2, Transient Labs, Mint), declaring it in your on-chain catalog is a few clicks instead of typing each contract address by hand.",
+      "If your work is already on a platform PND covers (Foundation, Sovereign, Manifold, SuperRare V2, Transient Labs, Mint), declaring it in your onchain catalog is a few clicks instead of typing each contract address by hand.",
     technical:
       "Server component on /catalog/[address] fetches the indexed plan via the pnd-indexed import source, normalizes it against the live Catalog snapshot, and renders IndexedWorkSection above the manual entry form. The standalone /artist/[address]/import route is unchanged and continues to cover adapter-based sources (a self-published feed like Bryan Brinkman's JSON-LD).",
     link: { href: "/catalog", label: "/catalog" },
@@ -283,7 +282,7 @@ const ENTRIES: LogEntry[] = [
     date: "May 21, 2026",
     title: "Backend rebuild: a worker that keeps the database warm",
     summary:
-      "PND moved to a three-app architecture. The web app reads only from Postgres. A long-running worker owns every on-chain scan, metadata fetch, and ENS lookup, and writes the results to the database the web app reads. A separate Ponder indexer tracks a small set of fixed shared contracts. The web app no longer hits the chain on a request path.",
+      "PND moved to a three-app architecture. The web app reads only from Postgres. A long-running worker owns every onchain scan, metadata fetch, and ENS lookup, and writes the results to the database the web app reads. A separate Ponder indexer tracks a small set of fixed shared contracts. The web app no longer hits the chain on a request path.",
     forArtists:
       "Pages load consistently even when an RPC provider is throttling or down. Anonymous traffic to PND can't accidentally burn through its RPC quota and take the site offline. The data behind your artist page is the same record every other PND page reads.",
     technical:
@@ -303,9 +302,9 @@ const ENTRIES: LogEntry[] = [
     date: "May 14, 2026",
     title: "Catalog import planner",
     summary:
-      "/artist/[address]/import turns an artist's self-published registry (currently Bryan Brinkman's JSON-LD feed at bryanbrinkman.com/api/artworks) into a one-click bulk-import flow for the Catalog contract. The planner filters to mainnet, deduplicates against what's already on-chain, surfaces non-mainnet and off-chain entries transparently, and batches the writes into a few multicall transactions.",
+      "/artist/[address]/import turns an artist's self-published registry (currently Bryan Brinkman's JSON-LD feed at bryanbrinkman.com/api/artworks) into a one-click bulk-import flow for the Catalog contract. The planner filters to mainnet, deduplicates against what's already onchain, surfaces non-mainnet and off-chain entries transparently, and batches the writes into a few multicall transactions.",
     forArtists:
-      "Declaring 200+ works one at a time was never going to happen. If you publish your own canonical list of work, PND can translate it into your on-chain Catalog in a handful of transactions.",
+      "Declaring 200+ works one at a time was never going to happen. If you publish your own canonical list of work, PND can translate it into your onchain Catalog in a handful of transactions.",
     technical:
       "Pluggable adapter registry under apps/web/src/lib/import-sources/. Per-contract granularity toggle (token-by-token vs. full contract), hidden for known shared platforms. Multicall hook chunks at 50 ops per tx. End-to-end verified on an anvil fork: 229 ops across 5 multicall txs against the live Catalog contract.",
   },
@@ -323,9 +322,9 @@ const ENTRIES: LogEntry[] = [
     date: "May 13, 2026",
     title: "Catalog mainnet deploy + /catalog and /dependency pages",
     summary:
-      "The Catalog contract went live on Ethereum mainnet. Artists can publish an authoritative on-chain list of which contracts, tokens, and token ranges belong to their public record. /catalog/[address] is the read view and the owner's edit flow. /dependency/[address] is a contract-centric companion that asks which artist any given contract belongs to. The artist page surfaces a compact Catalog section when an artist has declared anything.",
+      "The Catalog contract went live on Ethereum mainnet. Artists can publish an authoritative onchain list of which contracts, tokens, and token ranges belong to their public record. /catalog/[address] is the read view and the owner's edit flow. /dependency/[address] is a contract-centric companion that asks which artist any given contract belongs to. The artist page surfaces a compact Catalog section when an artist has declared anything.",
     forArtists:
-      "If a collector or another artist asks 'is this really yours?', the answer can now live on-chain in a place you control, separate from any one platform. Galleries, archives, and tools can read it without trusting PND.",
+      "If a collector or another artist asks 'is this really yours?', the answer can now live onchain in a place you control, separate from any one platform. Galleries, archives, and tools can read it without trusting PND.",
     technical:
       "Immutable, public-infrastructure contract: no admin, no owner, no upgrade path, no fees. Deployed via CREATE2 so the same address applies on every EVM chain given identical bytecode and salt. Multicall and operator delegation. Add/remove events include the actor so audit trails are self-contained. Indexed by Ponder so /catalog reads from Postgres rather than fanning out to RPC on every visit.",
   },
@@ -459,7 +458,7 @@ const ENTRIES: LogEntry[] = [
   },
   {
     date: "April 25, 2026",
-    title: "Foundation reserve auction panel with on-chain bidding",
+    title: "Foundation reserve auction panel with onchain bidding",
     summary:
       "After Foundation's frontend went offline, PND added a panel for placing bids, viewing bid history, and resolving ENS on existing Foundation reserve auctions.",
     forArtists:

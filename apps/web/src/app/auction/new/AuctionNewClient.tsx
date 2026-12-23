@@ -35,8 +35,9 @@ function AuctionSetup({ children }: { children?: React.ReactNode }) {
     <ToolPage>
       <ToolHeader title="Start an auction">
         <p>
-          List any ERC-721 or ERC-1155 you own through your sovereign auction
-          house.
+          List any ERC-721 or ERC-1155 you own. It sells through your own
+          auction house: a contract you deploy once and control, with no PND
+          fee.
         </p>
       </ToolHeader>
       {children}
@@ -78,7 +79,7 @@ function Inner() {
             Deploy your auction house first
           </h2>
           <p className="text-sm text-gray-500">
-            You need a sovereign auction house contract before you can list a
+            You need your own auction house contract before you can list a
             token. It&apos;s a one-time deploy.
           </p>
           <Link

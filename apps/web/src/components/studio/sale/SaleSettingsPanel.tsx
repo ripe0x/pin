@@ -147,7 +147,7 @@ export function SaleSettingsPanel({ collection }: { collection: `0x${string}` })
             placeholder="0.01"
             className={`${INPUT} w-40`}
           />
-          <span className="flex items-center text-[10px] font-mono uppercase tracking-wider text-gray-400">ETH</span>
+          <span className="flex items-center text-[11px] font-mono uppercase tracking-wider text-gray-400">ETH</span>
           <button
             type="button"
             disabled={!priceValid || priceSetter.busy}
@@ -259,7 +259,7 @@ export function SaleSettingsPanel({ collection }: { collection: `0x${string}` })
             placeholder="0"
             className={`${INPUT} w-40`}
           />
-          <span className="flex items-center text-[10px] font-mono uppercase tracking-wider text-gray-400">bps</span>
+          <span className="flex items-center text-[11px] font-mono uppercase tracking-wider text-gray-400">bps</span>
           <button
             type="button"
             disabled={!referralValid || referralSetter.busy}
@@ -273,7 +273,7 @@ export function SaleSettingsPanel({ collection }: { collection: `0x${string}` })
         {referralSetter.error && <p className={ERROR}>{formatWriteError(referralSetter.error, "Set referral share")}</p>}
       </Field>
 
-      <p className="text-[10px] font-mono text-gray-400 leading-relaxed border-t border-gray-100 pt-4">
+      <p className="text-[11px] font-mono text-gray-400 leading-relaxed border-t border-gray-100 pt-4">
         Allowlist and per-wallet cap live in the Mint gate tool. Supply cap and
         royalty are set on the collection at deploy.
       </p>

@@ -3,6 +3,7 @@ import { isAddress } from "viem"
 import {
   getCollection,
   getCollectionCover,
+  getContractMetadata,
   getRendererPreview,
   getRendererTokenPreview,
 } from "@/lib/collection-onchain"
@@ -49,6 +50,10 @@ export async function GET(
       return notFound()
     }
     uri = (await getCollectionCover(address).catch(() => "")) || null
+    if (!uri) {
+      const collection = await getCollection(address).catch(() => null)
+      uri = (collection && (await getContractMetadata(address, collection.renderer)).image) || null
+    }
   } else if (
     (kind === "renderer" || kind === "preview") &&
     tokenId &&

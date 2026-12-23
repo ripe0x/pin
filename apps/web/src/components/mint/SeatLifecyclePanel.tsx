@@ -116,12 +116,12 @@ export function SeatLifecyclePanel({
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <span className={`inline-block h-1.5 w-1.5 rounded-full ${dot}`} />
-              <span className="text-[10px] font-mono uppercase tracking-wider text-gray-500">
+              <span className="text-[11px] font-mono uppercase tracking-wider text-gray-500">
                 {statusLabel}
               </span>
             </div>
             {active && expiresAt > 0 && (
-              <span className="text-[10px] font-mono uppercase tracking-wider text-gray-400 tabular-nums">
+              <span className="text-[11px] font-mono uppercase tracking-wider text-gray-400 tabular-nums">
                 Expires in <Countdown endTime={BigInt(expiresAt)} nowSec={nowSec} />
               </span>
             )}
@@ -130,7 +130,7 @@ export function SeatLifecyclePanel({
           {active ? (
             <div className="space-y-1.5">
               <div className="flex items-baseline justify-between">
-                <span className="text-[10px] font-mono uppercase tracking-wider text-gray-400">
+                <span className="text-[11px] font-mono uppercase tracking-wider text-gray-400">
                   Freshness
                 </span>
                 <span className="text-[11px] font-mono tabular-nums text-gray-500">{freshnessPct}%</span>

@@ -98,14 +98,14 @@ export function HomageClaim({
     <div className="space-y-3">
       {!hidePunksChrome && (
         <>
-          <p className="text-[10px] font-mono uppercase tracking-wider text-gray-400">Your punks · punk mint claim</p>
-          <p className="text-[10px] font-mono text-gray-400 leading-relaxed">
+          <p className="text-[11px] font-mono uppercase tracking-wider text-gray-400">Your punks · punk mint claim</p>
+          <p className="text-[11px] font-mono text-gray-400 leading-relaxed">
             Punks held by this wallet, or delegated to it through delegate.xyz. Each mints
             the homage for that punk&apos;s own id.
           </p>
 
           {status === "loading" && (
-            <p className="text-[10px] font-mono uppercase tracking-wider text-gray-400">Finding your punks…</p>
+            <p className="text-[11px] font-mono uppercase tracking-wider text-gray-400">Finding your punks…</p>
           )}
 
           {punks.length > 0 && (
@@ -124,7 +124,7 @@ export function HomageClaim({
                   {p.minted ? (
                     <Link
                       href={`/collections/${collection}/${p.id}`}
-                      className="text-[10px] font-mono uppercase tracking-wider text-gray-400 hover:text-fg transition-colors"
+                      className="text-[11px] font-mono uppercase tracking-wider text-gray-400 hover:text-fg transition-colors"
                     >
                       Already minted · view →
                     </Link>
@@ -132,7 +132,7 @@ export function HomageClaim({
                     <button
                       onClick={() => claimDirect(p.id, p.vault)}
                       disabled={disabled || pendingId !== null}
-                      className="text-[10px] font-mono font-medium uppercase tracking-wider px-3 py-1.5 bg-fg text-bg hover:opacity-80 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+                      className="text-[11px] font-mono font-medium uppercase tracking-wider px-3 py-1.5 bg-fg text-bg hover:opacity-80 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
                     >
                       {pendingId === p.id ? "…" : p.vault ? "Punk mint claim to vault" : "Punk mint claim"}
                     </button>
@@ -164,10 +164,10 @@ export function HomageClaim({
       <div className="pt-1">
         {manualOpen ? (
           <div className="space-y-2 rounded border border-gray-200 bg-surface-muted/40 p-3">
-            <p className="text-[10px] font-mono uppercase tracking-wider text-gray-400">
+            <p className="text-[11px] font-mono uppercase tracking-wider text-gray-400">
               Mint to the punk&apos;s holder
             </p>
-            <p className="text-[10px] font-mono text-gray-400 leading-relaxed">
+            <p className="text-[11px] font-mono text-gray-400 leading-relaxed">
               The homage mints to the address holding this punk onchain, which may not be
               this wallet. Wrapped punks resolve to the wrapper&apos;s owner, so a wrapped
               punk mints to its owner, not the wrapper contract. You pay; the homage, the
@@ -184,13 +184,13 @@ export function HomageClaim({
               <button
                 onClick={() => manualValid && claimAnyoneFor(Number(manualId))}
                 disabled={disabled || !manualValid || manualIsMinted || pendingId !== null}
-                className="text-[10px] font-mono font-medium uppercase tracking-wider px-3 py-2 bg-fg text-bg hover:opacity-80 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+                className="text-[11px] font-mono font-medium uppercase tracking-wider px-3 py-2 bg-fg text-bg hover:opacity-80 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
               >
                 Mint to holder
               </button>
             </div>
             {manualIsMinted && (
-              <p className="text-[10px] font-mono uppercase tracking-wider text-gray-400">
+              <p className="text-[11px] font-mono uppercase tracking-wider text-gray-400">
                 Punk {manualId} is already minted ·{" "}
                 <Link href={`/collections/${collection}/${manualId}`} className="underline hover:text-fg">
                   view →
@@ -201,7 +201,7 @@ export function HomageClaim({
         ) : (
           <button
             onClick={() => setManualOpen(true)}
-            className="text-[10px] font-mono uppercase tracking-wider text-gray-400 underline underline-offset-2 hover:text-fg transition-colors"
+            className="text-[11px] font-mono uppercase tracking-wider text-gray-400 underline underline-offset-2 hover:text-fg transition-colors"
           >
             Punk somewhere else? Mint by id →
           </button>

@@ -28,7 +28,7 @@ import { SALE_FACTORY_V2, ARTIST_RECORD_REGISTRY, MAINNET_CHAIN_ID, getAddressOr
 import { fetchMetadataForUri } from "@pin/token-metadata"
 import { pgCache, pgCacheHas } from "./pg-cache"
 import { getMainnetTransport } from "./alchemy-rpc"
-import { buildEscapeArtwork, isEscapeRenderer } from "./escape-render"
+import { buildEscapeArtwork, isEscapeRenderer, ESCAPE_PIECE_TITLE } from "./escape-render"
 import { decodeContractURI, decodePreviewURI, type ContractMetadata, type PreviewDecodeResult } from "./collection-preview"
 import {
   getCollectionAddressesFromIndexer,
@@ -744,6 +744,8 @@ export type CollectionTokenView = {
    *  animation_url (e.g. GenerativeRenderer's built HTML document); null for
    *  a static-image renderer (e.g. DefaultRenderer). */
   animationUrl: string | null
+  /** The work's own name, when its metadata has one. */
+  name?: string | null
 }
 
 /** Everything a token page needs: owner, seed, Mint Mark, art, tokenURI. */
@@ -788,9 +790,8 @@ export async function getCollectionToken(
       // "escape (blue)" cannot answer tokenURI at all (5.45B gas, see
       // lib/escape-render.ts), so assemble its document from the parts and
       // skip the call that would only burn a 300M-gas attempt and fail. Its
-      // name and traits are string literals inside that same unreadable
-      // function, so nothing is mirrored here: the page labels the token the
-      // way it labels every other one.
+      // name is a string literal inside that same unreadable function, so it
+      // comes from the mirrored title.
       if (collection && (await isEscapeRenderer(collection.renderer))) {
         const art = await buildEscapeArtwork(collection.renderer, tokenId)
         if (art) {
@@ -803,6 +804,7 @@ export async function getCollectionToken(
             tokenURI: null,
             image: art.image,
             animationUrl: `/api/escape/${tokenId.toString()}?renderer=${collection.renderer}`,
+            name: `${ESCAPE_PIECE_TITLE} #${tokenId}`,
           }
         }
       }
@@ -841,10 +843,12 @@ export async function getCollectionToken(
       // the live/generative work rather than just its poster image.
       let image = artwork
       let animationUrl: string | null = null
+      let name: string | null = null
       if (rawTokenUri) {
         const meta = await fetchMetadataForUri(rawTokenUri, tokenId, 8_000).catch(() => null)
         if (meta?.image) image = meta.image
         if (meta?.animation_url) animationUrl = meta.animation_url
+        if (meta?.name) name = meta.name
       }
 
       return {
@@ -856,6 +860,7 @@ export async function getCollectionToken(
         tokenURI: rawTokenUri,
         image,
         animationUrl,
+        name,
       }
     } catch {
       return null

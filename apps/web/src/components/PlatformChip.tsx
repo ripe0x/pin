@@ -28,7 +28,7 @@ export function PlatformChip({ platform }: { platform?: PlatformId }) {
   if (!enabled || !platform) return null
   return (
     <span
-      className="absolute top-2 right-2 z-10 rounded-full bg-fg/80 px-2 py-0.5 text-[9px] font-mono uppercase tracking-wider text-bg backdrop-blur-sm pointer-events-none"
+      className="absolute top-2 right-2 z-10 rounded-full bg-fg/80 px-2 py-0.5 text-[11px] font-mono uppercase tracking-wider text-bg backdrop-blur-sm pointer-events-none"
       title={`Source: ${platform}`}
     >
       {LABELS[platform]}

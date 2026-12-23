@@ -433,7 +433,7 @@ function Panel({ artistAddress }: Props) {
         </ul>
         {staleCount > 0 && (
           <p className="text-xs text-gray-500 mt-1">
-            {staleCount} indexed listing(s) already ended on-chain and are
+            {staleCount} indexed listing(s) already ended onchain and are
             ignored.
           </p>
         )}

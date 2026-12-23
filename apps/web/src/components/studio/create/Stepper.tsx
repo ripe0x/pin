@@ -12,7 +12,7 @@ const STEP_LABEL: Record<StepId, string> = {
 export function Stepper({ steps, current }: { steps: StepId[]; current: StepId }) {
   const currentIndex = steps.indexOf(current)
   return (
-    <ol className="flex items-center gap-2 text-[10px] font-mono uppercase tracking-wider">
+    <ol className="flex items-center gap-2 text-[11px] font-mono uppercase tracking-wider">
       {steps.map((step, i) => {
         const done = i < currentIndex
         const active = step === current
@@ -20,11 +20,11 @@ export function Stepper({ steps, current }: { steps: StepId[]; current: StepId }
           <li key={step} className="flex items-center gap-2">
             <span
               className={`flex items-center gap-1.5 ${
-                active ? "text-fg" : done ? "text-gray-500" : "text-gray-300"
+                active ? "text-fg" : done ? "text-gray-500" : "text-gray-400"
               }`}
             >
               <span
-                className={`flex h-4 w-4 items-center justify-center rounded-full border text-[9px] ${
+                className={`flex h-4 w-4 items-center justify-center rounded-full border text-[11px] ${
                   active
                     ? "border-fg bg-fg text-bg"
                     : done

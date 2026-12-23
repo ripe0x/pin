@@ -45,8 +45,8 @@ function MoreFromContract({ tokens, media, creatorDisplay }: Props) {
     : "More from this contract"
 
   return (
-    <section className="border-t border-gray-200 px-6 py-10 lg:px-12 lg:py-14">
-      <h2 className="text-[10px] font-mono font-medium uppercase tracking-wider text-gray-400 mb-6">
+    <section className="border-t border-[var(--rule)] px-[var(--pad)] py-[var(--block)]">
+      <h2 className="mb-6 text-[clamp(1.6rem,2.4vw,2.6rem)] leading-tight tracking-[-.04em] [font-family:var(--serif)]">
         {heading}
       </h2>
       <ul className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-4">
@@ -67,7 +67,7 @@ function MoreFromContract({ tokens, media, creatorDisplay }: Props) {
                       undefined,
                       { contract: token.contract, tokenId: token.tokenId },
                     )}
-                    alt={title}
+                    alt=""
                   />
                 </div>
               </TokenCard>

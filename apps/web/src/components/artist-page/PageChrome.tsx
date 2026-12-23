@@ -1,13 +1,15 @@
 "use client"
 
 import { useEffect, useRef, type ReactNode } from "react"
+import dynamic from "next/dynamic"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
-import { useAccount } from "wagmi"
 import { Logo } from "@/components/Logo"
-import { WalletButton } from "@/components/WalletButton"
+import { useWalletState } from "@/components/wallet-context"
 import { discoverSection, studioSection } from "@/lib/curated-chrome"
 import { studioToolHref } from "@/lib/studio-tools"
+
+const WalletButton = dynamic(() => import("@/components/WalletButton").then((m) => m.WalletButton))
 
 const paths = {
   arrow: "M3 12h18m-8-8 8 8-8 8",
@@ -91,7 +93,7 @@ const primary = [
 ]
 export function PageHeader() {
   const path = usePathname()
-  const { address } = useAccount()
+  const { address } = useWalletState()
   const inStudio = studioSection(path)
   const discovery = discoverSection(path)
   const tools = [
@@ -149,12 +151,13 @@ export function PageHeader() {
 
 export function PageFooter() {
   const inStudio = studioSection(usePathname())
+  const { loaded } = useWalletState()
   return (
     <footer className="pnd-shell pnd-footer">
       <Link prefetch={false} aria-label="PND home" href="/">
         <Logo />
       </Link>
-      <nav>
+      <nav aria-label="About PND">
         {[
           ["About", "/about"],
           ["Artist sites", "/sites"],
@@ -165,7 +168,7 @@ export function PageFooter() {
           </Link>
         ))}
       </nav>
-      {!inStudio && <WalletButton className="pnd-wallet" />}
+      {loaded && !inStudio && <WalletButton className="pnd-wallet" />}
     </footer>
   )
 }

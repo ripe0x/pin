@@ -12,6 +12,8 @@ import { PreserveGrid } from "@/components/preserve/PreserveGrid"
 import { filesFor, pinCounts } from "@/components/preserve/pin-state"
 
 const addressPattern = /^0x[a-fA-F0-9]{40}$/
+const namePattern = /^[^\s/%\\?#]+\.[^\s/%\\?#]+$/
+const isArtist = (value: string) => addressPattern.test(value) || namePattern.test(value)
 
 export default function PreservePage() {
   return (
@@ -30,24 +32,28 @@ function Lookup() {
   const { address } = useAccount()
   const requested = useSearchParams().get("address") ?? ""
   const [input, setInput] = useState<string>()
-  const target = input ?? (addressPattern.test(requested) ? requested : address ?? "")
+  const target = input ?? (isArtist(requested) ? requested : address ?? "")
   const [result, setResult] = useState<{ artist: string; tokens: DiscoveredToken[] }>()
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState("")
 
   async function discover() {
     const artist = target.trim()
-    if (!addressPattern.test(artist)) {
-      setError("Enter an Ethereum address.")
+    if (!isArtist(artist)) {
+      setError("Enter an ENS name or Ethereum address.")
       return
     }
     setLoading(true)
     setError("")
     try {
-      const res = await fetch(`/api/artist/${artist}/preserve-tokens`, { cache: "no-store" })
+      const res = await fetch(`/api/artist/${encodeURIComponent(artist)}/preserve-tokens`, { cache: "no-store" })
+      if (res.status === 404) {
+        setError(`${artist} doesn’t point to an Ethereum address.`)
+        return
+      }
       if (!res.ok) throw Error()
-      const { tokens } = await res.json()
-      setResult({ artist, tokens })
+      const { address: resolved, tokens } = await res.json()
+      setResult({ artist: resolved, tokens })
     } catch {
       setError("Couldn’t load Foundation works. Please try again.")
     } finally {
@@ -60,10 +66,10 @@ function Lookup() {
   return (
     <form className="space-y-4" onSubmit={(event) => { event.preventDefault(); void discover() }}>
       <label className="block">
-        Artist address
+        Artist’s ENS name or address
         <input
           className="pnd-tool-field w-full mt-2"
-          placeholder="0x…"
+          placeholder="artist.eth or 0x…"
           value={target}
           autoComplete="off"
           disabled={loading}

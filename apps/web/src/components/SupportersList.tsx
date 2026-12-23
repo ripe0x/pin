@@ -1,7 +1,7 @@
 /**
  * Async server component that renders the cached lifetime supporter
  * list for the FundingWorksRipe campaign as a small "X supporters. Y
- * mints. Thank you." block beneath the global footer's tagline row.
+ * mints. Thank you." section on the About page.
  * Owns its own lead line so the entire thank-you block disappears
  * cleanly when no supporters resolve (cold RPC outage, fresh deploy,
  * etc.).
@@ -18,11 +18,12 @@ export async function SupportersList() {
   if (supporters.length === 0) return null
 
   return (
-    <div>
-      <p className="text-[11px] font-mono text-gray-500">
+    <section className="pnd-tool-section">
+      <h2 className="pnd-tool-heading">Supporters</h2>
+      <p className="mt-3 text-sm text-gray-500">
         {totalSupporters} supporters. {totalMints} mints. Thank you.
       </p>
-      <ul className="mt-3 columns-2 sm:columns-3 md:columns-4 lg:columns-5 gap-x-6 text-[11px] font-mono leading-relaxed list-none p-0">
+      <ul className="mt-3 columns-2 sm:columns-3 gap-x-6 text-sm leading-relaxed list-none p-0">
         {supporters.map((s) => (
           <li key={s.address} className="break-inside-avoid">
             <a
@@ -40,6 +41,6 @@ export async function SupportersList() {
           </li>
         ))}
       </ul>
-    </div>
+    </section>
   )
 }

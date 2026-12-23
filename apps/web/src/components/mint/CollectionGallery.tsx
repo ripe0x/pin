@@ -71,7 +71,7 @@ export function CollectionGallery({
                 className="h-full w-full object-contain"
               />
             </div>
-            <div className="mt-1 flex items-center justify-between text-[10px] font-mono text-gray-500">
+            <div className="mt-1 flex items-center justify-between text-[11px] font-mono text-gray-500">
               <span className="tabular-nums">#{t.tokenId}</span>
               <span
                 className={`inline-block h-1.5 w-1.5 rounded-full ${t.active ? "bg-emerald-500" : "bg-gray-300"}`}

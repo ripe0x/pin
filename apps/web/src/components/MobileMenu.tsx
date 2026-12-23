@@ -67,7 +67,7 @@ export function MobileMenu() {
 
           {/* For artists */}
           <div className="border-t border-gray-200 py-2">
-            <p className="px-4 pb-1 text-[10px] font-mono font-medium uppercase tracking-wider text-gray-400">
+            <p className="px-4 pb-1 text-[11px] font-mono font-medium uppercase tracking-wider text-gray-400">
               For artists
             </p>
             <div role="menu" aria-label="For artists">

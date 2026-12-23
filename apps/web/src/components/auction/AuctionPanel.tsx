@@ -281,7 +281,7 @@ export function AuctionPanel({
         <div className="space-y-1.5">
           <div className="flex items-center gap-2">
             <span className={`inline-block h-1.5 w-1.5 rounded-full ${dotColor}`} />
-            <span className="text-[10px] font-mono uppercase tracking-wider text-gray-500">
+            <span className="text-[11px] font-mono uppercase tracking-wider text-gray-500">
               {headerLabel}
             </span>
           </div>
@@ -306,7 +306,7 @@ export function AuctionPanel({
 
         <div className="flex items-end justify-between gap-6">
           <div className="space-y-1">
-            <p className="text-[10px] font-mono uppercase tracking-wider text-gray-400">
+            <p className="text-[11px] font-mono uppercase tracking-wider text-gray-400">
               {phase === "no-bids"
                 ? "Reserve"
                 : phase === "settled"
@@ -325,7 +325,7 @@ export function AuctionPanel({
             )}
           </div>
           <div className="text-right space-y-1">
-            <p className="text-[10px] font-mono uppercase tracking-wider text-gray-400">
+            <p className="text-[11px] font-mono uppercase tracking-wider text-gray-400">
               {phase === "no-bids"
                 ? "Status"
                 : phase === "ended-unsettled" || phase === "settled"
@@ -390,7 +390,7 @@ export function AuctionPanel({
 function BidHistory({ bids }: { bids: BidHistoryEntry[] }) {
   return (
     <div className="px-5 py-4 border-t border-gray-100">
-      <p className="text-[10px] font-mono uppercase tracking-wider text-gray-400 mb-3">
+      <p className="text-[11px] font-mono uppercase tracking-wider text-gray-400 mb-3">
         Bid history
       </p>
       <ol className="space-y-2">
@@ -481,7 +481,7 @@ function FeesBreakdown({
 
   return (
     <div className="px-5 py-4 bg-surface-muted border-t border-gray-100">
-      <p className="text-[10px] font-mono uppercase tracking-wider text-gray-400 mb-2">
+      <p className="text-[11px] font-mono uppercase tracking-wider text-gray-400 mb-2">
         On settlement
       </p>
       <dl className="space-y-1">
@@ -709,20 +709,20 @@ function BidSection({
           type="button"
           onClick={() => bid.setFromWei(minBidWei)}
           disabled={isPending}
-          className="text-[10px] font-mono uppercase tracking-wider text-gray-400 hover:text-fg transition-colors disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+          className="text-[11px] font-mono uppercase tracking-wider text-gray-400 hover:text-fg transition-colors disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
           title="Use minimum bid"
         >
           Minimum bid: {minBidEth} ETH
         </button>
         {balance && (
-          <span className="text-[10px] font-mono uppercase tracking-wider text-gray-400 tabular-nums">
+          <span className="text-[11px] font-mono uppercase tracking-wider text-gray-400 tabular-nums">
             Balance: {Number(formatEther(balance.value)).toFixed(3)} ETH
           </span>
         )}
       </div>
 
       {auction.tokenStandard === "erc1155" && auction.quantity > 1n && (
-        <p className="text-[10px] font-mono uppercase tracking-wider text-gray-400">
+        <p className="text-[11px] font-mono uppercase tracking-wider text-gray-400">
           Lot of {auction.quantity.toString()}.
         </p>
       )}
@@ -955,7 +955,7 @@ function ExpireListingAction({
       >
         {isPending ? "Confirm in wallet…" : isMining ? "Expiring…" : "Expire listing"}
       </button>
-      <p className="text-[10px] font-mono text-gray-400 text-center">
+      <p className="text-[11px] font-mono text-gray-400 text-center">
         No bids landed before the listing expiry. Anyone can close it and
         return the token to the seller.
       </p>
@@ -1303,12 +1303,12 @@ function V2ListingControls({ auction }: { auction: AuctionState }) {
 
   return (
     <div className="pt-2 border-t border-gray-100 space-y-3">
-      <p className="text-[10px] font-mono uppercase tracking-wider text-gray-400">
+      <p className="text-[11px] font-mono uppercase tracking-wider text-gray-400">
         Listing settings
       </p>
 
       <div className="space-y-1.5">
-        <span className="text-[10px] font-mono uppercase tracking-wider text-gray-400">
+        <span className="text-[11px] font-mono uppercase tracking-wider text-gray-400">
           Duration
         </span>
         <div className="grid grid-cols-3 gap-1.5">
@@ -1351,7 +1351,7 @@ function V2ListingControls({ auction }: { auction: AuctionState }) {
       </div>
 
       <div className="space-y-1.5">
-        <span className="text-[10px] font-mono uppercase tracking-wider text-gray-400">
+        <span className="text-[11px] font-mono uppercase tracking-wider text-gray-400">
           Funds recipient
         </span>
         <input
@@ -1388,7 +1388,7 @@ function V2ListingControls({ auction }: { auction: AuctionState }) {
       </div>
 
       <div className="space-y-1.5">
-        <span className="text-[10px] font-mono uppercase tracking-wider text-gray-400">
+        <span className="text-[11px] font-mono uppercase tracking-wider text-gray-400">
           Listing expiry
         </span>
         <input
@@ -1398,7 +1398,7 @@ function V2ListingControls({ auction }: { auction: AuctionState }) {
           disabled={anyBusy}
           className="w-full text-xs font-mono border border-gray-300 px-2 py-1.5 disabled:opacity-40"
         />
-        <p className="text-[10px] font-mono text-gray-400">
+        <p className="text-[11px] font-mono text-gray-400">
           Clear the field to remove the expiry.
         </p>
         {expiryParsed.error && (

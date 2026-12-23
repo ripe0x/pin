@@ -116,12 +116,12 @@ export function HomageRedeemPanel({ collectionId, tokenId, owner }: LifecyclePan
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <span className="inline-block h-1.5 w-1.5 rounded-full bg-emerald-500" />
-              <span className="text-[10px] font-mono uppercase tracking-wider text-gray-500">
+              <span className="text-[11px] font-mono uppercase tracking-wider text-gray-500">
                 Backed by {threshold !== null ? formatTokenAmount(threshold) : "…"} $111
               </span>
             </div>
             {exitFee !== null && (
-              <span className="text-[10px] font-mono uppercase tracking-wider text-gray-400 tabular-nums">
+              <span className="text-[11px] font-mono uppercase tracking-wider text-gray-400 tabular-nums">
                 Exit fee: {formatTokenAmount(exitFee)} ETH
               </span>
             )}
@@ -199,7 +199,7 @@ export function HomageRedeemPanel({ collectionId, tokenId, owner }: LifecyclePan
                 wallet, and puts punk #{tokenId} back in the mintable pool.
               </p>
               {exitFee !== null && (
-                <p className="text-[10px] font-mono text-gray-400 tabular-nums">
+                <p className="text-[11px] font-mono text-gray-400 tabular-nums">
                   Exit fee: {formatTokenAmount(exitFee)} ETH (sent with the transaction)
                 </p>
               )}

@@ -109,7 +109,7 @@ function MosaicShell({
     <>
       {framing && (
         <div className="flex items-center justify-between gap-4 border-y border-gray-200 px-6 py-3 lg:px-12">
-          <p className="text-[10px] font-mono uppercase tracking-wider text-gray-400">
+          <p className="text-[11px] font-mono uppercase tracking-wider text-gray-400">
             {framing}
           </p>
           {onRegenerate && (
@@ -117,7 +117,7 @@ function MosaicShell({
               type="button"
               onClick={() => onRegenerate()}
               disabled={regenerating}
-              className="shrink-0 text-[10px] font-mono uppercase tracking-wider text-gray-500 underline decoration-gray-300 underline-offset-2 hover:text-fg transition-colors disabled:opacity-40"
+              className="shrink-0 text-[11px] font-mono uppercase tracking-wider text-gray-500 underline decoration-gray-300 underline-offset-2 hover:text-fg transition-colors disabled:opacity-40"
             >
               {regenerating ? "Rolling…" : "Regenerate ↻"}
             </button>
@@ -143,7 +143,7 @@ function MosaicShell({
           >
             {item.thumb}
             <span className="pointer-events-none absolute inset-0 flex items-end bg-gradient-to-t from-black/50 via-transparent to-transparent p-3 opacity-0 transition-opacity group-hover:opacity-100">
-              <span className="text-[10px] font-mono uppercase tracking-wider text-white">
+              <span className="text-[11px] font-mono uppercase tracking-wider text-white">
                 {item.href ? item.overline : "View"}
               </span>
             </span>
@@ -386,7 +386,7 @@ function renderMosaicTileThumb(visual: MosaicTileVisual) {
       return (
         <div className="relative h-full w-full">
           <OptimizedImage src={visual.src} alt="token" width={300} className="h-full w-full object-cover" />
-          <span className="absolute bottom-2 right-2 rounded bg-black/60 px-1.5 py-0.5 text-[10px] font-mono text-white">
+          <span className="absolute bottom-2 right-2 rounded bg-black/60 px-1.5 py-0.5 text-[11px] font-mono text-white">
             #{visual.number}
           </span>
         </div>

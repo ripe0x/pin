@@ -64,7 +64,7 @@
   min-width: 0;
 }
 .thumb { width: 100%; height: clamp(80px, 7.5vw, 170px); }
-.thumb :is(img, video) { width: 100%; height: 100%; object-fit: contain; object-position: left; }
+.thumb :is(img, video) { width: 100%; height: 100%; object-fit: contain; }
 .title > span:last-child {
   font: 455 clamp(23px, 2.1vw, 60px)/1.08 var(--serif);
   letter-spacing: -.035em;
@@ -90,6 +90,9 @@
 }
 .record:hover .round { background: var(--ink); color: var(--paper); border-color: var(--ink); }
 
+.pager { display: flex; justify-content: center; align-items: center; gap: 1.6em; padding-top: 2em; color: var(--sub); }
+.pager a { display: inline-flex; align-items: center; gap: .5em; min-height: 44px; color: var(--ink); }
+.pager a:hover { text-decoration: underline; text-underline-offset: .2em; }
 .guide { max-width: 40em; margin-top: var(--space); padding-top: var(--block); border-top: var(--line); color: var(--quiet); }
 .guide h2 { font: 400 clamp(32px, 3vw, 64px)/1.05 var(--serif); letter-spacing: -.04em; color: var(--ink); margin: 0 0 .8em; }
 .guide h3 { font-size: 1.05em; font-weight: 520; color: var(--ink); margin: 2.2em 0 .6em; }
@@ -116,6 +119,7 @@
 .series .credit { font-size: 1.12em; }
 .series p { margin: 2em 0; max-width: 28em; }
 .tail {
+  margin-top: 2em;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -138,6 +142,7 @@
   --ink: #faf9f5;
   --paper: #131312;
 }
+:global(body):has(:global(main.pnd-shell) .dark) { background: #131312; }
 /* The shell's header and footer sit outside the page, so they follow a dark
    page through :has() rather than inheriting its colors. */
 :global(body):has(.dark) :is(:global(.pnd-head), :global(.pnd-footer)) {
@@ -332,10 +337,11 @@ a.row:hover, summary.row:hover { text-decoration: underline; text-underline-offs
   .title { display: contents; }
   .thumb { grid-area: thumb; height: 20vw; }
   .title > span:last-child { grid-area: title; font-size: clamp(19px, 4.95vw, 28px); align-self: end; }
-  .record .credit { grid-area: artist; color: var(--sub); font-size: 12px; align-self: start; }
+  .record .credit { grid-area: artist; color: var(--sub); font-size: 12px; align-self: start; min-height: 24px; }
   .round { display: none; }
   .lot { grid-area: when; font-size: 12px; align-self: start; }
-  .price { grid-area: price; font-size: 12.5px; white-space: nowrap; }
+  .price { grid-area: price; font-size: 13px; white-space: nowrap; }
+  .price small { font-size: 12px; }
   .series { display: flex; flex-direction: column-reverse; gap: 2em; align-items: stretch; }
   .series > div:first-child { padding: 0; }
   .series h2 { font-size: clamp(34px, 8.6vw, 56px); }

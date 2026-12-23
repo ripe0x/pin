@@ -632,14 +632,14 @@ function CreatorsSection({
             <li key={c.creator} className="flex items-center justify-between gap-3 px-3 py-2">
               <span className="text-[11px] font-mono break-all">{c.creator}</span>
               <div className="flex items-center gap-3 shrink-0">
-                <span className="text-[10px] font-mono uppercase tracking-wider text-gray-400">
+                <span className="text-[11px] font-mono uppercase tracking-wider text-gray-400">
                   {c.confirmed ? "Confirmed" : "Listed"}
                 </span>
                 <button
                   type="button"
                   disabled={setter.busy || s.sealed}
                   onClick={() => setter.run("setCreators", [[c.creator], false])}
-                  className="text-[10px] font-mono uppercase tracking-wider text-gray-400 underline hover:text-fg"
+                  className="text-[11px] font-mono uppercase tracking-wider text-gray-400 underline hover:text-fg"
                 >
                   Remove
                 </button>

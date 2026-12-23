@@ -19,23 +19,23 @@ export function MuriPreservationSection({
   const fallbacks = overlay.artistUriCount + overlay.collectorUriCount
   return (
     <section className="pt-5">
-      <h3 className="text-[10px] font-mono font-medium uppercase tracking-wider text-gray-400 mb-3">
+      <h3 className="text-[11px] font-mono font-medium uppercase tracking-wider text-gray-400 mb-3">
         Preservation
       </h3>
       <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2">
-        <dt className="text-[10px] font-mono uppercase tracking-wider text-gray-400">
+        <dt className="text-[11px] font-mono uppercase tracking-wider text-gray-400">
           Onchain
         </dt>
-        <dd className="text-[10px] font-mono">
+        <dd className="text-[11px] font-mono">
           MURI · {fallbacks} fallback{fallbacks === 1 ? "" : "s"}
         </dd>
         {overlay.fileHash && (
           <>
-            <dt className="text-[10px] font-mono uppercase tracking-wider text-gray-400">
+            <dt className="text-[11px] font-mono uppercase tracking-wider text-gray-400">
               File hash
             </dt>
             <dd
-              className="text-[10px] font-mono"
+              className="text-[11px] font-mono"
               title={`SHA-256 integrity hash: ${overlay.fileHash}`}
             >
               {truncateHash(overlay.fileHash)}
@@ -43,7 +43,7 @@ export function MuriPreservationSection({
           </>
         )}
       </dl>
-      <p className="mt-3 text-[10px] leading-relaxed text-gray-400">
+      <p className="mt-3 text-[11px] leading-relaxed text-gray-400">
         This artwork keeps {fallbacks} fallback link{fallbacks === 1 ? "" : "s"}{" "}
         and a SHA-256 integrity hash onchain via the MURI protocol, so it stays
         verifiable even if a source goes offline.
@@ -60,7 +60,7 @@ export function MuriTileBadge({ uriCount }: { uriCount: number | null }) {
   if (uriCount == null) return null
   return (
     <span
-      className="inline-flex items-center gap-1 rounded-full bg-black/70 px-1.5 py-0.5 text-[9px] font-mono uppercase tracking-wider text-white backdrop-blur"
+      className="inline-flex items-center gap-1 rounded-full bg-black/70 px-1.5 py-0.5 text-[11px] font-mono uppercase tracking-wider text-white backdrop-blur"
       title={`Preserved onchain via MURI · ${uriCount} fallback${uriCount === 1 ? "" : "s"}`}
     >
       <svg

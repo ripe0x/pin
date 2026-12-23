@@ -1,17 +1,17 @@
+import { pageMetadata } from "@/lib/page-metadata"
 import { ToolHeader, ToolPage } from "@/components/artist-page/ToolPage"
-import type { Metadata } from "next"
 import { CatalogLanding } from "@/components/catalog/CatalogLanding"
 
-export const metadata: Metadata = {
+export const metadata = pageMetadata({
   title: "Artist catalog",
-  description:
-    "Public on-chain catalog where an artist can publish the contracts, tokens, and token ranges that belong in their catalog.",
-}
+  description: "Public onchain catalog where an artist can publish the contracts, tokens, and token ranges that belong in their catalog.",
+  path: "/catalog",
+})
 
 export default function RecordHomePage() {
   return (
     <ToolPage>
-      <ToolHeader label="Artist catalog" title="Your on-chain artist catalog">
+      <ToolHeader label="Artist catalog" title="Your onchain artist catalog">
         <p>
           A public catalog of the contracts, tokens, and token ranges
           you want associated with your work. It is generic public

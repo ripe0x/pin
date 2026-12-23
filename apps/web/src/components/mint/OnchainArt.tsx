@@ -30,7 +30,7 @@ export function OnchainArt({
     return (
       <div
         style={style}
-        className={`flex items-center justify-center bg-gray-100 dark:bg-bg text-[10px] font-mono uppercase tracking-wider text-gray-400 ${className ?? ""}`}
+        className={`flex items-center justify-center bg-gray-100 dark:bg-bg text-[11px] font-mono uppercase tracking-wider text-gray-400 ${className ?? ""}`}
       >
         No art
       </div>

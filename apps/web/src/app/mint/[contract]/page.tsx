@@ -1,4 +1,5 @@
 import type { Metadata } from "next"
+import { pageMetadata, shareImage, summary } from "@/lib/page-metadata"
 import Link from "next/link"
 import { notFound } from "next/navigation"
 import { MintPanel } from "@/components/mint/MintPanel"
@@ -38,12 +39,13 @@ export async function generateMetadata({ params }: { params: Params }): Promise<
   const heroIdentity = desc.identityFromHero !== false
   const name = (heroIdentity ? art?.name : null) ?? desc.name
   const description = (heroIdentity ? art?.description : null) ?? desc.description
-  return {
+  return pageMetadata({
     title: `Mint · ${name}`,
-    description,
-    openGraph: { title: name, description },
-    twitter: { card: "summary_large_image", title: name },
-  }
+    shareTitle: name,
+    description: summary(description, `Mint ${name} on PND.`),
+    path: `/mint/${desc.slug}`,
+    image: shareImage(art?.imageUrl ?? (desc.hero.kind === "static" ? desc.hero.url : null)),
+  })
 }
 
 export default async function MintCollectionPage({ params }: { params: Params }) {
@@ -87,7 +89,7 @@ export default async function MintCollectionPage({ params }: { params: Params })
     <div className={`${s.page} ${s.dark}`}>
       <header className={s.head}>
         <div>
-          <Link href="/collections" className={s.back}><Icon name="arrow" angle={180} /> Collections</Link>
+          <Link href="/collections" className={s.back}><Icon name="arrow" angle={180} /> Releases</Link>
           <h1>{title}</h1>
           {desc.artist && (
             <Link href={desc.artist.href} className={s.credit}>
@@ -97,7 +99,8 @@ export default async function MintCollectionPage({ params }: { params: Params })
         </div>
         <div className={s.intro}>
           {description && <p>{description}</p>}
-          <small>{line.count} · {line.state}</small>
+          {/* While minting is open, the mint panel shows the count. */}
+          {!line.open && <small>{line.count} · {line.state}</small>}
         </div>
       </header>
 

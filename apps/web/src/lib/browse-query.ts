@@ -79,6 +79,8 @@ export const storedArtistTokensSql = `${sources}, participants AS (SELECT $1::te
   WHERE ${live}
   ORDER BY contract, token_id, s.priority, s.block, s.position, s.platform`
 
+export const listedArtistsStatement = { text: `${sources}${artists} SELECT artist FROM directory ORDER BY artist`, values: ["all"] }
+
 const auctions = `
   SELECT r.*, a.seller, a.price, a.has_bid FROM results r
   LEFT JOIN LATERAL (

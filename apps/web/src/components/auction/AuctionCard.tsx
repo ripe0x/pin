@@ -25,11 +25,11 @@ export function AuctionCard({ card, now }: { card: AuctionShelfCard; now: number
         </div>
         <div className="space-y-3 p-4">
           <div className="flex items-center justify-between gap-3">
-            <span className="inline-flex items-center gap-1.5 text-[10px] font-mono font-medium uppercase tracking-wider text-status-available">
+            <span className="inline-flex items-center gap-1.5 text-[11px] font-mono font-medium uppercase tracking-wider text-status-available">
               <span className="h-1.5 w-1.5 rounded-full bg-status-available" aria-hidden="true" />
               Open auction
             </span>
-            <span className="text-[10px] font-mono text-gray-500">Artist-owned house</span>
+            <span className="text-[11px] font-mono text-gray-500">Artist-owned house</span>
           </div>
           <div>
             <h3 className="truncate text-base font-medium tracking-tight">
@@ -53,7 +53,7 @@ export function AuctionCard({ card, now }: { card: AuctionShelfCard; now: number
           </div>
           <div className="flex items-end justify-between gap-3 border-t border-gray-200 pt-3">
             <div>
-              <p className="text-[10px] font-mono uppercase tracking-wider text-gray-500">
+              <p className="text-[11px] font-mono uppercase tracking-wider text-gray-500">
                 {card.hasBid ? "Current bid" : "Reserve"}
               </p>
               <p className="mt-0.5 text-sm font-mono tabular-nums">

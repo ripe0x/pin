@@ -14,7 +14,7 @@
 import "server-only"
 import { unstable_cache } from "next/cache"
 import { resolveTokenMetadataWithState } from "@pin/token-metadata"
-import { createPublicClient, parseAbi } from "viem"
+import { BaseError, ContractFunctionRevertedError, createPublicClient, parseAbi } from "viem"
 import { mainnet } from "viem/chains"
 import { sql } from "./db"
 import { pgCache } from "./pg-cache"
@@ -117,11 +117,14 @@ export async function tokenExistsOnChain(
       args: [id],
     })
     return true
-  } catch {
-    // ownerOf failed: nonexistent ERC-721 token, an ERC-1155 (no ownerOf),
-    // or a transient RPC error. Only conclude "not found" if the contract is
-    // a confirmed ERC-721 AND we could actually reach it — if this second
-    // call also throws (e.g. network), we fall through to null.
+  } catch (error) {
+    // Only a revert says anything about the token. A timeout or a refused
+    // request must not turn into "not found".
+    if (!(error instanceof BaseError && error.walk((e) => e instanceof ContractFunctionRevertedError))) {
+      return null
+    }
+    // ownerOf reverts for a nonexistent ERC-721 token and for an ERC-1155,
+    // so also require the contract to be a confirmed ERC-721.
     try {
       const is721 = (await client.readContract({
         address,

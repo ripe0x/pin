@@ -77,7 +77,16 @@ function Empty({ kind, query, unavailable }: Directory & { unavailable: boolean 
         <>Couldn’t load {kind}. <a href={browseHref(kind, query)}>Try again</a></>
       ) : query.page > 1 ? (
         <>No {kind} on this page. <Link href={browseHref(kind, { ...query, page: 1 })} prefetch={false}>Go to page 1</Link></>
-      ) : query.q || query.platform !== "all" ? `No matching ${kind}.` : `No ${kind} yet.`}
+      ) : query.q ? (
+        <span>
+          No {kind} match “<bdi>{query.q}</bdi>”. Check the spelling
+          {query.platform !== "all" && <>, <Link href={browseHref(kind, { ...query, platform: "all", page: 1 })} prefetch={false}>search every platform</Link></>}
+          {" "}or{" "}
+          {kind === "works"
+            ? <Link href={browseHref("artists", { q: query.q, platform: "all", sort: artistSorts[0][0], page: 1 })} prefetch={false}>search artists instead</Link>
+            : <Link href={browseHref("works", { q: query.q, platform: "all", sort: workSorts[0][0], page: 1 })} prefetch={false}>search works instead</Link>}.
+        </span>
+      ) : query.platform !== "all" ? `No ${kind} on this platform yet.` : `No ${kind} yet.`}
     </p>
   )
 }

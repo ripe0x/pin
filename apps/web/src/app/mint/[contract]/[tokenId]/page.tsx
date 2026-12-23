@@ -1,4 +1,5 @@
 import type { Metadata } from "next"
+import { pageMetadata, shareImage, summary } from "@/lib/page-metadata"
 import Link from "next/link"
 import { notFound } from "next/navigation"
 import { OptimizedImage } from "@/components/OptimizedImage"
@@ -31,7 +32,12 @@ export async function generateMetadata({ params }: { params: Params }): Promise<
   if (!desc || id === null) return { title: "Token" }
   const piece = await getPieceToken(desc, id)
   const title = piece?.name ?? `${desc.name} #${tokenId}`
-  return { title, twitter: { card: "summary_large_image", title } }
+  return pageMetadata({
+    title,
+    description: summary(desc.description, `${title} by ${desc.artist?.name ?? "the artist"} on PND.`),
+    path: `/mint/${desc.slug}/${id}`,
+    image: shareImage(piece?.imageUrl),
+  })
 }
 
 export default async function MintPiecePage({ params }: { params: Params }) {

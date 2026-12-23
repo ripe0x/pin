@@ -27,7 +27,7 @@ export function RecentMints({
 
   return (
     <section className="py-5 border-b border-gray-100">
-      <h2 className="text-[10px] font-mono uppercase tracking-wider text-gray-400 mb-3">
+      <h2 className="text-[11px] font-mono uppercase tracking-wider text-gray-400 mb-3">
         Latest {tokenNoun}s
       </h2>
       <ul className="space-y-1.5">

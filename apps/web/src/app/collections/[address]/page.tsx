@@ -1,5 +1,6 @@
 import { ToolHeader, ToolPage } from "@/components/artist-page/ToolPage"
 import type { Metadata } from "next"
+import { pageMetadata, shareImage, summary } from "@/lib/page-metadata"
 import Link from "next/link"
 import { resolveMintCollection } from "@/lib/mint-collections"
 import { notFound, redirect } from "next/navigation"
@@ -115,7 +116,7 @@ function RendererPermanenceNote({ permanent }: { permanent: boolean }) {
 function SelfHostNote({ minter, referralShareBps }: { minter: Address; referralShareBps: number }) {
   return (
     <div className="pt-2">
-      <h3 className="mb-2 text-[10px] font-mono uppercase tracking-wider text-gray-400">
+      <h3 className="mb-2 text-[11px] font-mono uppercase tracking-wider text-gray-400">
         Self host this mint
       </h3>
       <p className="text-[11px] font-mono text-gray-500 leading-relaxed">
@@ -135,6 +136,15 @@ function SelfHostNote({ minter, referralShareBps }: { minter: Address; referralS
   )
 }
 
+const isLargeInlineImage = (src: string) => src.length > 20_000 && /^data:image\//i.test(src)
+
+/** A token render with a large embedded image replaced by a link to it. */
+function linkedRender(collection: Address, id: bigint, art: Awaited<ReturnType<typeof getRendererTokenPreview>>) {
+  return art?.image && isLargeInlineImage(art.image)
+    ? { ...art, image: `/api/media/renderer/${collection}/${id}` }
+    : art
+}
+
 type Params = Promise<{ address: string }>
 
 export async function generateMetadata({ params }: { params: Params }): Promise<Metadata> {
@@ -142,12 +152,22 @@ export async function generateMetadata({ params }: { params: Params }): Promise<
   if (!isAddress(address)) return { title: "Collection" }
   const c = await getCollection(address as Address)
   if (!c) return { title: "Collection" }
-  const image = ipfsToHttp(c.cover)
-  return {
+  const meta = await getContractMetadata(address as Address, c.renderer).catch(() => null)
+  const homage = !!(await detectHomageMinter(address as Address, PND_CHAIN_ID))
+  const cover = c.cover || meta?.image
+  // Without a cover, the first token's render is the closest thing to one.
+  const sample = cover || homage ? null : await getRendererTokenPreview(address as Address, c.renderer, 1n).catch(() => null)
+  return pageMetadata({
     title: c.name,
-    openGraph: image ? { title: c.name, images: [{ url: image }] } : { title: c.name },
-    twitter: { card: "summary_large_image", title: c.name },
-  }
+    description: homage
+      ? "Ten thousand generative artworks, one for every CryptoPunk, rendered fully onchain."
+      : summary(meta?.description, `${c.name}, a collection on PND. ${c.minted} minted.`),
+    path: homage ? "/collections/homage" : `/collections/${address}`,
+    image: homage
+      ? "/collections/homage/opengraph-image"
+      : shareImage(cover, `/api/media/collection/${address}`) ??
+        shareImage(sample?.image, `/api/media/renderer/${address}/1`),
+  })
 }
 
 export default async function CollectionPage({
@@ -198,20 +218,28 @@ export default async function CollectionPage({
   const [homageMintedIds, homageMintFeed] = homageSkin
     ? await Promise.all([getHomageMintedIds(addr), getHomageMintFeed(addr)])
     : [[], []]
-  const [history, attribution, recent] = await Promise.all([
-    getCollectionMintHistory(addr, c.minted, c.cfg.idMode),
-    getAttribution(addr),
-    getRecentTokenMarks(addr, c.minted, c.cfg.idMode),
-  ])
 
   // The collection's own contractURI() metadata: its description (shown
   // verbatim in place of any PND placeholder copy) and, when RenderAssets
   // has no cover, a fallback cover image. Skipped for the homage skin,
   // which owns its own art and copy. One eth_call, cached.
-  const contractMeta: ContractMetadata = homageSkin
-    ? { description: null, image: null }
-    : await getContractMetadata(addr, c.renderer)
-  const effectiveCover = c.cover.length > 0 ? c.cover : (contractMeta.image ?? "")
+  //
+  // These reads don't depend on each other, so a cold page waits for the
+  // slowest one instead of their sum.
+  const [history, attribution, recent, contractMeta, isEscape, isRouter] = await Promise.all([
+    getCollectionMintHistory(addr, c.minted, c.cfg.idMode),
+    getAttribution(addr),
+    getRecentTokenMarks(addr, c.minted, c.cfg.idMode),
+    homageSkin
+      ? ({ description: null, image: null } as ContractMetadata)
+      : getContractMetadata(addr, c.renderer),
+    isEscapeRenderer(c.renderer),
+    homageSkin ? false : isBatchRenderRouter(c.renderer),
+  ])
+  // An embedded cover can be hundreds of kilobytes, and page data repeats it.
+  // Link to it instead.
+  const rawCover = c.cover.length > 0 ? c.cover : (contractMeta.image ?? "")
+  const effectiveCover = isLargeInlineImage(rawCover) ? `/api/media/collection/${addr}` : rawCover
   const hasCover = effectiveCover.length > 0
   const hasWork = c.work.code.length > 0
   const preMint = c.minted === 0n
@@ -281,7 +309,6 @@ export default async function CollectionPage({
   // has one, else the work's mirrored description for the escape special case
   // (its tokenURI, where the literal lives, cannot be read). Null shows no
   // blurb rather than inventing one.
-  const isEscape = await isEscapeRenderer(c.renderer)
   const description = contractMeta.description ?? (isEscape ? ESCAPE_DESCRIPTION : null)
   // The piece's own title, shown under the collection name when it differs.
   const pieceTitle = isEscape ? ESCAPE_PIECE_TITLE : null
@@ -300,7 +327,6 @@ export default async function CollectionPage({
   // IBatchRenderRouter lights this up. One cached supportsInterface read,
   // then (only when true) the router's batch list plus one cached
   // getRendererTokenPreview per batch for its shared artwork.
-  const isRouter = !homageSkin ? await isBatchRenderRouter(c.renderer) : false
   const batches = isRouter ? await getRouterBatches(c.renderer) : []
   const batchImages: Record<number, string> = {}
   // The first batch's render, reused as the edition hero's shared artwork
@@ -311,9 +337,9 @@ export default async function CollectionPage({
   if (batches.length > 0) {
     const imgs = await Promise.all(batches.map((b) => getRendererTokenPreview(addr, c.renderer, b.startId)))
     batches.forEach((b, i) => {
-      batchImages[b.index] = imgs[i]?.image ?? ""
+      batchImages[b.index] = linkedRender(addr, b.startId, imgs[i])?.image ?? ""
     })
-    firstBatchArt = imgs[0] ?? null
+    firstBatchArt = linkedRender(addr, batches[0].startId, imgs[0])
   }
 
   if (!homageSkin && layoutKind === "edition") {
@@ -323,7 +349,9 @@ export default async function CollectionPage({
     // shown pre-mint too since the renderer returns art for any id. A batch
     // grid is only for a multi-batch release; a single-artwork edition shows
     // the piece itself, not a one-card grid.
-    const sharedArt = batches.length > 0 ? firstBatchArt : await getRendererTokenPreview(addr, c.renderer, 1n)
+    const sharedArt = batches.length > 0
+      ? firstBatchArt
+      : linkedRender(addr, 1n, await getRendererTokenPreview(addr, c.renderer, 1n))
     const fallbackLine = (
       <p className="pnd-tool-label">
         Artwork renders per token
@@ -571,9 +599,9 @@ export default async function CollectionPage({
           : "px-[var(--pad)] py-[var(--block)]"
         }
       >
-        <nav className={homageSkin ? "mb-8 text-[10px] font-mono uppercase tracking-wider text-gray-400 lg:mb-12" : "pnd-tool-label mb-8"}>
+        <nav aria-label="Breadcrumb" className={homageSkin ? "mb-8 text-[11px] font-mono uppercase tracking-wider text-gray-400 lg:mb-12" : "pnd-tool-label mb-8"}>
           <Link href="/collections" className="hover:text-fg">
-            ← Collections
+            ← Releases
           </Link>
         </nav>
         {(() => {
@@ -656,7 +684,7 @@ export default async function CollectionPage({
              color on the page comes from the work. ── */}
       {hero ?? (
         <div className="flex min-h-[50vh] items-center justify-center border-y border-gray-200 bg-gray-100 dark:bg-bg">
-          <p className="text-[10px] font-mono uppercase tracking-wider text-gray-400">
+          <p className="text-[11px] font-mono uppercase tracking-wider text-gray-400">
             Artwork renders per token
           </p>
         </div>
@@ -690,12 +718,12 @@ export default async function CollectionPage({
           }`}
         >
           {homageSkin ? (
-            <HomageAbout headingClassName="text-[10px] font-mono uppercase tracking-wider text-gray-400" />
+            <HomageAbout headingClassName="text-[11px] font-mono uppercase tracking-wider text-gray-400" />
           ) : (
             <div className="space-y-6">
               {description && (
                 <>
-                  <h2 className="text-[10px] font-mono uppercase tracking-wider text-gray-400">
+                  <h2 className="text-[11px] font-mono uppercase tracking-wider text-gray-400">
                     About this work
                   </h2>
                   <p className="text-sm leading-relaxed text-fg-muted whitespace-pre-line">
@@ -749,7 +777,7 @@ export default async function CollectionPage({
           )}
           {/* Compact trust strip (§9): the load-bearing facts beside the
               mint action; the record section below carries the rest. */}
-          <p className="flex items-center gap-4 pt-2 text-[10px] font-mono uppercase tracking-wider text-gray-400">
+          <p className="flex items-center gap-4 pt-2 text-[11px] font-mono uppercase tracking-wider text-gray-400">
             <a
               href={evmNowAddressUrl(addr, PND_CHAIN_ID)}
               target="_blank"
@@ -791,14 +819,14 @@ export default async function CollectionPage({
                 caps header, then a definition list of load-bearing facts,
                 then a plain stack of outbound links. */}
             <div className="text-[11px] font-mono md:w-full md:max-w-[360px] md:justify-self-end">
-              <h3 className="mb-3 text-[10px] font-mono font-medium uppercase tracking-wider text-gray-400">
+              <h3 className="mb-3 text-[11px] font-mono font-medium uppercase tracking-wider text-gray-400">
                 Contract
               </h3>
               <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2">
-                <dt className="text-[10px] font-mono uppercase tracking-wider text-gray-400">
+                <dt className="text-[11px] font-mono uppercase tracking-wider text-gray-400">
                   Address
                 </dt>
-                <dd className="truncate text-[10px] font-mono">
+                <dd className="truncate text-[11px] font-mono">
                   <a
                     href={evmNowAddressUrl(addr, PND_CHAIN_ID)}
                     target="_blank"
@@ -808,37 +836,37 @@ export default async function CollectionPage({
                     {addr}
                   </a>
                 </dd>
-                <dt className="text-[10px] font-mono uppercase tracking-wider text-gray-400">
+                <dt className="text-[11px] font-mono uppercase tracking-wider text-gray-400">
                   Standard
                 </dt>
-                <dd className="text-[10px] font-mono">ERC721</dd>
-                <dt className="text-[10px] font-mono uppercase tracking-wider text-gray-400">
+                <dd className="text-[11px] font-mono">ERC721</dd>
+                <dt className="text-[11px] font-mono uppercase tracking-wider text-gray-400">
                   Owner
                 </dt>
-                <dd className="text-[10px] font-mono">
+                <dd className="text-[11px] font-mono">
                   <AddrLink addr={c.owner} />
                 </dd>
-                <dt className="text-[10px] font-mono uppercase tracking-wider text-gray-400">
+                <dt className="text-[11px] font-mono uppercase tracking-wider text-gray-400">
                   Payout
                 </dt>
-                <dd className="text-[10px] font-mono">
+                <dd className="text-[11px] font-mono">
                   <AddrLink
                     addr={
                       !c.sale || c.sale.payout === ZERO_ADDRESS ? c.owner : c.sale.payout
                     }
                   />
                 </dd>
-                <dt className="text-[10px] font-mono uppercase tracking-wider text-gray-400">
+                <dt className="text-[11px] font-mono uppercase tracking-wider text-gray-400">
                   Renderer
                 </dt>
-                <dd className="text-[10px] font-mono">
+                <dd className="text-[11px] font-mono">
                   <AddrLink addr={c.renderer} />
                   {c.isRendererLocked ? " · locked" : ""}
                 </dd>
-                <dt className="text-[10px] font-mono uppercase tracking-wider text-gray-400">
+                <dt className="text-[11px] font-mono uppercase tracking-wider text-gray-400">
                   Royalty
                 </dt>
-                <dd className="text-[10px] font-mono">
+                <dd className="text-[11px] font-mono">
                   {c.cfg.royaltyBps > 0 ? formatBps(c.cfg.royaltyBps) : "none"}
                 </dd>
               </dl>
@@ -848,7 +876,7 @@ export default async function CollectionPage({
                     href={evmNowAddressUrl(addr, PND_CHAIN_ID)}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="text-[10px] uppercase tracking-wider text-gray-400 underline hover:text-fg"
+                    className="text-[11px] uppercase tracking-wider text-gray-400 underline hover:text-fg"
                   >
                     View contract ↗
                   </a>
@@ -856,14 +884,14 @@ export default async function CollectionPage({
                     href={openSeaAddressUrl(addr, PND_CHAIN_ID)}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="text-[10px] uppercase tracking-wider text-gray-400 underline hover:text-fg"
+                    className="text-[11px] uppercase tracking-wider text-gray-400 underline hover:text-fg"
                   >
                     OpenSea ↗
                   </a>
                 </div>
                 <Link
                   href={`/collections/${addr}/redeem`}
-                  className="text-[10px] uppercase tracking-wider text-gray-400 underline hover:text-fg"
+                  className="text-[11px] uppercase tracking-wider text-gray-400 underline hover:text-fg"
                 >
                   Redeem a homage →
                 </Link>
@@ -928,7 +956,7 @@ export default async function CollectionPage({
                     href={evmNowAddressUrl(addr, PND_CHAIN_ID)}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="text-[10px] uppercase tracking-wider text-gray-400 underline hover:text-fg"
+                    className="text-[11px] uppercase tracking-wider text-gray-400 underline hover:text-fg"
                   >
                     View contract ↗
                   </a>
@@ -936,7 +964,7 @@ export default async function CollectionPage({
                     href={openSeaAddressUrl(addr, PND_CHAIN_ID)}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="text-[10px] uppercase tracking-wider text-gray-400 underline hover:text-fg"
+                    className="text-[11px] uppercase tracking-wider text-gray-400 underline hover:text-fg"
                   >
                     OpenSea ↗
                   </a>
@@ -974,7 +1002,7 @@ function PreMintHero({
   if (source === "fallback") {
     return (
       <div className="flex min-h-[50vh] items-center justify-center border-y border-gray-200 bg-gray-100 dark:bg-bg">
-        <p className="text-[10px] font-mono uppercase tracking-wider text-gray-400">
+        <p className="text-[11px] font-mono uppercase tracking-wider text-gray-400">
           Artwork renders per token
         </p>
       </div>
@@ -1013,7 +1041,7 @@ function PreMintHero({
 function Fact({ label, value }: { label: string; value: React.ReactNode }) {
   return (
     <div className="flex items-baseline justify-between gap-4">
-      <span className="text-gray-400 uppercase tracking-wider text-[10px]">{label}</span>
+      <span className="text-gray-400 uppercase tracking-wider text-[11px]">{label}</span>
       <span className="tabular-nums text-right">{value}</span>
     </div>
   )

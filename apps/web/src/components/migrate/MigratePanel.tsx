@@ -821,7 +821,7 @@ function MigrateRow({
               >
                 {displayName}
                 {row.source.kind === "buyNow" && (
-                  <span className="ml-2 text-[10px] font-normal text-amber-600">
+                  <span className="ml-2 text-[11px] font-normal text-amber-600">
                     buy-now → auction
                   </span>
                 )}
@@ -927,7 +927,7 @@ function MigrateRow({
               {/* Slide-out editor */}
               {editing && (
                 <div className="mt-2 rounded-md bg-gray-50 p-3 grid grid-cols-[auto_1fr] gap-x-4 gap-y-3 items-center">
-                  <span className="text-[10px] uppercase tracking-[0.08em] text-gray-500">
+                  <span className="text-[11px] uppercase tracking-[0.08em] text-gray-500">
                     Reserve
                   </span>
                   <div className="flex items-stretch border border-gray-200 focus-within:border-gray-400 rounded bg-surface max-w-[200px]">
@@ -946,7 +946,7 @@ function MigrateRow({
                     </span>
                   </div>
 
-                  <span className="text-[10px] uppercase tracking-[0.08em] text-gray-500">
+                  <span className="text-[11px] uppercase tracking-[0.08em] text-gray-500">
                     Duration
                   </span>
                   <div className="flex gap-1">
@@ -1017,14 +1017,14 @@ function SideCard({
 
   return (
     <div className="min-w-0">
-      <p className="text-[10px] font-medium uppercase tracking-[0.08em] text-gray-500 truncate">
+      <p className="text-[11px] font-medium uppercase tracking-[0.08em] text-gray-500 truncate">
         {label}
       </p>
       <p className="mt-1 text-[11px] text-gray-500 tabular-nums">
         {reserveEth} ETH reserve · {duration} · {feePct} fee
       </p>
       <div className="mt-2">
-        <p className="text-[10px] uppercase tracking-[0.08em] text-gray-400">
+        <p className="text-[11px] uppercase tracking-[0.08em] text-gray-400">
           You receive
         </p>
         <p className={`mt-0.5 text-sm tabular-nums text-gray-900 ${ethWeight}`}>

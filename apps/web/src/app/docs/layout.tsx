@@ -15,7 +15,7 @@ export const metadata: Metadata = {
 
 export default function DocsLayout({ children }: { children: ReactNode }) {
   return (
-    <div className="doc-shell">
+    <div className="pnd-tools doc-shell">
       <DocsSidebar manifest={manifest} />
       {children}
     </div>

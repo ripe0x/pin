@@ -81,7 +81,7 @@ export function HomageProvenance({ entries }: { entries: HomageActivityEntry[] }
 
   return (
     <section className="py-5 border-b border-gray-100">
-      <h2 className="text-[10px] font-mono font-medium uppercase tracking-wider text-gray-400 mb-3">
+      <h2 className="text-[11px] font-mono font-medium uppercase tracking-wider text-gray-400 mb-3">
         Provenance
       </h2>
       <ul className="space-y-0">
@@ -114,12 +114,12 @@ export function HomageProvenance({ entries }: { entries: HomageActivityEntry[] }
                     </>
                   )}
                 </p>
-                {line.sub && <p className="text-[10px] font-mono text-gray-400">{line.sub}</p>}
+                {line.sub && <p className="text-[11px] font-mono text-gray-400">{line.sub}</p>}
                 <a
                   href={`https://evm.now/tx/${entry.txHash}`}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="text-[10px] font-mono text-gray-400 hover:text-fg hover:underline transition-colors"
+                  className="text-[11px] font-mono text-gray-400 hover:text-fg hover:underline transition-colors"
                 >
                   {date ?? "Transaction ↗"}
                 </a>

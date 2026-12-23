@@ -1,4 +1,5 @@
 import type { Metadata } from "next"
+import { pageMetadata, shareImage, summary } from "@/lib/page-metadata"
 import { Suspense, cache } from "react"
 import { SITE_TITLE, ipfsToHttp } from "@pin/shared"
 import { FOUNDATION_NFT, MAINNET_CHAIN_ID } from "@pin/addresses"
@@ -32,6 +33,7 @@ import { workMedia } from "@/lib/work-media"
 import { PlayButton, WorkArt } from "@/components/discovery/PieceView"
 import s from "@/components/discovery/pages.module.css"
 import Link from "next/link"
+import { notFound } from "next/navigation"
 
 type Params = Promise<{ handle: string; tokenId: string }>
 
@@ -104,6 +106,7 @@ function mergeAuctionSalesIntoProvenance(
 // request. `cache()` is React's built-in request-scoped memoization;
 // state doesn't leak across requests.
 const getTokenPageData = cache(async (handle: string, tokenId: string) => {
+  if (!/^\d+$/.test(tokenId)) notFound()
   const isAddress = handle.startsWith("0x") && handle.length === 42
   const contract = isAddress ? handle : FOUNDATION_NFT[MAINNET_CHAIN_ID]
 
@@ -188,15 +191,15 @@ const getTokenPageData = cache(async (handle: string, tokenId: string) => {
   // resolved from the tokenURI read — 404 it directly, even when a stale
   // metadata row still carries the old title/image, so it doesn't render as
   // a blank/ghost artwork. No extra chain probe needed.
-  let notFound = false
+  let missing = false
   if (meta?.burned) {
-    notFound = true
+    missing = true
   } else if (!meta && !onChainData && !erc1155) {
-    notFound = (await tokenExistsOnChain(contract, tokenId)) === false
+    missing = (await tokenExistsOnChain(contract, tokenId)) === false
   }
 
   return {
-    notFound,
+    missing,
     title: meta?.name ?? `#${tokenId}`,
     description: meta?.description ?? "",
     creator,
@@ -231,30 +234,19 @@ export async function generateMetadata({
 }): Promise<Metadata> {
   const { handle, tokenId } = await params
   const data = await getTokenPageData(handle, tokenId)
-  if (data.notFound) {
-    return { title: `Token not found | ${SITE_TITLE}` }
-  }
+  if (data.missing) return { title: "Token not found" }
   // ENS name where one is indexed; falls back to the shortened address.
   const creator = data.creator
     ? await resolveDisplayName(data.creator).catch(() => data.creatorHandle)
     : "Unknown"
-  const ogTitle = `${data.title} by ${creator} | ${SITE_TITLE}`
-  const description = data.description || `${data.title} by ${creator}`
-  return {
-    title: `${data.title} by ${creator}`,
-    description,
-    openGraph: {
-      title: ogTitle,
-      description,
-      images: [data.imageUrl],
-    },
-    twitter: {
-      card: "summary_large_image",
-      title: ogTitle,
-      description,
-      images: [data.imageUrl],
-    },
-  }
+  const title = `${data.title} by ${creator}`
+  return pageMetadata({
+    title,
+    shareTitle: `${title} | ${SITE_TITLE}`,
+    description: summary(data.description, title),
+    path: `/${data.contract.toLowerCase()}/${tokenId}`,
+    image: shareImage(data.imageUrl),
+  })
 }
 
 export default async function TokenPage({
@@ -263,6 +255,11 @@ export default async function TokenPage({
   params: Params
 }) {
   const { handle, tokenId } = await params
+
+  // generateMetadata shares this read, so checking before the crawler branch
+  // costs nothing and lets search engines see the 404.
+  const data = await getTokenPageData(handle, tokenId)
+  if (data.missing) notFound()
 
   // Crawlers (Twitterbot, Discord, Slack, etc.) only need OG metadata.
   // `generateMetadata` already produced the title + description + image
@@ -275,22 +272,6 @@ export default async function TokenPage({
     return (
       <div className={s.page}>
         <p className={s.empty}>Loading token…</p>
-      </div>
-    )
-  }
-
-  const data = await getTokenPageData(handle, tokenId)
-
-  // Non-existent token (e.g. an auction id pasted into the token slot) →
-  // a clear "not found" instead of a blank artwork shell.
-  if (data.notFound) {
-    return (
-      <div className={s.page}>
-        <header className={s.head}><h1>Token not found</h1></header>
-        <p className={s.empty}>
-          Token #{tokenId} doesn&rsquo;t exist on contract {data.contract}.{" "}
-          <Link prefetch={false} href="/works" className={s.text}>All works</Link>
-        </p>
       </div>
     )
   }

@@ -5,7 +5,7 @@
 
 import {type ReactNode} from "react"
 
-const META = "text-[10px] font-mono uppercase tracking-wider text-gray-400"
+const META = "text-[11px] font-mono uppercase tracking-wider text-gray-400"
 
 export type WindowState = "upcoming" | "live" | "ended"
 
@@ -40,7 +40,7 @@ export function HomageScheduleCard({rows, empty}: {rows: ScheduleRow[]; empty?: 
                 </span>
               </div>
               <p className="pl-3.5 text-[11px] font-mono tabular-nums text-fg-muted">{r.time}</p>
-              <p className="pl-3.5 text-[10px] font-mono text-gray-500">{r.detail}</p>
+              <p className="pl-3.5 text-[11px] font-mono text-gray-500">{r.detail}</p>
             </li>
           ))}
         </ul>

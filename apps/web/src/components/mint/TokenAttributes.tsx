@@ -25,12 +25,12 @@ export function TokenAttributes({ metadata }: { metadata: Record<string, unknown
 
   return (
     <section className="py-5 border-b border-gray-100">
-      <h2 className="text-[10px] font-mono uppercase tracking-wider text-gray-400 mb-3">Attributes</h2>
+      <h2 className="text-[11px] font-mono uppercase tracking-wider text-gray-400 mb-3">Attributes</h2>
       <div className="grid grid-cols-2 gap-2">
         {attributes.map((a, i) => (
           <div key={i} className="rounded border border-gray-200 px-3 py-2">
             <div
-              className="text-[9px] font-mono uppercase tracking-wider text-gray-400 truncate"
+              className="text-[11px] font-mono uppercase tracking-wider text-gray-400 truncate"
               title={a.trait_type ?? undefined}
             >
               {a.trait_type ?? "—"}

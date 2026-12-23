@@ -1,3 +1,4 @@
+import { pageMetadata } from "@/lib/page-metadata"
 import type { Metadata } from "next"
 import Link from "next/link"
 import { ipfsToHttp } from "@pin/shared"
@@ -16,11 +17,11 @@ import { MINT_COLLECTIONS } from "@/lib/mint-collections"
 import { getCollectionTokens, getMintSnapshot } from "@/lib/mint-onchain"
 import s from "@/components/discovery/pages.module.css"
 
-export const metadata: Metadata = {
+export const metadata = pageMetadata({
   title: "Releases",
-  description:
-    "Selected projects and recent collections on PND.",
-}
+  description: "Selected projects and recent collections on PND.",
+  path: "/collections",
+})
 
 export const revalidate = 3600
 

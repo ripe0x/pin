@@ -13,8 +13,8 @@
   --color-gray-100: #F2F2F2;
   --color-gray-200: #E6E6E6;
   --color-gray-300: #CCCCCC;
-  --color-gray-400: #999999;
-  --color-gray-500: #808080;
+  --color-gray-400: #717171;
+  --color-gray-500: #6B6B6B;
   --color-gray-600: #666666;
   --color-gray-700: #4D4D4D;
   --color-gray-800: #333333;
@@ -27,7 +27,7 @@
   --color-surface-muted: #F2F2F2;
   --color-fg: #000000;
   --color-fg-muted: #666666;
-  --color-fg-subtle: #999999;
+  --color-fg-subtle: #717171;
   --color-border: #E6E6E6;
   --color-border-strong: #999999;
 
@@ -73,7 +73,7 @@
   --color-surface-muted: #1C1C1C;
   --color-fg: #F5F5F5;
   --color-fg-muted: #9E9E9E;
-  --color-fg-subtle: #6E6E6E;
+  --color-fg-subtle: #8C8C8C;
   --color-border: #262626;
   --color-border-strong: #3A3A3A;
 
@@ -88,8 +88,8 @@
        gray-100 (subtle surface bg)   F2F2F2 → 1C1C1C
        gray-200 (subtle border)       E6E6E6 → 262626
        gray-300 (mid border)          CCCCCC → 303030
-       gray-400 (placeholder, subtle) 999999 → 6E6E6E
-       gray-500 (tertiary text)       808080 → 858585
+       gray-400 (placeholder, subtle) 717171 → 8C8C8C
+       gray-500 (tertiary text)       6B6B6B → 949494
        gray-600 (secondary text)      666666 → 9E9E9E  (lighter for legibility)
        gray-700 (strong secondary)    4D4D4D → B8B8B8
        gray-800 (near-fg text)        333333 → D0D0D0
@@ -99,8 +99,8 @@
   --color-gray-100: #1C1C1C;
   --color-gray-200: #262626;
   --color-gray-300: #303030;
-  --color-gray-400: #6E6E6E;
-  --color-gray-500: #858585;
+  --color-gray-400: #8C8C8C;
+  --color-gray-500: #949494;
   --color-gray-600: #9E9E9E;
   --color-gray-700: #B8B8B8;
   --color-gray-800: #D0D0D0;

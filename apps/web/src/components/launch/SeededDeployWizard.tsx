@@ -265,13 +265,13 @@ export function SeededDeployWizard({ descriptor }: { descriptor: LaunchDescripto
         )}
 
         <div className="rounded-lg border border-gray-200 p-4 space-y-2">
-          <p className="text-[10px] font-mono uppercase tracking-wider text-gray-400">
+          <p className="text-[11px] font-mono uppercase tracking-wider text-gray-400">
             You will own this collection
           </p>
           <p className="text-xs font-mono break-all">{address}</p>
           <button
             type="button"
-            className="text-[10px] font-mono uppercase tracking-wider text-gray-500 underline hover:text-fg"
+            className="text-[11px] font-mono uppercase tracking-wider text-gray-500 underline hover:text-fg"
             onClick={() => setShowAdvancedOwner((v) => !v)}
           >
             {showAdvancedOwner ? "Hide advanced" : "Advanced: use a different owner (e.g. a Safe)"}
@@ -299,7 +299,7 @@ export function SeededDeployWizard({ descriptor }: { descriptor: LaunchDescripto
           <label className={LABEL}>Renderer address (advanced)</label>
           <button
             type="button"
-            className="text-[10px] font-mono uppercase tracking-wider text-gray-500 underline hover:text-fg"
+            className="text-[11px] font-mono uppercase tracking-wider text-gray-500 underline hover:text-fg"
             onClick={() => setShowAdvancedRenderer((v) => !v)}
           >
             {showAdvancedRenderer ? "Hide" : "Show / edit renderer address"}
@@ -317,7 +317,7 @@ export function SeededDeployWizard({ descriptor }: { descriptor: LaunchDescripto
               {codeCheck === "checking" ? "Checking…" : "Verify renderer has code"}
             </button>
             {codeCheck === "has-code" && (
-              <p className="text-[10px] font-mono text-green-600">Contract code found.</p>
+              <p className="text-[11px] font-mono text-green-600">Contract code found.</p>
             )}
             {codeCheck === "no-code" && (
               <p className={ERROR}>
@@ -360,7 +360,7 @@ export function SeededDeployWizard({ descriptor }: { descriptor: LaunchDescripto
 function ReviewRow({ label, value }: { label: string; value: string }) {
   return (
     <div className="flex items-baseline justify-between gap-4">
-      <span className="text-[10px] uppercase tracking-wider text-gray-400">{label}</span>
+      <span className="text-[11px] uppercase tracking-wider text-gray-400">{label}</span>
       <span className="truncate text-right">{value}</span>
     </div>
   )

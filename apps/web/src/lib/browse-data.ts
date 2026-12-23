@@ -4,7 +4,7 @@ import { formatEther } from "viem"
 import { sql } from "./db"
 import { INDEXER_SCHEMA } from "./indexer-schema"
 import { pageSize, type BrowseQuery, type Directory } from "./browse"
-import { browseStatement, directoryStatement, type BrowseRow } from "./browse-query"
+import { browseStatement, directoryStatement, listedArtistsStatement, type BrowseRow } from "./browse-query"
 import { preview, profile, type GalleryWork } from "./discovery"
 import { getDisplayMedia } from "./display-media"
 import { images, solitudeArtist, solitudeToken } from "./solitude-gallery"
@@ -33,6 +33,13 @@ async function checkDirectory() {
   } catch {
     return false
   }
+}
+
+/** Every artist in the /artists directory, for the sitemap. */
+export async function listedArtists(): Promise<string[]> {
+  if (!sql || process.env.INDEXER_DISABLED === "1") return []
+  const rows = await sql.unsafe<{ artist: string }[]>(listedArtistsStatement.text, listedArtistsStatement.values)
+  return rows.map((row) => row.artist)
 }
 
 async function loadPage(kind: Directory, query: BrowseQuery) {

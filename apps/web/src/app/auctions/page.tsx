@@ -1,4 +1,4 @@
-import type { Metadata } from "next"
+import { pageMetadata } from "@/lib/page-metadata"
 import Link from "next/link"
 import { formatEther } from "viem"
 import { Icon } from "@/components/artist-page/PageChrome"
@@ -15,12 +15,11 @@ const TITLE = "Auctions"
 const DESCRIPTION =
   "Open and recently settled auctions across PND’s artist-owned houses."
 
-export const metadata: Metadata = {
+export const metadata = pageMetadata({
   title: TITLE,
   description: DESCRIPTION,
-  openGraph: { title: TITLE, description: DESCRIPTION, type: "website" },
-  twitter: { card: "summary_large_image", title: TITLE, description: DESCRIPTION },
-}
+  path: "/auctions",
+})
 
 // Listings read live production data; keep the shell dynamic so a stale
 // build artifact never freezes them.
@@ -38,14 +37,25 @@ type Lot = {
   status: string
 }
 
-type Search = Promise<{ view?: string; sort?: string }>
+const PER_PAGE = 48
+
+type Search = Promise<{ view?: string; sort?: string; page?: string }>
 
 export default async function AuctionsPage({ searchParams }: { searchParams: Search }) {
-  const { view, sort } = await searchParams
+  const { view, sort, page: rawPage } = await searchParams
   const settled = view === "settled"
   const byPrice = !settled && sort === "price"
-  const lots = await (settled ? settledLots() : openLots())
-  if (lots && byPrice) lots.sort((a, b) => Number(BigInt(a.priceWei) - BigInt(b.priceWei)))
+  const all = await (settled ? settledLots() : openLots())
+  if (all && byPrice) all.sort((a, b) => Number(BigInt(a.priceWei) - BigInt(b.priceWei)))
+  const last = Math.max(1, Math.ceil((all?.length ?? 0) / PER_PAGE))
+  const page = Math.min(last, Math.max(1, Math.floor(Number(rawPage)) || 1))
+  const lots = all && all.slice((page - 1) * PER_PAGE, page * PER_PAGE)
+  const pageHref = (to: number) => {
+    const query = new URLSearchParams({
+      ...(settled && { view: "settled" }), ...(byPrice && { sort: "price" }), ...(to > 1 && { page: String(to) }),
+    }).toString()
+    return query ? `/auctions?${query}` : "/auctions"
+  }
 
   return (
     <div className={s.page}>
@@ -56,7 +66,7 @@ export default async function AuctionsPage({ searchParams }: { searchParams: Sea
             <Link prefetch={false} href="/auctions" aria-current={settled ? undefined : "page"}>Open</Link>
             <Link prefetch={false} href="/auctions?view=settled" aria-current={settled ? "page" : undefined}>Recently settled</Link>
           </div>
-          {!settled && lots && lots.length > 1 && (
+          {!settled && all && all.length > 1 && (
             <Link prefetch={false} className={s.sort} href={byPrice ? "/auctions" : "/auctions?sort=price"}>
               {byPrice ? "Ending soonest" : "Sort by price"}
             </Link>
@@ -72,7 +82,7 @@ export default async function AuctionsPage({ searchParams }: { searchParams: Sea
         <div className={s.records}>
           <div className={s.recordHead} aria-hidden="true">
             <span>Work</span>
-            <span>Artist</span>
+            <span>Artist or seller</span>
             <span>{settled ? "Settled" : "Ends"}</span>
             <span>{settled ? "Winning bid" : "Price"}</span>
           </div>
@@ -80,7 +90,7 @@ export default async function AuctionsPage({ searchParams }: { searchParams: Sea
             <div className={s.record} key={lot.key}>
               <Link href={lot.href} prefetch={false} className={s.title}>
                 <span className={s.thumb}>
-                  <Artwork media={lot.media} alt={lot.title} className="h-full w-full object-contain object-left" />
+                  <Artwork media={lot.media} alt="" className="h-full w-full object-contain" />
                 </span>
                 <span>{lot.title}</span>
               </Link>
@@ -102,6 +112,13 @@ export default async function AuctionsPage({ searchParams }: { searchParams: Sea
             </div>
           ))}
         </div>
+      )}
+      {last > 1 && (
+        <nav className={s.pager} aria-label="Pages">
+          {page > 1 && <Link href={pageHref(page - 1)} prefetch={false} rel="prev"><Icon name="arrow" angle={180} /> Previous</Link>}
+          <span aria-current="page">Page {page} of {last}</span>
+          {page < last && <Link href={pageHref(page + 1)} prefetch={false} rel="next">Next <Icon name="arrow" /></Link>}
+        </nav>
       )}
 
       <details className={s.guide}>

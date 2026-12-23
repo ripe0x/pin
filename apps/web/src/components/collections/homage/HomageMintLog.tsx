@@ -124,9 +124,9 @@ export function HomageMintLog({
 
   return (
     <div className="flex flex-col gap-2">
-      <p className="text-[10px] font-mono uppercase tracking-wider text-gray-400">Mint history</p>
+      <p className="text-[11px] font-mono uppercase tracking-wider text-gray-400">Mint history</p>
       {mints.length === 0 && (
-        <p className="text-[10px] font-mono uppercase tracking-wider text-gray-400">No mints yet.</p>
+        <p className="text-[11px] font-mono uppercase tracking-wider text-gray-400">No mints yet.</p>
       )}
       {mints.length > 0 && (
         <ul className="flex flex-col">
@@ -156,7 +156,7 @@ export function HomageMintLog({
                       Homage to Punk {m.tokenId}
                     </Link>
                   </p>
-                  <p className="truncate text-[10px] font-mono text-gray-400">
+                  <p className="truncate text-[11px] font-mono text-gray-400">
                     {m.timestamp !== undefined && (
                       <>{formatRelativeTime(m.timestamp, nowSeconds)}{" · "}</>
                     )}

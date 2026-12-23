@@ -53,7 +53,7 @@ export function HomageAllowlistLookup() {
 
   return (
     <div className="space-y-2">
-      <p className="text-[10px] font-mono uppercase tracking-wider text-gray-400">
+      <p className="text-[11px] font-mono uppercase tracking-wider text-gray-400">
         Allowlist lookup · all punk holders + curated list
       </p>
       <div className="flex items-center gap-2">
@@ -72,13 +72,13 @@ export function HomageAllowlistLookup() {
         <button
           onClick={() => void check()}
           disabled={busy || !input.trim()}
-          className="text-[10px] font-mono font-medium uppercase tracking-wider px-3 py-2 border border-gray-200 text-gray-500 hover:text-fg hover:border-gray-400 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+          className="text-[11px] font-mono font-medium uppercase tracking-wider px-3 py-2 border border-gray-200 text-gray-500 hover:text-fg hover:border-gray-400 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
         >
           {busy ? "…" : "Check"}
         </button>
       </div>
       {result && (
-        <p className="text-[10px] font-mono uppercase tracking-wider tabular-nums">
+        <p className="text-[11px] font-mono uppercase tracking-wider tabular-nums">
           {result.listed ? (
             <span className="text-status-available">{result.who} is on the allowlist</span>
           ) : (
@@ -86,7 +86,7 @@ export function HomageAllowlistLookup() {
           )}
         </p>
       )}
-      {err && <p className="text-[10px] font-mono text-gray-400">{err}</p>}
+      {err && <p className="text-[11px] font-mono text-gray-400">{err}</p>}
     </div>
   )
 }

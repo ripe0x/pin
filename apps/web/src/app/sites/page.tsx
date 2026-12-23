@@ -1,4 +1,4 @@
-import type { Metadata } from "next"
+import { pageMetadata } from "@/lib/page-metadata"
 import { Faq } from "@/components/sites/Faq"
 import { DeployButtons } from "@/components/sites/DeployButtons"
 import "./sites.css"
@@ -9,12 +9,11 @@ const title = "Your own site"
 const description =
   "Run a site on your own domain. Collectors can bid on your site and on PND through the same auction house on Ethereum."
 
-export const metadata: Metadata = {
+export const metadata = pageMetadata({
   title,
   description,
-  openGraph: { title, description, type: "website" },
-  twitter: { card: "summary_large_image", title, description },
-}
+  path: "/sites",
+})
 
 export default function SitesPage() {
   return (

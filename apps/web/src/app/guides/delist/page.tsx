@@ -1,20 +1,15 @@
+import { pageMetadata } from "@/lib/page-metadata"
 import { ToolHeader, ToolPage } from "@/components/artist-page/ToolPage"
-import type { Metadata } from "next"
 
 const TITLE = "Cancel marketplace listings"
 const DESCRIPTION =
   "How the bulk delist tool works across Foundation and SuperRare, which listings it can cancel, and what the tool costs (gas only, no fees)."
 
-export const metadata: Metadata = {
+export const metadata = pageMetadata({
   title: TITLE,
   description: DESCRIPTION,
-  openGraph: { title: TITLE, description: DESCRIPTION, type: "website" },
-  twitter: {
-    card: "summary_large_image",
-    title: TITLE,
-    description: DESCRIPTION,
-  },
-}
+  path: "/guides/delist",
+})
 
 export default function DelistGuidePage() {
   return (

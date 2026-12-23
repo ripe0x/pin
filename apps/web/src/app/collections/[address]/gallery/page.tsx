@@ -19,25 +19,25 @@ type Params = Promise<{ address: string }>
 export async function generateMetadata({ params }: { params: Params }): Promise<Metadata> {
   const { address } = await params
   if (!isAddress(address)) return { title: "Collection" }
+  if (!(await detectHomageMinter(address as Address, PND_CHAIN_ID))) notFound()
   const c = await getCollection(address as Address)
-  return { title: c ? `${c.name} — full collection` : "Collection" }
+  return { title: c ? `${c.name}: full collection` : "Collection" }
 }
 
 export default async function HomageGalleryPage({ params }: { params: Params }) {
   const { address } = await params
   if (!isAddress(address)) notFound()
   const addr = address as Address
+  if (!(await detectHomageMinter(addr, PND_CHAIN_ID))) notFound()
   const c = await getCollection(addr)
   if (!c) notFound()
-  const homageMinter = await detectHomageMinter(addr, PND_CHAIN_ID)
-  if (!homageMinter) notFound()
 
   const mintedIds = await getHomageMintedIds(addr, 10_000)
 
   return (
     <div className="dark homage-terminal collection-homage-skin">
       <header className="px-6 pb-6 pt-24 lg:px-12 lg:pb-8 lg:pt-32">
-        <nav className="mb-6 text-[10px] font-mono uppercase tracking-wider text-gray-400 lg:mb-8">
+        <nav aria-label="Breadcrumb" className="mb-6 text-[11px] font-mono uppercase tracking-wider text-gray-400 lg:mb-8">
           <Link href={`/collections/${addr}`} className="hover:text-fg">
             ← {c.name}
           </Link>

@@ -48,12 +48,12 @@ function WriteStep({
     <div className="rounded border border-gray-200 p-3 space-y-2">
       <div className="flex items-start justify-between gap-3">
         <div className="space-y-0.5 min-w-0">
-          <p className="text-[10px] font-mono uppercase tracking-wider text-gray-400">Step {step}</p>
+          <p className="text-[11px] font-mono uppercase tracking-wider text-gray-400">Step {step}</p>
           <p className="text-sm font-medium">{title}</p>
           <p className="text-xs text-gray-500 leading-relaxed">{description}</p>
         </div>
         {done && (
-          <span className="shrink-0 text-[10px] font-mono uppercase tracking-wider text-status-available">
+          <span className="shrink-0 text-[11px] font-mono uppercase tracking-wider text-status-available">
             Done ✓
           </span>
         )}
@@ -172,7 +172,7 @@ export function ActivationQueue({
 
       <div className="rounded border border-gray-200 p-3 space-y-2">
         <div className="space-y-0.5">
-          <p className="text-[10px] font-mono uppercase tracking-wider text-gray-400">Step 2</p>
+          <p className="text-[11px] font-mono uppercase tracking-wider text-gray-400">Step 2</p>
           <p className="text-sm font-medium">Per-wallet limit</p>
           <p className="text-xs text-gray-500 leading-relaxed">
             Maximum tokens any one wallet may mint while the cap is set. 0
@@ -208,7 +208,7 @@ export function ActivationQueue({
         </div>
         {capInput.trim() !== "" && !capValid && <p className={ERROR}>Enter a whole number, 0 or more.</p>}
         {derived && (
-          <p className="text-[10px] font-mono text-gray-400">
+          <p className="text-[11px] font-mono text-gray-400">
             Active cap: {derived.cap === "0" ? "no limit" : derived.cap}
           </p>
         )}
@@ -218,7 +218,7 @@ export function ActivationQueue({
       {gateSet && (
         <div className="rounded border border-gray-200 p-3 space-y-2">
           <div className="space-y-0.5">
-            <p className="text-[10px] font-mono uppercase tracking-wider text-gray-400">Remove the gate</p>
+            <p className="text-[11px] font-mono uppercase tracking-wider text-gray-400">Remove the gate</p>
             <p className="text-xs text-gray-500 leading-relaxed">
               Resets the allowlist root to zero. The mint opens to anyone,
               subject to any other sale settings.

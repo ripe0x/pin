@@ -62,7 +62,7 @@ function Cell({
     <div className={`group relative aspect-square overflow-hidden bg-gray-100 dark:bg-bg ${span}`}>
       {src ? (
         // eslint-disable-next-line @next/next/no-img-element
-        <img src={src} alt={`Homage to Punk ${id}`} className="h-full w-full object-cover" />
+        <img src={src} alt={minted ? "" : `Homage to Punk ${id}`} className="h-full w-full object-cover" />
       ) : (
         <div className="h-full w-full animate-pulse bg-gray-100 dark:bg-bg" />
       )}
@@ -71,6 +71,7 @@ function Cell({
   return minted ? (
     <Link
       href={`/collections/${collection}/${id}`}
+      aria-label={`Homage to Punk ${id}`}
       className={`block outline-none focus-visible:ring-2 focus-visible:ring-white/40 ${span}`}
     >
       {art}
@@ -119,7 +120,7 @@ export function HomageField({
   return (
     <div className="border-y border-gray-200">
       <div className="flex items-center justify-between px-6 py-3 lg:px-12">
-        <span className="font-mono text-[10px] uppercase tracking-wider text-gray-400">{label}</span>
+        <span className="font-mono text-[11px] uppercase tracking-wider text-gray-400">{label}</span>
       </div>
       {/* Auto-fill masonry with a featured 2x2 lead cell — the varying tile size
           the generic field had. Only feature when there's enough to fill around it. */}
@@ -160,7 +161,7 @@ export function HomageField({
         <div className="flex items-center gap-4">
           <Link
             href={mintHref ?? "#mint-instrument"}
-            className="font-mono text-[10px] uppercase tracking-wider text-gray-400 underline decoration-dotted underline-offset-4 hover:text-gray-300"
+            className="font-mono text-[11px] uppercase tracking-wider text-gray-400 underline decoration-dotted underline-offset-4 py-1.5 hover:text-gray-500"
           >
             Mint
           </Link>
@@ -168,7 +169,7 @@ export function HomageField({
             <button
               type="button"
               onClick={() => setExpanded((v) => !v)}
-              className="font-mono text-[10px] uppercase tracking-wider text-gray-400 underline decoration-dotted underline-offset-4 hover:text-gray-300"
+              className="font-mono text-[11px] uppercase tracking-wider text-gray-400 underline decoration-dotted underline-offset-4 py-1.5 hover:text-gray-500"
             >
               {expanded ? "Collapse" : "Expand"}
             </button>
@@ -176,18 +177,18 @@ export function HomageField({
           {viewAllHref && (
             <Link
               href={viewAllHref}
-              className="font-mono text-[10px] uppercase tracking-wider text-gray-400 underline decoration-dotted underline-offset-4 hover:text-gray-300"
+              className="font-mono text-[11px] uppercase tracking-wider text-gray-400 underline decoration-dotted underline-offset-4 py-1.5 hover:text-gray-500"
             >
               View full collection
             </Link>
           )}
         </div>
-        <span className="font-mono text-[10px] uppercase tracking-wider text-gray-400">
+        <span className="font-mono text-[11px] uppercase tracking-wider text-gray-400">
           {minted} / {supply} minted
         </span>
       </div>
       {mintedIds.length === 0 && (
-        <p className="px-6 py-3 font-mono text-[10px] uppercase tracking-wider text-gray-400 lg:px-12">
+        <p className="px-6 py-3 font-mono text-[11px] uppercase tracking-wider text-gray-400 lg:px-12">
           No mints found yet in the scanned window.
         </p>
       )}

@@ -259,7 +259,7 @@ export function DeployStep({
         <dl className="divide-y divide-gray-200 rounded border border-gray-200 text-xs">
           {summary.map((row) => (
             <div key={row.label} className="flex items-baseline justify-between gap-4 px-3 py-2">
-              <dt className="text-[10px] font-mono uppercase tracking-wider text-gray-400">
+              <dt className="text-[11px] font-mono uppercase tracking-wider text-gray-400">
                 {row.label}
               </dt>
               <dd className="truncate text-right font-mono">{row.value}</dd>

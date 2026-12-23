@@ -247,7 +247,7 @@ function ReleaseState({ release, now }: { release: VenueRelease; now: number }) 
   const dateSec = release.mintStart > 0 ? release.mintStart : null
 
   return (
-    <div className="flex items-center justify-between gap-3 text-[10px] font-mono uppercase tracking-wider">
+    <div className="flex items-center justify-between gap-3 text-[11px] font-mono uppercase tracking-wider">
       <span className={status === SurfaceStatus.Open ? "text-status-available" : "text-gray-500"}>
         {label}
       </span>

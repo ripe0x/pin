@@ -15,6 +15,8 @@
  * disclose that overpayment tips the artist.
  */
 
+import { mintQuantity } from "@/lib/mint-quantity"
+import { QuantityInput } from "@/components/mint/QuantityInput"
 import { useEffect, useState } from "react"
 import { useRouter } from "next/navigation"
 import { formatEther } from "viem"
@@ -113,7 +115,8 @@ export function MintEditionCTA({
   const isOpen = ready && nowSec < Number(closeAt)
 
   const [amount, setAmount] = useState(1)
-  const amountValid = Number.isInteger(amount) && amount >= 1
+  const quantity = mintQuantity(amount, null, 0n)
+  const amountValid = quantity.valid
 
   const { data: balance } = useBalance({
     address,
@@ -186,7 +189,7 @@ export function MintEditionCTA({
                     : "bg-emerald-500 animate-pulse"
               }`}
             />
-            <span className="text-[10px] font-mono uppercase tracking-wider text-gray-500">
+            <span className="text-[11px] font-mono uppercase tracking-wider text-gray-500">
               {!ready ? "Checking mint status…" : isClosed ? "Mint closed" : "Open edition"}
             </span>
           </div>
@@ -194,7 +197,7 @@ export function MintEditionCTA({
           {isOpen && (
             <div className="flex items-end justify-between gap-6">
               <div className="space-y-1">
-                <p className="text-[10px] font-mono uppercase tracking-wider text-gray-400">
+                <p className="text-[11px] font-mono uppercase tracking-wider text-gray-400">
                   Price
                 </p>
                 <p className="text-2xl font-mono font-medium tabular-nums tracking-tight leading-none">
@@ -211,7 +214,7 @@ export function MintEditionCTA({
                 </p>
               </div>
               <div className="text-right space-y-1">
-                <p className="text-[10px] font-mono uppercase tracking-wider text-gray-400">
+                <p className="text-[11px] font-mono uppercase tracking-wider text-gray-400">
                   Closes in
                 </p>
                 <p className="text-sm font-mono tabular-nums leading-none">
@@ -236,31 +239,18 @@ export function MintEditionCTA({
           {isOpen && !(isSuccess && txHash) && (
             <>
               {/* Quantity */}
-              <label className="block">
-                <span className="sr-only">Number of copies to mint</span>
-                <div className="flex items-stretch border border-gray-200 focus-within:border-gray-400 transition-colors">
-                  <input
-                    type="number"
-                    min={1}
-                    step={1}
-                    inputMode="numeric"
-                    value={amount}
-                    onChange={(e) => {
-                      const n = parseInt(e.target.value, 10)
-                      setAmount(Number.isNaN(n) ? 0 : n)
-                    }}
-                    disabled={isPending}
-                    className="flex-1 px-3 py-3 text-sm font-mono tabular-nums outline-none disabled:opacity-40"
-                  />
-                  <span className="flex items-center px-3 text-[11px] font-mono uppercase tracking-wider text-gray-400 border-l border-gray-200">
-                    {amount === 1 ? "copy" : "copies"}
-                  </span>
-                </div>
-              </label>
+              <QuantityInput
+                label="Number of copies to mint"
+                value={amount}
+                onChange={setAmount}
+                message={quantity.message}
+                disabled={isPending}
+                unit={amount === 1 ? "copy" : "copies"}
+              />
 
               {balance && (
                 <div className="flex justify-end">
-                  <span className="text-[10px] font-mono uppercase tracking-wider text-gray-400 tabular-nums">
+                  <span className="text-[11px] font-mono uppercase tracking-wider text-gray-400 tabular-nums">
                     Balance: {Number(formatEther(balance.value)).toFixed(3)} ETH
                   </span>
                 </div>
@@ -302,7 +292,7 @@ export function MintEditionCTA({
                 </button>
               )}
 
-              <p className="text-[10px] font-mono text-gray-400 leading-relaxed">
+              <p className="text-[11px] font-mono text-gray-400 leading-relaxed">
                 Price tracks the network base fee and can move. Any overpayment
                 goes to the artist (no refund).
               </p>
