@@ -38,8 +38,10 @@ function Placeholder({ alt, className }: { alt: string; className?: string }) {
     <div
       role="img"
       aria-label={`${alt} preview unavailable`}
-      className={cx("h-full w-full bg-gray-100", className)}
-    />
+      className={cx("@container flex h-full w-full items-center justify-center overflow-hidden bg-gray-100 text-center text-xs text-gray-600", className)}
+    >
+      <span aria-hidden className="hidden p-2 @min-[7rem]:block">Preview unavailable</span>
+    </div>
   )
 }
 

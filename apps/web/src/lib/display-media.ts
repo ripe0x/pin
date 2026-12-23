@@ -8,14 +8,13 @@
 // server-only enforced.
 import { chooseDisplayMedia as chooseDisplayMediaCore } from "@pnd/media"
 import type { DisplayMedia as CoreMedia, DisplayRef } from "@pnd/media"
+import { inlineMediaUrl } from "./inline-media-url"
 import type { MediaDelivery } from "./media-delivery"
 import type { TokenMetadataMedia } from "./indexer-queries"
 
 export type DisplayMedia = CoreMedia & { thumbnailKey?: string }
 
-function tokenMediaUrl(ref: DisplayRef): string {
-  return `/api/media/token/${encodeURIComponent(ref.contract)}/${encodeURIComponent(ref.tokenId)}`
-}
+const tokenMediaUrl = (ref: DisplayRef, uri: string) => inlineMediaUrl(ref.contract, ref.tokenId, uri)
 
 /**
  * Picks what to render for one token: a ready delivery derivative first,

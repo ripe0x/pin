@@ -15,6 +15,7 @@ import {
   getMintSnapshot,
   getSeatStates,
 } from "@/lib/mint-onchain"
+import { OptimizedImage } from "@/components/OptimizedImage"
 import { Icon } from "@/components/artist-page/PageChrome"
 import { mintLine } from "@/lib/discovery"
 import s from "@/components/discovery/pages.module.css"
@@ -131,8 +132,7 @@ export default async function MintCollectionPage({ params }: { params: Params })
         <div className={s.sheets}>
           {tokens.map((t) => (
             <Link key={t.tokenId} href={`/mint/${contract}/${t.tokenId}`} prefetch={false}>
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={t.imageUrl} alt={`${desc.name} #${t.tokenId}`} loading="lazy" />
+              <OptimizedImage src={t.imageUrl} alt={`${desc.name} #${t.tokenId}`} width={800} />
               <span>#{t.tokenId} <Icon name="arrow" /></span>
             </Link>
           ))}

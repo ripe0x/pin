@@ -20,7 +20,7 @@ export type DisplayRef = { contract: string; tokenId: string }
 
 export type ChooseDisplayMediaOptions = {
   /** Builds the URL that serves an inline `data:` image outside page HTML. */
-  inlineUrl: (ref: DisplayRef) => string
+  inlineUrl: (ref: DisplayRef, uri: string) => string
 }
 
 
@@ -75,7 +75,7 @@ export function chooseDisplayMedia(
     // No still frame for a non-image data URI (an inline generative HTML
     // tokenURI, for example).
     if (!mime.startsWith("image/")) return { kind: "none" }
-    return { kind: "image", src: opts.inlineUrl(ref), width: null, height: null }
+    return { kind: "image", src: opts.inlineUrl(ref, trimmed), width: null, height: null }
   }
 
   if (lower.startsWith("http://") || lower.startsWith("https://")) {

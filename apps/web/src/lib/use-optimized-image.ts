@@ -5,34 +5,39 @@ import { useIpfsGatewayFallback } from "./use-ipfs-fallback"
 import { optimizeImageUrl } from "./optimize-image-url"
 
 /**
- * Below this requested width, treat the proxy as the only attempt: if
- * weserv refuses (e.g. >71-megapixel arweave source), do NOT fall back
- * to the raw URL — that would download the full original (often tens of
- * MB) just to render at a thumbnail size. Show a placeholder instead.
+ * Below this requested width the image is one of many in a grid, strip or
+ * list, so the proxy is the only attempt: if weserv refuses (e.g. a
+ * >71-megapixel arweave source), do NOT fall back to the raw URL. That
+ * would download a full original, often 10 MB or more, for one tile. The
+ * caller shows a placeholder until the worker stores a derivative.
  *
- * Above this width the raw fallback is allowed because the image IS the
- * primary content (gallery tile) and the user is expecting a real
- * picture even if it's heavy.
+ * At or above this width the image is the page's main work, so a heavy
+ * original beats no picture.
  */
-const THUMBNAIL_WIDTH_THRESHOLD = 200
+const MAIN_WORK_WIDTH = 1000
+
+/**
+ * How long a resized tile may load once it is on screen before the next
+ * source gets a turn. A cold resize of a large original takes about 8 s.
+ */
+const TILE_TIMEOUT_MS = 15_000
 
 /**
  * Image source hook for grid tiles. Layers fallbacks differently
  * depending on whether the caller wants a thumbnail or a full tile.
  *
- * **Tile mode** (width ≥ 200):
+ * **Main work** (width ≥ 1000):
  *  1. weserv-optimized WebP — small, ~95% lighter than raw.
  *  2. If weserv errors, try the raw gateway URL.
  *  3. If raw errors and it's an IPFS URL, rotate gateway.
  *  4. Otherwise `failed` flips true → caller renders a placeholder.
  *
- * **Thumbnail mode** (width < 200):
+ * **Tile** (width < 1000):
  *  1. weserv-optimized WebP.
- *  2. If weserv errors and it's an IPFS URL, skip raw, rotate gateway,
+ *  2. If weserv errors or stalls on an IPFS or Arweave URL, skip raw, rotate gateway,
  *     try weserv on the new gateway.
- *  3. Otherwise `failed` flips true. Critically, we do NOT fall back
- *     to the raw URL for thumbnails — the raw original is often tens
- *     of MB and would be wasted on a 40-pixel display.
+ *  3. Otherwise `failed` flips true, never the raw URL. PND's own inline
+ *     images are the exception: they are small enough to serve as is.
  *
  * Non-proxyable URLs (`data:`, on-chain SVG, video, unknown hosts) flow
  * through unchanged — `optimizeImageUrl` returns them as-is.
@@ -65,12 +70,12 @@ export function useOptimizedImage(initialUrl: string, width = 800) {
   const proxyApplied = useProxy && optimized !== rawSrc
   const displaySrc = useProxy ? optimized : rawSrc
 
-  const isThumbnail = width < THUMBNAIL_WIDTH_THRESHOLD
+  const isThumbnail = width < MAIN_WORK_WIDTH && !rawSrc.startsWith("/")
 
   const onError = useCallback(() => {
     if (proxyApplied) {
       if (isThumbnail) {
-        // Skip raw — see THUMBNAIL_WIDTH_THRESHOLD docstring. Try the
+        // Skip raw — see MAIN_WORK_WIDTH. Try the
         // next IPFS gateway via proxy; if no rotation available, give
         // up and let the caller render a placeholder.
         const rotated = onRawError()
@@ -80,7 +85,7 @@ export function useOptimizedImage(initialUrl: string, width = 800) {
       setUseProxy(false)
       return
     }
-    // Tile mode, raw URL also failed. Ask the gateway-rotation hook
+    // The raw URL also failed. Ask the gateway-rotation hook
     // to try the next gateway. If it can't rotate, the cascade is
     // exhausted — flip `failed` so the caller renders a placeholder.
     const rotated = onRawError()
@@ -96,6 +101,26 @@ export function useOptimizedImage(initialUrl: string, width = 800) {
       onError()
     }
   }, [displaySrc, onError])
+
+  // A gateway can hold a request open for minutes without an error event.
+  // Start the clock when the tile is visible: lazy images load only then.
+  const canStall = proxyApplied && isThumbnail
+  useEffect(() => {
+    const img = imgRef.current
+    if (!canStall || !img || typeof IntersectionObserver === "undefined") return
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const observer = new IntersectionObserver(([entry]) => {
+      if (!entry.isIntersecting || timer) return
+      timer = setTimeout(() => {
+        if (!img.complete) onError()
+      }, TILE_TIMEOUT_MS)
+    })
+    observer.observe(img)
+    return () => {
+      observer.disconnect()
+      clearTimeout(timer)
+    }
+  }, [canStall, displaySrc, onError])
 
   return { src: displaySrc, onError, ref: imgRef, failed }
 }

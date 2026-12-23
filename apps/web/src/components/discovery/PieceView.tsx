@@ -1,6 +1,7 @@
 "use client"
 
 import { useEffect, useSyncExternalStore } from "react"
+import { OptimizedImage } from "@/components/OptimizedImage"
 import { OnchainArt } from "@/components/mint/OnchainArt"
 import { Art } from "@/components/artist-page/Art"
 import type { PageWork } from "@/lib/artist-page"
@@ -32,8 +33,7 @@ export function PieceArt({ image, program, title }: { image: string; program: st
       {(on && program) || !image ? (
         <OnchainArt imageUrl={image} animationUrl={program} title={title} />
       ) : (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img src={image} alt={title} />
+        <OptimizedImage src={image} alt={title} width={1600} loading="eager" />
       )}
     </div>
   )

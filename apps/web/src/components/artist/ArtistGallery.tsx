@@ -111,7 +111,7 @@ export function ArtistGallery({
 
   return (
     <div className="space-y-6">
-      <div className="columns-1 sm:columns-2 lg:columns-4 gap-6 [&>*]:mb-6 [&>*]:break-inside-avoid">
+      <div className="columns-2 lg:columns-4 gap-3 sm:gap-6 [&>*]:mb-3 sm:[&>*]:mb-6 [&>*]:break-inside-avoid">
         {items.map((item) => (
           <GalleryCard
             key={`${item.contract}:${item.tokenId}`}
@@ -162,7 +162,11 @@ function GalleryCard({ item }: { item: GalleryItem }) {
             <MuriTileBadge uriCount={item.muriUriCount} />
           </div>
         )}
-        {kind === "failed" ? null : kind === "video" ? (
+        {kind === "failed" ? (
+          <span className="absolute inset-0 flex items-center justify-center p-2 text-center text-xs text-gray-600">
+            Preview unavailable
+          </span>
+        ) : kind === "video" ? (
           <video
             src={videoSrc}
             className="block w-full h-auto"

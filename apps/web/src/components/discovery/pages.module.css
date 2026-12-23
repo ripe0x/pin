@@ -125,7 +125,7 @@
 }
 .tail small { color: var(--sub); }
 .spread { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: calc(.55 * var(--gap)); }
-.spread img { width: 100%; aspect-ratio: 1; object-fit: cover; display: block; }
+.spread :is(img, [role="img"]) { width: 100%; aspect-ratio: 1; object-fit: cover; display: block; }
 .spread.single { display: flex; justify-content: end; }
 .spread.single img { width: calc(50% - .275 * var(--gap)); }
 
@@ -160,7 +160,7 @@
 .intro p { margin: 0; }
 .intro small { display: block; margin-top: 1.4em; color: var(--sub); }
 .sheets { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--block) var(--gap); }
-.sheets img { width: 100%; aspect-ratio: 1; object-fit: cover; display: block; }
+.sheets :is(img, [role="img"]) { width: 100%; aspect-ratio: 1; object-fit: cover; display: block; }
 .sheets span { display: flex; align-items: center; gap: .75em; margin-top: 1em; }
 .sheets a:hover span { text-decoration: underline; text-underline-offset: .2em; }
 .end {
@@ -239,7 +239,7 @@
 .piece :is(img, iframe) { width: 100%; height: 100%; object-fit: contain; display: block; border: 0; }
 .strip { display: flex; flex-wrap: wrap; justify-content: center; gap: clamp(10px, .85vw, 24px); }
 .strip a { width: clamp(38px, 4.4vw, 88px); display: block; }
-.strip img { width: 100%; aspect-ratio: 1; object-fit: cover; display: block; }
+.strip :is(img, [role="img"]) { width: 100%; aspect-ratio: 1; object-fit: cover; display: block; }
 .strip a[aria-current] { outline: 1px solid currentColor; outline-offset: 4px; }
 .copy {
   min-width: 0;

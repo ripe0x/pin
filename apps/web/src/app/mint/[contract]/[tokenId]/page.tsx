@@ -1,6 +1,7 @@
 import type { Metadata } from "next"
 import Link from "next/link"
 import { notFound } from "next/navigation"
+import { OptimizedImage } from "@/components/OptimizedImage"
 import { Icon } from "@/components/artist-page/PageChrome"
 import { PieceArt, PlayButton } from "@/components/discovery/PieceView"
 import { LifecyclePanelSlot } from "@/components/mint/mint-slots"
@@ -71,8 +72,7 @@ export default async function MintPiecePage({ params }: { params: Params }) {
             {nearby.map((t) => (
               <Link key={t.tokenId} href={`/mint/${contract}/${t.tokenId}`} prefetch={false}
                 aria-current={t.tokenId === piece.tokenId ? "page" : undefined}>
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={t.imageUrl} alt={`${desc.name} #${t.tokenId}`} loading="lazy" />
+                <OptimizedImage src={t.imageUrl} alt={`${desc.name} #${t.tokenId}`} width={200} />
               </Link>
             ))}
           </nav>

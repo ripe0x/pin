@@ -3,13 +3,19 @@
 import { useThumbnailDemand } from "@/lib/use-thumbnail-demand"
 import { useEffect, useState } from "react"
 import { loadProgram, type PageWork } from "@/lib/artist-page"
+import { useOptimizedImage } from "@/lib/use-optimized-image"
 import { galleryDocument } from "@/lib/gallery-export-program"
 
-export function Still({ work }: { work: PageWork }) {
-  const [broken, fail] = useState("")
-  const thumbnailRef = useThumbnailDemand(work.thumbnailKey)
-  return work.img && broken !== work.img ? (
-    <img ref={thumbnailRef} alt={work.title} src={work.img} onError={() => fail(work.img)} referrerPolicy="no-referrer" />
+// `width` is the resize target: the main work by default, less in a strip.
+export function Still({ work, width = 1600 }: { work: PageWork; width?: number }) {
+  return <Picture key={work.img} work={work} width={width} />
+}
+
+function Picture({ work, width }: { work: PageWork; width: number }) {
+  const { src, onError, ref, failed } = useOptimizedImage(work.img, width)
+  const thumbnailRef = useThumbnailDemand(work.thumbnailKey, ref)
+  return work.img && !failed ? (
+    <img ref={thumbnailRef} alt={work.title} src={src} onError={onError} referrerPolicy="no-referrer" />
   ) : (
     <span ref={thumbnailRef} className="still-missing">{work.video ? "Video" : "Preview unavailable"}</span>
   )

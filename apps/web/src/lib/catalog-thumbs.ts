@@ -39,6 +39,7 @@ async function fetchContractThumbnails(
     SELECT DISTINCT ON (contract) contract,
       CASE WHEN image_url ILIKE 'data:%' AND length(image_url) > ${INLINE_LIMIT}
         THEN '/api/media/token/' || contract || '/' || token_id
+          || CASE WHEN image_url ILIKE 'data:image/svg%' THEN '' ELSE '?bitmap' END
         ELSE image_url
       END AS image_url
     FROM token_metadata
@@ -54,7 +55,7 @@ async function fetchContractThumbnails(
   return out
 }
 
-const cachedFetch = unstable_cache(fetchContractThumbnails, ["catalog-thumbs-v3"], {
+const cachedFetch = unstable_cache(fetchContractThumbnails, ["catalog-thumbs-v4"], {
   revalidate: THUMB_TTL_S,
   tags: ["catalog"],
 })

@@ -3,10 +3,12 @@ import { TokenCard } from "@/components/TokenCard"
 import { getCachedEnrichedPage } from "@/lib/artist-cache"
 import { getTokensByContractAndCreator } from "@/lib/contract-tokens"
 import { Artwork } from "@/components/media/Artwork"
-import { chooseDisplayMedia } from "@/lib/display-media"
+import { chooseDisplayMedia, getDisplayMedia, type DisplayMedia } from "@/lib/display-media"
 
 type Props = {
   tokens: DiscoveredToken[]
+  /** Stored previews by `contract:tokenId`; enrichment is the fallback. */
+  media: Map<string, DisplayMedia>
   /** Display name for the heading. Falls back to truncated address. */
   creatorDisplay?: string
 }
@@ -32,11 +34,11 @@ export async function MoreFromContractSection({
   })
   if (refs.length === 0) return null
 
-  const tokens = await getCachedEnrichedPage(refs)
-  return <MoreFromContract tokens={tokens} creatorDisplay={creatorDisplay} />
+  const [tokens, media] = await Promise.all([getCachedEnrichedPage(refs), getDisplayMedia(refs)])
+  return <MoreFromContract tokens={tokens} media={media} creatorDisplay={creatorDisplay} />
 }
 
-function MoreFromContract({ tokens, creatorDisplay }: Props) {
+function MoreFromContract({ tokens, media, creatorDisplay }: Props) {
   if (!tokens.length) return null
   const heading = creatorDisplay
     ? `More from ${creatorDisplay}`
@@ -50,6 +52,7 @@ function MoreFromContract({ tokens, creatorDisplay }: Props) {
       <ul className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-4">
         {tokens.map((token) => {
           const title = token.metadata?.name ?? `#${token.tokenId}`
+          const stored = media.get(`${token.contract.toLowerCase()}:${token.tokenId}`)
           const href = `/${token.contract}/${token.tokenId}`
           return (
             <li key={`${token.contract}:${token.tokenId}`}>
@@ -58,16 +61,14 @@ function MoreFromContract({ tokens, creatorDisplay }: Props) {
                 title={title}
               >
                 <div className="relative aspect-square overflow-hidden bg-gray-100">
-                  {token.mediaHttpUrl ? (
-                    <Artwork
-                      media={chooseDisplayMedia(
-                        { imageUrl: token.mediaHttpUrl, animationUrl: null },
-                        undefined,
-                        { contract: token.contract, tokenId: token.tokenId },
-                      )}
-                      alt={title}
-                    />
-                  ) : null}
+                  <Artwork
+                    media={stored && stored.kind !== "none" ? stored : chooseDisplayMedia(
+                      { imageUrl: token.mediaHttpUrl ?? null, animationUrl: null },
+                      undefined,
+                      { contract: token.contract, tokenId: token.tokenId },
+                    )}
+                    alt={title}
+                  />
                 </div>
               </TokenCard>
             </li>

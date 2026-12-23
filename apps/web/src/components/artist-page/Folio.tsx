@@ -129,7 +129,7 @@ export function Folio({ page }: { page: ArtistPage; editorial?: boolean }) {
                 aria-pressed={i === index}
                 onClick={() => move(i)}
               >
-                <Still work={w} />
+                <Still work={w} width={200} />
               </button>
             ))}
           </div>

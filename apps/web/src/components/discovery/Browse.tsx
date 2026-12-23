@@ -120,7 +120,7 @@ export function Artists({ works, query, total, hasMore, unavailable }: Results) 
                     onFocus={() => select(artist.href)}
                   >
                     <span className={s.mobileArt} aria-hidden="true">
-                      {work.image && <Artwork work={work} />}
+                      {work.image && <Artwork work={work} width={160} />}
                     </span>
                     <span><bdi>{artist.name}</bdi>
                       {wallet && artist.name !== wallet && <small>{wallet}</small>}
