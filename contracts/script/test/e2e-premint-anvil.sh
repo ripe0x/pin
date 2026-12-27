@@ -7,7 +7,7 @@
 set -euo pipefail
 
 cd "$(dirname "$0")/../.."
-for tool in anvil cast forge jq; do
+for tool in anvil cast forge jq python3; do
   command -v "$tool" >/dev/null || { echo "missing $tool" >&2; exit 1; }
 done
 
@@ -47,8 +47,14 @@ reverts_as() {
     fail "expected a revert: $*"
   fi
 }
-# Pin the timestamp of the next block, so stream math is exact.
+# Pin the timestamp of the next block, so stream math is exact. Every
+# time sensitive transaction below is pinned: node versions differ on what
+# timestamp an unpinned block gets.
 at() { cast rpc anvil_setNextBlockTimestamp "$1" --rpc-url "$RPC" >/dev/null; }
+# Mine an empty block at a timestamp, so later calls and gas estimates see it.
+warp_to() { at "$1"; cast rpc evm_mine --rpc-url "$RPC" >/dev/null; }
+# What one early copy exits for after `$1` seconds of the ten day stream.
+exit_value() { python3 -c "L=28500000000000000; print(L - L*$1//864000)"; }
 
 if cast chain-id --rpc-url "$RPC" >/dev/null 2>&1; then fail "port $PORT already has an RPC server"; fi
 anvil --host 127.0.0.1 --port "$PORT" --chain-id 31337 --silent >"$TMP/anvil.log" 2>&1 &
@@ -96,9 +102,12 @@ eq "$(call "$TOKEN" 'feeOwed()(uint256)')" 6000000000000000 "fee booked"
 eq "$(call "$TOKEN" 'held()(uint256)')" 194000000000000000 "held after finalize"
 eq "$(call "$TOKEN" 'state()(uint8)')" 4 "state streaming"
 
-# The advance is claimable at once, by anyone, to the payout address.
+# The advance is claimable at once, by anyone, to the payout address. Ten
+# seconds in, the claim is the escrow minus what four copies could exit for.
+eq "$(call "$TOKEN" 'claimable()(uint256)')" 80000000000000000 "advance claimable at finalize"
+at $((T0 + 10))
 send_as "$C3" "$TOKEN" 'claim()'
-eq "$(balance "$PAYOUT")" 80000000000000000 "advance paid"
+eq "$(balance "$PAYOUT")" "$(python3 -c "L=28500000000000000; print(194000000000000000 - 4*(L - L*10//864000))")" "advance plus ten seconds of stream"
 
 # Half way through the stream, token 1 exits for exactly half the locked part.
 at $((T0 + 432000))
@@ -106,12 +115,12 @@ BEFORE="$(balance "$C1")"
 RECEIPT="$(cast send "$TOKEN" 'exit(uint256)' 1 --unlocked --from "$C1" --rpc-url "$RPC" --json)"
 eq "$(printf '%s\n' "$RECEIPT" | jq -r '.status')" 0x1 "exit status"
 GAS_COST=$(( $(printf '%s\n' "$RECEIPT" | jq -r '.gasUsed') * $(printf '%s\n' "$RECEIPT" | jq -r '.effectiveGasPrice') ))
-eq "$(( $(balance "$C1") - BEFORE + GAS_COST ))" 14250000000000000 "exit paid half the locked part"
+eq "$(( $(balance "$C1") - BEFORE + GAS_COST ))" "$(exit_value 432000)" "exit paid half the locked part"
 reverts_as "$C2" "$TOKEN" 'exit(uint256)' 2
 eq "$(call "$TOKEN" 'openSpots()(uint256)')" 1 "one open spot"
 
 # Remint fills the spot with a new id at the full early price.
-at $((T0 + 432000))
+at $((T0 + 432001))
 send_as "$LATE" "$TOKEN" 'remint()' --value "$PRICE"
 eq "$(call "$TOKEN" 'ownerOf(uint256)(address)' 5)" "$LATE" "remint id 5"
 eq "$(call "$TOKEN" 'valueOf(uint256)(uint256)' 5)" "$(call "$TOKEN" 'valueOf(uint256)(uint256)' 2)" "reminted copy matches the others"
@@ -140,17 +149,20 @@ send_as "$BUYER" "$TOKEN" 'mintPublic(uint256)' 4 --value 480000000000000000
 reverts_as "$BUYER" "$TOKEN" 'mintPublic(uint256)' 1 --value "$PUBLIC_PRICE"
 reverts_as "$BUYER" "$TOKEN" 'exit(uint256)' 6
 
-# After the notice: exits are closed and everything left is the artist's.
-at $((T0 + 503600))
-reverts_as "$C2" "$TOKEN" 'exit(uint256)' 2
+# One second before the notice ends an exit still pays. At the end it does not.
+at $((T0 + 503599))
+send_as "$C2" "$TOKEN" 'exit(uint256)' 3
+warp_to $((T0 + 503600))
+eq "$(call "$TOKEN" 'exitValue()(uint256)')" 0 "exit value after the notice"
+reverts_as "$C1" "$TOKEN" 'exit(uint256)' 2
 send_as "$C2" "$TOKEN" 'claim()'
 send_as "$C2" "$TOKEN" 'claimFee()'
 eq "$(call "$TOKEN" 'held()(uint256)')" 0 "escrow empty"
 eq "$(balance "$TOKEN")" 0 "nothing stranded in the token"
 eq "$(balance "$FEE_TO")" 7500000000000000 "fee received"
-# 5 early payments and 4 public ones in; one exit and the fee out.
-eq "$(balance "$PAYOUT")" $(( 5 * PRICE + 4 * PUBLIC_PRICE - 14250000000000000 - 7500000000000000 )) "artist total"
-eq "$(call "$TOKEN" 'totalSupply()(uint256)')" 8 "live supply at the cap"
+# 5 early payments and 4 public ones in; two exits and the fee out.
+eq "$(balance "$PAYOUT")" "$(python3 -c "L=28500000000000000; print(5*$PRICE + 4*$PUBLIC_PRICE - (L - L*432000//864000) - (L - L*503599//864000) - 7500000000000000)")" "artist total"
+eq "$(call "$TOKEN" 'totalSupply()(uint256)')" 7 "live supply after the last exit"
 eq "$(call "$TOKEN" 'state()(uint8)')" 5 "state ended"
 
 # Freeze: the pointer locks, notes still work.
