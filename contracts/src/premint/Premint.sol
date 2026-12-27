@@ -23,6 +23,10 @@ import {IPremintRenderer} from "./interfaces/IPremintRenderer.sol";
 ///         function that changes a term. Delivery of the artwork is trust:
 ///         nothing here can force it.
 ///
+///         Anyone can deploy a project for an artist, so naming an artist
+///         proves nothing. The contract takes no ETH until that artist calls
+///         `activate`, which is also what starts the window.
+///
 ///         Money model (the residual ledger). `held` is the ETH inside the
 ///         early escrow. Every live early copy has the same exit value at
 ///         the same moment, so what holders are owed is always
@@ -41,6 +45,9 @@ contract Premint is ERC721, ReentrancyGuard, IERC2981, IPremint {
     /// @notice Upper bound on the window and stream lengths. Keeps every
     ///         timestamp far inside uint64, so `finalize` can never overflow.
     uint64 public constant MAX_LENGTH = 36_500 days;
+    /// @notice Lower bound on `noticeLength`. `lastCall` can never close
+    ///         exits sooner than this after it is called.
+    uint64 public constant MIN_NOTICE = 7 days;
     /// @dev ERC4906 interface id. The events are declared below.
     bytes4 internal constant ERC4906_INTERFACE_ID = 0x49064906;
 
@@ -66,9 +73,10 @@ contract Premint is ERC721, ReentrancyGuard, IERC2981, IPremint {
     uint256 public immutable earlyLimit;
     uint256 public immutable publicAllotment;
     uint256 public immutable maxPerAddress;
-    uint64 public immutable windowStart;
-    /// @notice Last second at which `mint` is accepted.
-    uint64 public immutable windowEnd;
+    /// @notice The start the deployer asked for. The window opens here, or
+    ///         at activation if that comes later.
+    uint64 public immutable scheduledStart;
+    uint64 public immutable windowLength;
     uint64 public immutable streamLength;
     uint64 public immutable noticeLength;
     uint16 public immutable advanceBps;
@@ -89,11 +97,17 @@ contract Premint is ERC721, ReentrancyGuard, IERC2981, IPremint {
     // Lifecycle
     // ─────────────────────────────────────────────────────────────────────────
 
+    /// @notice When the early mint opens. Zero until the artist activates.
+    uint64 public windowStart;
+    /// @notice Last second at which `mint` is accepted. Zero until the artist activates.
+    uint64 public windowEnd;
     bool public finalized;
     bool public failed;
     bool public lastCalled;
     bool public publicOpen;
-    bool public frozen;
+    /// @notice True once the renderer pointer can no longer change. This
+    ///         says nothing about what that renderer can still change itself.
+    bool public rendererFrozen;
     uint64 public streamStart;
     /// @notice Exits and remints stop here. Only `lastCall` moves it, once, and only earlier.
     uint64 public streamEnd;
@@ -146,6 +160,11 @@ contract Premint is ERC721, ReentrancyGuard, IERC2981, IPremint {
         // Bounds that keep the stream math and every timestamp overflow free.
         if (t.earlyPrice > type(uint128).max) revert InvalidTerms();
         if (t.windowLength > MAX_LENGTH || t.streamLength > MAX_LENGTH) revert InvalidTerms();
+        if (t.windowStart > block.timestamp + MAX_LENGTH) revert InvalidTerms();
+        // The stream is only a commitment if it cannot be closed without warning.
+        if (t.noticeLength < MIN_NOTICE) revert InvalidTerms();
+        // The public sale never undercuts the people who came early.
+        if (t.minPublicPrice < t.earlyPrice) revert InvalidTerms();
         if (t.royaltyBps > MAX_ROYALTY_BPS) revert InvalidTerms();
         if (uint256(t.advanceBps) + uint256(t.feeBps) >= BPS) revert InvalidTerms();
         if (t.feeBps != 0 && t.feeRecipient == address(0)) revert InvalidTerms();
@@ -174,9 +193,8 @@ contract Premint is ERC721, ReentrancyGuard, IERC2981, IPremint {
         earlyLimit = t.earlyLimit;
         publicAllotment = t.publicAllotment;
         maxPerAddress = t.maxPerAddress;
-        uint64 start = t.windowStart < block.timestamp ? uint64(block.timestamp) : t.windowStart;
-        windowStart = start;
-        windowEnd = start + t.windowLength;
+        scheduledStart = t.windowStart;
+        windowLength = t.windowLength;
         streamLength = t.streamLength;
         noticeLength = t.noticeLength;
         advanceBps = t.advanceBps;
@@ -192,12 +210,34 @@ contract Premint is ERC721, ReentrancyGuard, IERC2981, IPremint {
     }
 
     // ─────────────────────────────────────────────────────────────────────────
+    // Activation
+    // ─────────────────────────────────────────────────────────────────────────
+
+    /// @notice The artist's consent to these terms, this payout address and
+    ///         this renderer. Once only. Nothing can be minted before it.
+    ///         The window opens at the scheduled start, or now if that has
+    ///         passed, and always runs its full length from there.
+    function activate() external onlyArtist {
+        if (windowEnd != 0) revert AlreadyActivated();
+        uint64 start = scheduledStart < block.timestamp ? uint64(block.timestamp) : scheduledStart;
+        windowStart = start;
+        windowEnd = start + windowLength;
+        emit Activated(msg.sender, payout, renderer, start, start + windowLength);
+    }
+
+    /// @notice True once the artist has activated the project.
+    function activated() public view returns (bool) {
+        return windowEnd != 0;
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
     // Early mint and finalize
     // ─────────────────────────────────────────────────────────────────────────
 
     /// @notice Mint `quantity` early copies to the caller at the early price.
     ///         Open from `windowStart` through `windowEnd`, until finalized.
     function mint(uint256 quantity) external payable nonReentrant returns (uint256 firstId) {
+        if (windowEnd == 0) revert NotActivated();
         if (finalized || block.timestamp < windowStart || block.timestamp > windowEnd) revert WindowNotOpen();
         if (quantity == 0) revert ZeroQuantity();
         uint256 minted = earlyMinted + quantity;
@@ -217,6 +257,7 @@ contract Premint is ERC721, ReentrancyGuard, IERC2981, IPremint {
     ///         `minCopies` the raise fails and every copy refunds in full.
     ///         Otherwise the fee is booked and the stream starts now.
     function finalize() external {
+        if (windowEnd == 0) revert NotActivated();
         if (finalized) revert AlreadyFinalized();
         bool soldOut = earlyLimit != 0 && earlyMinted == earlyLimit;
         if (block.timestamp <= windowEnd && !soldOut) revert WindowStillOpen();
@@ -346,8 +387,10 @@ contract Premint is ERC721, ReentrancyGuard, IERC2981, IPremint {
     // ─────────────────────────────────────────────────────────────────────────
 
     /// @notice End the stream early. Exits stay open on the same curve for
-    ///         `noticeLength` seconds, then everything left is the artist's.
-    ///         Once only. It can shorten the stream, never extend it.
+    ///         `noticeLength` seconds, at least `MIN_NOTICE`, then everything
+    ///         left is the artist's. Once only. It can shorten the stream,
+    ///         never extend it: with less than the notice left, the stream
+    ///         simply runs out on its original date.
     function lastCall() external onlyArtist {
         if (!finalized || failed) revert NotFunded();
         if (lastCalled) revert AlreadyCalled();
@@ -389,22 +432,28 @@ contract Premint is ERC721, ReentrancyGuard, IERC2981, IPremint {
     // Artist: art, notes, roles. None of these move ETH.
     // ─────────────────────────────────────────────────────────────────────────
 
-    /// @notice Point the token at a renderer. Available until `freeze`.
-    ///         The zero address falls back to a minimal onchain name.
+    /// @notice Point the token at a renderer. Available until
+    ///         `freezeRenderer`. The zero address falls back to a minimal
+    ///         onchain name.
     function setRenderer(address renderer_) external onlyArtist {
-        if (frozen) revert IsFrozen();
+        if (rendererFrozen) revert RendererIsFrozen();
         renderer = renderer_;
         emit RendererSet(renderer_);
         emit BatchMetadataUpdate(0, type(uint256).max);
     }
 
-    /// @notice Lock the renderer pointer for good. The art is only permanent
-    ///         if the renderer it points to has no setters left.
-    function freeze() external onlyArtist {
-        if (frozen) revert IsFrozen();
-        if (renderer == address(0)) revert NoRenderer();
-        frozen = true;
-        emit ArtFrozen(renderer);
+    /// @notice Fix the renderer pointer for good. This freezes which
+    ///         contract answers `tokenURI`, nothing more. The artwork is
+    ///         permanent only if that renderer can no longer change its own
+    ///         output: for the stock renderer, after `lockArtwork`, and only
+    ///         as far as the media it points to is itself permanent.
+    function freezeRenderer() external onlyArtist {
+        if (rendererFrozen) revert RendererIsFrozen();
+        // Covers the zero address too: a pointer frozen onto an address with
+        // no code would break `tokenURI` forever.
+        if (renderer.code.length == 0) revert NoRenderer();
+        rendererFrozen = true;
+        emit RendererFrozen(renderer);
     }
 
     /// @notice Tell marketplaces the metadata changed. Emits an event only.
@@ -446,6 +495,7 @@ contract Premint is ERC721, ReentrancyGuard, IERC2981, IPremint {
 
     function state() public view returns (State) {
         if (!finalized) {
+            if (windowEnd == 0) return State.Inactive;
             if (block.timestamp < windowStart) return State.Pending;
             bool soldOut = earlyLimit != 0 && earlyMinted == earlyLimit;
             if (block.timestamp <= windowEnd && !soldOut) return State.Open;
@@ -463,6 +513,18 @@ contract Premint is ERC721, ReentrancyGuard, IERC2981, IPremint {
         if (block.timestamp >= streamEnd) return 0;
         uint256 locked = lockedPerToken;
         return locked - (locked * (block.timestamp - streamStart)) / streamLength;
+    }
+
+    /// @notice The earliest moment exits can close, as things stand: the
+    ///         sooner of the stream's end and a last call made right now.
+    ///         Once `lastCall` has been made this is simply the stream's
+    ///         end. Zero until the raise is funded.
+    function earliestEnd() external view returns (uint256) {
+        uint256 end = streamEnd;
+        // After `lastCall` the end is at most its call time plus the notice,
+        // so this comparison already settles on `end` with no extra check.
+        uint256 called = block.timestamp + noticeLength;
+        return called >= end ? end : called;
     }
 
     /// @notice What burning `tokenId` would pay right now: `exitValue()` for

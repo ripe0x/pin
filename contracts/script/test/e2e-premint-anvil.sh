@@ -21,6 +21,8 @@ PAYOUT=0x000000000000000000000000000000000000bEEF
 FEE_TO=0x000000000000000000000000000000000000FEE5
 LATE=0x9965507D1a55bcC2695C58ba16FB37d819B0A4dc
 BUYER=0x15d34AAf54267DB7D7c367839AAf71A00a2C6A65
+# Deploys and pays for it. Distinct from the artist, and gets no role.
+DEPLOYER=0x976EA74026E726554dB657fA54763abd0C3a0aa9
 PRICE=50000000000000000
 PUBLIC_PRICE=120000000000000000
 TMP="$(mktemp -d)"
@@ -53,8 +55,8 @@ reverts_as() {
 at() { cast rpc anvil_setNextBlockTimestamp "$1" --rpc-url "$RPC" >/dev/null; }
 # Mine an empty block at a timestamp, so later calls and gas estimates see it.
 warp_to() { at "$1"; cast rpc evm_mine --rpc-url "$RPC" >/dev/null; }
-# What one early copy exits for after `$1` seconds of the ten day stream.
-exit_value() { python3 -c "L=28500000000000000; print(L - L*$1//864000)"; }
+# What one early copy exits for after `$1` seconds of the thirty day stream.
+exit_value() { python3 -c "L=28500000000000000; print(L - L*$1//2592000)"; }
 
 if cast chain-id --rpc-url "$RPC" >/dev/null 2>&1; then fail "port $PORT already has an RPC server"; fi
 anvil --host 127.0.0.1 --port "$PORT" --chain-id 31337 --silent >"$TMP/anvil.log" 2>&1 &
@@ -66,23 +68,65 @@ for _ in $(seq 1 40); do
 done
 eq "$(cast chain-id --rpc-url "$RPC")" 31337 "Anvil chain"
 
-# Deploy through the real script: 5 early of cap 8, minimum 3, one hour
-# window, ten day stream, one hour notice, advance 40%, fee 3%.
-PREMINT_NAME="Future Work" PREMINT_SYMBOL=FUTURE PREMINT_ARTIST="$ARTIST" PREMINT_PAYOUT="$PAYOUT" \
-PREMINT_FEE_RECIPIENT="$FEE_TO" PREMINT_FEE_BPS=300 PREMINT_EARLY_PRICE="$PRICE" \
-PREMINT_MIN_PUBLIC_PRICE=100000000000000000 PREMINT_MIN_COPIES=3 PREMINT_EARLY_LIMIT=5 PREMINT_CAP=8 \
-PREMINT_WINDOW_LENGTH=3600 PREMINT_STREAM_LENGTH=864000 PREMINT_NOTICE_LENGTH=3600 \
-PREMINT_ADVANCE_BPS=4000 PREMINT_ROYALTY_BPS=500 \
-  forge script script/DeployPremint.s.sol --rpc-url "$RPC" --broadcast --unlocked --sender "$ARTIST" >"$TMP/deploy.log" 2>&1 \
-  || { cat "$TMP/deploy.log" >&2; fail "deploy script failed"; }
+# The deploy script reads its terms from the environment. These are the
+# terms used below: 5 early of cap 8, minimum 3, one hour window, thirty
+# day stream, seven day notice, advance 40%, fee 3%.
+deploy_env() {
+  env PREMINT_NAME="Future Work" PREMINT_SYMBOL=FUTURE PREMINT_ARTIST="$ARTIST" PREMINT_PAYOUT="$PAYOUT" \
+    PREMINT_FEE_RECIPIENT="$FEE_TO" PREMINT_FEE_BPS=300 PREMINT_EARLY_PRICE="$PRICE" \
+    PREMINT_MIN_PUBLIC_PRICE=100000000000000000 PREMINT_MIN_COPIES=3 PREMINT_EARLY_LIMIT=5 PREMINT_CAP=8 \
+    PREMINT_WINDOW_LENGTH=3600 PREMINT_STREAM_LENGTH=2592000 PREMINT_NOTICE_LENGTH=604800 \
+    PREMINT_ADVANCE_BPS=4000 PREMINT_ROYALTY_BPS=500 "$@"
+}
+deploy() {
+  deploy_env "$@" forge script script/DeployPremint.s.sol --rpc-url "$RPC" --broadcast --unlocked --sender "$DEPLOYER"
+}
+NONCE="$(cast nonce "$DEPLOYER" --rpc-url "$RPC")"
+
+# Bad input fails closed: nothing is sent. 69536 bps would wrap to 4000 if
+# the script cut it down to sixteen bits. A notice under the floor, a public
+# floor under the early price and a missing notice are refused too.
+if deploy PREMINT_ADVANCE_BPS=69536 >"$TMP/bad1.log" 2>&1; then fail "an oversized advance was accepted"; fi
+grep -q 'ValueOutOfRange' "$TMP/bad1.log" || { cat "$TMP/bad1.log" >&2; fail "oversized advance: wrong failure"; }
+if deploy PREMINT_NOTICE_LENGTH=0 >"$TMP/bad2.log" 2>&1; then fail "a zero notice was accepted"; fi
+if deploy PREMINT_MIN_PUBLIC_PRICE=49999999999999999 >"$TMP/bad3.log" 2>&1; then fail "a floor under the early price was accepted"; fi
+if deploy_env -u PREMINT_NOTICE_LENGTH forge script script/DeployPremint.s.sol --rpc-url "$RPC" --broadcast --unlocked \
+  --sender "$DEPLOYER" >"$TMP/bad4.log" 2>&1; then fail "a missing notice was accepted"; fi
+eq "$(cast nonce "$DEPLOYER" --rpc-url "$RPC")" "$NONCE" "failed deploys sent nothing"
+
+# Deploy through the real script, as a third party on the artist's behalf.
+deploy >"$TMP/deploy.log" 2>&1 || { cat "$TMP/deploy.log" >&2; fail "deploy script failed"; }
+grep -q 'advance (bps): 4000' "$TMP/deploy.log" || fail "the script did not print the resolved terms"
+grep -q "payout (artist claims and royalties): $PAYOUT" "$TMP/deploy.log" || fail "the script did not print the payout"
+grep -q 'terms verified against chain state' "$TMP/deploy.log" || fail "the script did not verify the deployed terms"
+grep -q 'NOT ACTIVE' "$TMP/deploy.log" || fail "the script did not say the project is inactive"
 RUN=broadcast/DeployPremint.s.sol/31337/run-latest.json
 TOKEN="$(cast to-check-sum-address "$(jq -r '[.transactions[] | select(.contractName == "Premint")][0].contractAddress' "$RUN")")"
 RENDERER="$(cast to-check-sum-address "$(jq -r '[.transactions[] | select(.contractName == "PremintRenderer")][0].contractAddress' "$RUN")")"
 [ "$(cast code "$TOKEN" --rpc-url "$RPC")" != 0x ] || fail "token has no code"
-eq "$(call "$TOKEN" 'renderer()(address)')" "$RENDERER" "renderer wired by the deploy"
 eq "$(call "$TOKEN" 'artist()(address)')" "$ARTIST" "artist"
+eq "$(call "$TOKEN" 'payout()(address)')" "$PAYOUT" "payout"
+eq "$(call "$TOKEN" 'advanceBps()(uint16)')" 4000 "advance"
+eq "$(call "$TOKEN" 'noticeLength()(uint64)')" 604800 "notice"
 eq "$(call "$TOKEN" 'lockedPerToken()(uint256)')" 28500000000000000 "locked per token"
-eq "$(call "$TOKEN" 'state()(uint8)')" 1 "state open"
+
+# Consent. Deployed for the artist, the project takes no ETH and cannot be
+# closed. The deployer has no role. Only the artist can wire and activate.
+eq "$(call "$TOKEN" 'state()(uint8)')" 0 "state inactive"
+eq "$(call "$TOKEN" 'activated()(bool)')" false "not activated"
+eq "$(call "$TOKEN" 'renderer()(address)')" 0x0000000000000000000000000000000000000000 "a third party deploy wires nothing"
+reverts_as "$C1" "$TOKEN" 'mint(uint256)' 1 --value "$PRICE"
+reverts_as "$C1" "$TOKEN" 'finalize()'
+reverts_as "$DEPLOYER" "$TOKEN" 'activate()'
+reverts_as "$DEPLOYER" "$TOKEN" 'setRenderer(address)' "$RENDERER"
+reverts_as "$DEPLOYER" "$TOKEN" 'setPayout(address)' "$DEPLOYER"
+eq "$(balance "$TOKEN")" 0 "no ETH before activation"
+send_as "$ARTIST" "$TOKEN" 'setRenderer(address)' "$RENDERER"
+send_as "$ARTIST" "$TOKEN" 'activate()'
+reverts_as "$ARTIST" "$TOKEN" 'activate()'
+eq "$(call "$TOKEN" 'activated()(bool)')" true "activated"
+eq "$(call "$TOKEN" 'state()(uint8)')" 2 "state open"
+eq "$(( $(call "$TOKEN" 'windowEnd()(uint64)') - $(call "$TOKEN" 'windowStart()(uint64)') ))" 3600 "a full window from activation"
 
 # Early mint: 4 copies from 3 collectors. Wrong payment is refused.
 reverts_as "$C1" "$TOKEN" 'mint(uint256)' 1 --value 1
@@ -100,27 +144,28 @@ send_as "$C2" "$TOKEN" 'finalize()'
 eq "$(call "$TOKEN" 'streamStart()(uint64)')" "$T0" "stream start"
 eq "$(call "$TOKEN" 'feeOwed()(uint256)')" 6000000000000000 "fee booked"
 eq "$(call "$TOKEN" 'held()(uint256)')" 194000000000000000 "held after finalize"
-eq "$(call "$TOKEN" 'state()(uint8)')" 4 "state streaming"
+eq "$(call "$TOKEN" 'state()(uint8)')" 5 "state streaming"
+eq "$(call "$TOKEN" 'earliestEnd()(uint256)')" $((T0 + 604800)) "earliest possible end of exits"
 
 # The advance is claimable at once, by anyone, to the payout address. Ten
 # seconds in, the claim is the escrow minus what four copies could exit for.
 eq "$(call "$TOKEN" 'claimable()(uint256)')" 80000000000000000 "advance claimable at finalize"
 at $((T0 + 10))
 send_as "$C3" "$TOKEN" 'claim()'
-eq "$(balance "$PAYOUT")" "$(python3 -c "L=28500000000000000; print(194000000000000000 - 4*(L - L*10//864000))")" "advance plus ten seconds of stream"
+eq "$(balance "$PAYOUT")" "$(python3 -c "L=28500000000000000; print(194000000000000000 - 4*(L - L*10//2592000))")" "advance plus ten seconds of stream"
 
 # Half way through the stream, token 1 exits for exactly half the locked part.
-at $((T0 + 432000))
+at $((T0 + 1296000))
 BEFORE="$(balance "$C1")"
 RECEIPT="$(cast send "$TOKEN" 'exit(uint256)' 1 --unlocked --from "$C1" --rpc-url "$RPC" --json)"
 eq "$(printf '%s\n' "$RECEIPT" | jq -r '.status')" 0x1 "exit status"
 GAS_COST=$(( $(printf '%s\n' "$RECEIPT" | jq -r '.gasUsed') * $(printf '%s\n' "$RECEIPT" | jq -r '.effectiveGasPrice') ))
-eq "$(( $(balance "$C1") - BEFORE + GAS_COST ))" "$(exit_value 432000)" "exit paid half the locked part"
+eq "$(( $(balance "$C1") - BEFORE + GAS_COST ))" "$(exit_value 1296000)" "exit paid half the locked part"
 reverts_as "$C2" "$TOKEN" 'exit(uint256)' 2
 eq "$(call "$TOKEN" 'openSpots()(uint256)')" 1 "one open spot"
 
 # Remint fills the spot with a new id at the full early price.
-at $((T0 + 432001))
+at $((T0 + 1296001))
 send_as "$LATE" "$TOKEN" 'remint()' --value "$PRICE"
 eq "$(call "$TOKEN" 'ownerOf(uint256)(address)' 5)" "$LATE" "remint id 5"
 eq "$(call "$TOKEN" 'valueOf(uint256)(uint256)' 5)" "$(call "$TOKEN" 'valueOf(uint256)(uint256)' 2)" "reminted copy matches the others"
@@ -138,9 +183,9 @@ eq "$(jq -r '.attributes[0].value' "$TMP/meta.json")" 'Early' "early attribute"
 reverts_as "$C1" "$TOKEN" 'openPublic(uint256)' "$PUBLIC_PRICE"
 reverts_as "$ARTIST" "$TOKEN" 'openPublic(uint256)' 1
 send_as "$ARTIST" "$TOKEN" 'openPublic(uint256)' "$PUBLIC_PRICE"
-at $((T0 + 500000))
+at $((T0 + 1500000))
 send_as "$ARTIST" "$TOKEN" 'lastCall()'
-eq "$(call "$TOKEN" 'streamEnd()(uint64)')" $((T0 + 503600)) "notice end"
+eq "$(call "$TOKEN" 'streamEnd()(uint64)')" $((T0 + 2104800)) "notice end"
 reverts_as "$LATE" "$TOKEN" 'remint()' --value "$PRICE"
 
 # Public sale: capacity is the cap minus live copies.
@@ -150,9 +195,9 @@ reverts_as "$BUYER" "$TOKEN" 'mintPublic(uint256)' 1 --value "$PUBLIC_PRICE"
 reverts_as "$BUYER" "$TOKEN" 'exit(uint256)' 6
 
 # One second before the notice ends an exit still pays. At the end it does not.
-at $((T0 + 503599))
+at $((T0 + 2104799))
 send_as "$C2" "$TOKEN" 'exit(uint256)' 3
-warp_to $((T0 + 503600))
+warp_to $((T0 + 2104800))
 eq "$(call "$TOKEN" 'exitValue()(uint256)')" 0 "exit value after the notice"
 reverts_as "$C1" "$TOKEN" 'exit(uint256)' 2
 send_as "$C2" "$TOKEN" 'claim()'
@@ -161,15 +206,20 @@ eq "$(call "$TOKEN" 'held()(uint256)')" 0 "escrow empty"
 eq "$(balance "$TOKEN")" 0 "nothing stranded in the token"
 eq "$(balance "$FEE_TO")" 7500000000000000 "fee received"
 # 5 early payments and 4 public ones in; two exits and the fee out.
-eq "$(balance "$PAYOUT")" "$(python3 -c "L=28500000000000000; print(5*$PRICE + 4*$PUBLIC_PRICE - (L - L*432000//864000) - (L - L*503599//864000) - 7500000000000000)")" "artist total"
+eq "$(balance "$PAYOUT")" "$(python3 -c "L=28500000000000000; print(5*$PRICE + 4*$PUBLIC_PRICE - (L - L*1296000//2592000) - (L - L*2104799//2592000) - 7500000000000000)")" "artist total"
 eq "$(call "$TOKEN" 'totalSupply()(uint256)')" 7 "live supply after the last exit"
-eq "$(call "$TOKEN" 'state()(uint8)')" 5 "state ended"
+eq "$(call "$TOKEN" 'state()(uint8)')" 6 "state ended"
 
-# Freeze: the pointer locks, notes still work.
-send_as "$ARTIST" "$RENDERER" 'lock()'
-send_as "$ARTIST" "$TOKEN" 'freeze()'
+# Permanence takes two locks. Either one alone leaves the output loose.
+[ "$(call "$RENDERER" 'firstPublishedAt()(uint64)')" != 0 ] || fail "first publication not recorded"
+send_as "$ARTIST" "$RENDERER" 'lockArtwork()'
+reverts_as "$ARTIST" "$RENDERER" 'setArtwork(string,string)' 'ipfs://other' ''
+eq "$(call "$TOKEN" 'rendererFrozen()(bool)')" false "the pointer is still loose"
+send_as "$ARTIST" "$TOKEN" 'freezeRenderer()'
 reverts_as "$ARTIST" "$TOKEN" 'setRenderer(address)' "$ARTIST"
-send_as "$ARTIST" "$TOKEN" 'note(string,string)' 'frozen' ''
-eq "$(call "$TOKEN" 'noteCount()(uint64)')" 2 "notes"
+eq "$(call "$RENDERER" 'artworkLocked()(bool)')" true "artwork locked"
+eq "$(call "$TOKEN" 'rendererFrozen()(bool)')" true "renderer frozen"
+send_as "$ARTIST" "$TOKEN" 'note(string,string)' 'final' ''
+eq "$(call "$TOKEN" 'noteCount()(uint64)')" 2 "notes still work"
 
 echo "e2e-premint: ok"

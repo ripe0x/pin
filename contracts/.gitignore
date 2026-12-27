@@ -11,3 +11,7 @@ deployments.anvil.json
 lib/
 .env*
 !.env.example
+
+# Python bytecode from the reference models under test/.
+__pycache__/
+*.pyc

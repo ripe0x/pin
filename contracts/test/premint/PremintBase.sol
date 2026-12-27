@@ -39,7 +39,15 @@ abstract contract PremintBase is Test {
         t.royaltyBps = 500;
     }
 
-    function _deploy(IPremint.Terms memory t) internal returns (Premint) {
+    /// @dev Deploy and activate as the artist: the state most tests start from.
+    function _deploy(IPremint.Terms memory t) internal returns (Premint p) {
+        p = new Premint(t);
+        vm.prank(t.artist);
+        p.activate();
+    }
+
+    /// @dev Deploy only. Nothing can be minted until the artist activates.
+    function _deployInactive(IPremint.Terms memory t) internal returns (Premint) {
         return new Premint(t);
     }
 

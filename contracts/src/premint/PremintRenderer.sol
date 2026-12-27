@@ -22,8 +22,14 @@ interface IPremintToken {
 ///         copies are numbered without per token files.
 ///
 ///         Authority is borrowed from the token: whoever is the token's
-///         artist right now can edit, until `lock`. Locking removes every
-///         setter for good. A token frozen onto a locked renderer is final.
+///         artist right now can edit, until `lockArtwork`, which removes
+///         every setter here for good.
+///
+///         Two separate locks decide permanence. `lockArtwork` fixes what
+///         this renderer returns. The token's `freezeRenderer` fixes that
+///         the token keeps using this renderer. Only both together make the
+///         output final, and then only as far as the media the URIs point
+///         to is itself permanent.
 contract PremintRenderer is IPremintRenderer {
     IPremintToken public immutable token;
 
@@ -35,19 +41,25 @@ contract PremintRenderer is IPremintRenderer {
     string public image;
     /// @notice Optional animation or interactive artwork.
     string public animationUrl;
-    bool public locked;
+    /// @notice True once `lockArtwork` has removed every setter here.
+    bool public artworkLocked;
+    /// @notice When an artwork was first set. Never cleared, so a later
+    ///         revision, or a return to pending, cannot erase that it was
+    ///         published. Zero until then.
+    uint64 public firstPublishedAt;
 
     event ProjectSet(string description, string pendingImage);
     event ArtworkSet(string image, string animationUrl);
-    event Locked();
+    event ArtworkLocked(string image, string animationUrl);
 
     error NotArtist();
-    error IsLocked();
+    error ArtworkIsLocked();
+    error NotPublished();
     error ZeroToken();
 
     modifier onlyArtistUnlocked() {
         if (msg.sender != token.artist()) revert NotArtist();
-        if (locked) revert IsLocked();
+        if (artworkLocked) revert ArtworkIsLocked();
         _;
     }
 
@@ -64,21 +76,29 @@ contract PremintRenderer is IPremintRenderer {
         _notify();
     }
 
-    /// @notice Set or revise the artwork. Both empty returns to pending.
+    /// @notice Set or revise the artwork. Revisions stay possible until
+    ///         `lockArtwork`. Both empty shows the project card again, and
+    ///         `firstPublishedAt` still records that an artwork was set.
     function setArtwork(string calldata image_, string calldata animationUrl_) external onlyArtistUnlocked {
         image = image_;
         animationUrl = animationUrl_;
+        if (firstPublishedAt == 0 && published()) firstPublishedAt = uint64(block.timestamp);
         emit ArtworkSet(image_, animationUrl_);
         _notify();
     }
 
-    /// @notice Remove every setter for good.
-    function lock() external onlyArtistUnlocked {
-        locked = true;
-        emit Locked();
+    /// @notice Remove every setter here for good, fixing the artwork as it
+    ///         is now. Needs an artwork: a locked project card helps no one.
+    ///         This does not stop the token from switching renderer. That is
+    ///         the token's `freezeRenderer`.
+    function lockArtwork() external onlyArtistUnlocked {
+        if (!published()) revert NotPublished();
+        artworkLocked = true;
+        emit ArtworkLocked(image, animationUrl);
     }
 
-    /// @notice True once the artist has set an artwork image or animation.
+    /// @notice True while an artwork image or animation is set. This is the
+    ///         current display state. See `firstPublishedAt` for history.
     function published() public view returns (bool) {
         return bytes(image).length != 0 || bytes(animationUrl).length != 0;
     }

@@ -4,7 +4,7 @@ Fund a future artwork. Collectors buy early copies of a work that does not exist
 
 Delivery is trust. Nothing in the contract can force the artist to make the work. What the contract does guarantee is the money: who can take what, and when.
 
-Status: built and tested on branch `premint-v1`. Not deployed. Not audited. Spec and decision history are in issue #448. The reviewer brief is [pnd-premint-audit-brief.md](pnd-premint-audit-brief.md).
+Status: built and tested on branch `premint-v1`. Not deployed. Not audited. Before mainnet it needs a Sepolia rehearsal with separate deployer, artist, recipient and collector wallets, an independent review of the release candidate, and the owner's confirmation of the fee recipient, the fee rate and the royalty. Spec and decision history are in issue #448. The reviewer brief is [pnd-premint-audit-brief.md](pnd-premint-audit-brief.md).
 
 ## Where it lives
 
@@ -13,8 +13,9 @@ Status: built and tested on branch `premint-v1`. Not deployed. Not audited. Spec
 | `contracts/src/premint/Premint.sol` | The token and all of the money. One contract per project |
 | `contracts/src/premint/PremintRenderer.sol` | Stock renderer: project card before the artwork, the artwork after |
 | `contracts/src/premint/interfaces/` | `IPremint` (terms, events, errors) and `IPremintRenderer` |
-| `contracts/script/DeployPremint.s.sol` | Deploys a project from environment values |
-| `contracts/test/premint/` | Unit, fixture, reentrancy, renderer, deploy and invariant tests |
+| `contracts/script/DeployPremint.s.sol` | Deploys a project from environment values. Never activates it |
+| `contracts/script/premint-abi.sh` | Writes the ABIs and prints their hashes |
+| `contracts/test/premint/` | Unit, activation, fixture, reentrancy, renderer, deploy and invariant tests |
 | `contracts/test/premint/reference/` | Independent integer model (`premint_model.py`) and the script that prints the fixture values (`gen_fixtures.py`) |
 | `contracts/script/test/e2e-premint-anvil.sh` | Full lifecycle against a local node through the deploy script |
 | `contracts/script/test/mutate-premint.py` | Curated mutation run |
@@ -23,9 +24,26 @@ Premint does not depend on Surface. It is a standalone ERC721 with no proxy, no 
 
 ## The deal, from each side
 
-Artist: set an early price, a minimum, an edition size and a stream length. If the minimum is met you can claim the advance at once and the rest streams to you. Publish whenever. When you are done, call last call, and after the notice period what is left is yours. Nobody can make you show work or hit a date.
+Artist: set an early price, a minimum, an edition size and a stream length. Nothing opens until you activate the project yourself. If the minimum is met you can claim the advance at once and the rest streams to you. Publish whenever. When you are done, call last call, and after the notice period what is left is yours. Nobody can make you show work or hit a date.
 
 Collector: pay the early price for a numbered copy. If the raise falls short you get everything back. After that you can burn the token for whatever has not streamed, until the stream ends. The token is the artwork when it arrives.
+
+## What a collector can rely on at mint
+
+These hold for every project, whatever its terms. They are enforced in the constructor or in the code path, not left to the artist.
+
+| Promise | How it is enforced |
+| --- | --- |
+| The artist agreed to this project | No ETH is accepted until the named artist calls `activate` |
+| A failed raise refunds in full | `refund` pays the whole early price |
+| Exits cannot be closed without warning | `noticeLength` is at least 7 days. `lastCall` can never end exits sooner than that after it is called |
+| The public sale will not undercut the early price | `minPublicPrice` is at least `earlyPrice` |
+| Terms never change | Every term is immutable. There is no setter |
+| The artist cannot take what holders can still exit for | `claimable` is computed after holders, always |
+
+What a collector cannot rely on: that the stream runs its full nominal length. The artist can call `lastCall` in the same block the raise is funded. Exits then stay open for exactly `noticeLength` on the unchanged curve. So the honest way to read a project is two numbers, not one: the nominal `streamLength`, and the earliest possible end of exits, which is `noticeLength` after funding. `earliestEnd()` returns the earliest possible end as things stand right now.
+
+Worked example with the fixture terms (price 0.05, advance 40%, fee 3%, 12 early copies, 0.6 ETH raised): the artist can claim 0.24 at once. With a 365 day stream and a 14 day notice, a last call made at once leaves every holder 14 days to exit for at least 96% of the locked part. With no floor on the notice, the same call would have moved 0.582 to the artist in one block with no chance to respond. That case is no longer possible.
 
 ## Terms
 
@@ -37,16 +55,16 @@ Every term is fixed in the constructor and can never change.
 | `minCopies` | Early copies needed for the raise to succeed |
 | `earlyLimit` | Max early copies. Zero means an uncapped window |
 | `cap` | Max live copies. In uncapped mode it is fixed at finalize as early copies sold plus `publicAllotment` |
-| `windowStart`, `windowLength` | When the early mint opens and for how long |
+| `windowStart`, `windowLength` | The scheduled start, and how long the early mint runs. The window opens at the scheduled start or at activation, whichever is later, and always runs its full length from there |
 | `streamLength` | Seconds over which the locked part streams |
 | `advanceBps` | Share of the price the artist can claim at once |
 | `feeBps`, `feeRecipient` | Share of the price booked as a fee on success. Zero allowed |
-| `noticeLength` | Seconds between `lastCall` and the end of exits. Zero allowed |
-| `minPublicPrice` | Floor for the public sale price |
+| `noticeLength` | Seconds between `lastCall` and the end of exits. At least 7 days (`MIN_NOTICE`) |
+| `minPublicPrice` | Floor for the public sale price. At least `earlyPrice`. Equal keeps the artist free to price the public sale the same. Higher promises early collectors a discount |
 | `maxPerAddress` | Lifetime primary mints per address across every mint path. Zero means no limit |
 | `royaltyBps` | EIP2981 rate. The receiver follows the payout address |
 
-Bounds: the window and the stream are each at most 100 years, the price and the public allotment at most uint128, the royalty at most 50%. They exist so that `finalize` can never revert on an accepted set of terms, since a raise that cannot finalize can never refund.
+Bounds: the window and the stream are each at most 100 years, the scheduled start at most 100 years out, the price and the public allotment at most uint128, the royalty at most 50%. They exist so that `finalize` can never revert on an accepted set of terms, since a raise that cannot finalize can never refund.
 
 Per early copy: `advance = price * advanceBps / 10000`, `fee = price * feeBps / 10000`, `locked = price - advance - fee`. The locked part is what streams, and the most an exit can ever pay.
 
@@ -54,14 +72,23 @@ Per early copy: `advance = price * advanceBps / 10000`, `fee = price * feeBps / 
 
 | State | Enters when | What can happen |
 | --- | --- | --- |
-| Pending | Deploy, if `windowStart` is in the future | Nothing |
-| Open | `windowStart` | `mint` |
+| Inactive | Deploy | The artist can set the renderer and the payout address, and `activate`. Nobody can mint or finalize |
+| Pending | `activate`, if the scheduled start is still ahead | Nothing |
+| Open | The later of the scheduled start and `activate` | `mint` |
 | Closed | The window passes, or a capped early limit sells out | `finalize` |
 | Failed | `finalize` with fewer than `minCopies` | `refund` for the full price |
 | Streaming | `finalize` with enough copies | `exit`, `remint`, `claim`, `lastCall`, `openPublic`, `mintPublic` |
 | Ended | The stream runs out, or the notice after `lastCall` runs out | `claim`, `openPublic`, `mintPublic` |
 
 Anyone can call `finalize`. The stream clock starts at finalize.
+
+## Activation
+
+Anyone can deploy a project and name any address as its artist, with any payout address. So a deployed project proves nothing about the artist. `activate()` is the artist's consent: it can only be called by the artist, once, and until it is called `mint` and `finalize` revert and the contract holds no ETH.
+
+The artist should read the terms, the payout address and the renderer before activating. All three are readable onchain, the payout and the renderer can only be changed by the artist, and the `Activated` event records the payout and renderer in force at that moment.
+
+A scheduled start in the future is kept. If activation comes after the scheduled start, the window opens at activation and still runs its full length. There is no way to end up with a shortened window, and no need to redeploy to reschedule.
 
 Transfers are free in every state. Value follows the token, and the only way to take ETH out of a token is to burn it. So there is no way to drain a token and then sell it.
 
@@ -97,9 +124,22 @@ The fee is pulled, never pushed, so a broken fee recipient cannot block finalize
 
 The stream ends one of two ways. It runs out at `streamStart + streamLength`. Or the artist calls `lastCall`, once, which moves the end to now plus `noticeLength` if that is earlier. Exits stay open on the same curve until the end. After it, everything left in escrow is the artist's.
 
-`lastCall` can shorten the stream and never extend it. A notice of zero closes exits in the same block.
+`lastCall` can shorten the stream and never extend it. The notice is at least 7 days, so the soonest exits can ever close is 7 days after the call. If less than the notice is left when it is called, the stream just runs out on its original date. If the whole stream is shorter than the notice, `lastCall` changes nothing.
 
-No art action moves money. Setting or revising the artwork, opening the public sale and freezing are separate calls, and none of them touches the escrow.
+`lastCall` is not tied to the artwork. The artist can call it before or after publishing. There is no delivery deadline and no required update.
+
+No art action moves money. Setting or revising the artwork, opening the public sale and the two locks are separate calls, and none of them touches the escrow.
+
+## Public sale
+
+The artist opens the public sale once, with `openPublic(price)`, and sets the real price at that moment. It must be at or above `minPublicPrice`, which is itself at or above the early price. The price cannot be changed afterwards.
+
+Opening the public sale:
+
+* can happen before the artwork is published. The two are independent
+* closes remint for good
+* leaves exits exactly as they were. Early copies keep their exit value until the stream ends
+* moves no escrow. Public proceeds are kept apart and never count toward what holders are owed
 
 ## Supply and ids
 
@@ -112,11 +152,26 @@ No art action moves money. Setting or revising the artwork, opening the public s
 
 ## Artwork
 
-The token holds a renderer address and a frozen flag. `tokenURI` and `contractURI` delegate to the renderer. With no renderer set, the token returns a minimal onchain name.
+The token holds a renderer address. `tokenURI` and `contractURI` delegate to the renderer. With no renderer set, the token returns a minimal onchain name.
 
-A renderer is deployed for one token, stores that token's address itself, and takes only the id. The artist can point to a new renderer at any time until `freeze`, which locks the pointer for good. The art is only permanent if the renderer it points to has no setters left. The stock renderer has its own `lock` for that.
+A renderer is deployed for one token, stores that token's address itself, and takes only the id. The stock renderer shows a project card until the artist sets an artwork, then that artwork on every live copy. Name, id and early status are assembled onchain, so copies are numbered without per token files.
 
-The stock renderer shows a project card until the artist sets an artwork, then that artwork on every live copy. Name, id and early status are assembled onchain, so copies are numbered without per token files.
+## Permanence
+
+Two separate locks, on two contracts. Neither alone makes the artwork permanent.
+
+| Lock | Where | What it fixes | What it leaves open |
+| --- | --- | --- | --- |
+| `freezeRenderer()` | Token | Which contract answers `tokenURI`. Read it with `rendererFrozen()` | Anything that renderer can still change about its own output |
+| `lockArtwork()` | Stock renderer | What the stock renderer returns. Read it with `artworkLocked()` | The token can still be pointed at a different renderer |
+
+Only both together fix the output, and then only as far as the media is itself permanent: an `ipfs://` or onchain URI holds, an `https://` URL can change under a locked renderer. A custom renderer carries its own assumptions, and `freezeRenderer` says nothing about them.
+
+`freezeRenderer` requires a renderer with code at its address, so the pointer cannot be frozen onto nothing. `lockArtwork` requires an artwork to be set.
+
+Revisions stay possible until `lockArtwork`. The artist can replace the artwork, and can clear both media fields, which puts the display back to the project card. `published()` is that current display state. `firstPublishedAt` is the history: it is set the first time an artwork is set and never cleared.
+
+Notes keep working after both locks.
 
 ## Notes
 
@@ -125,32 +180,83 @@ The stock renderer shows a project card until the artist sets an artwork, then t
 ## What the contract does not do
 
 * It cannot force delivery. A collector's protection is the exit, and it shrinks with time
-* It gives no notice guarantee. `noticeLength` is the artist's choice and can be zero. It is visible before anyone mints
+* It does not guarantee the full stream length. The artist can end the stream early with `lastCall`. The guarantee is the notice, at least 7 days
+* It does not stop a deployer from choosing odd terms. Activation means the artist accepted them, not that they are good
 * The wallet limit is per address and does not stop someone using many addresses
 * An artist can buy their own early copies to reach the minimum. It costs them the fee
 * There is no pause and no rescue function. ETH forced into the contract outside its functions stays there
 
 ## Deploy
 
+No deployment has been made. Rehearse on Sepolia first, with a deployer, an artist, a payout address, a fee recipient and at least one collector that are all different wallets.
+
 ```bash
 cd contracts
 PREMINT_NAME="Future Work" PREMINT_SYMBOL=FUTURE \
-PREMINT_ARTIST=0xYourArtistAddress \
+PREMINT_ARTIST="$ARTIST" PREMINT_PAYOUT="$PAYOUT" \
+PREMINT_FEE_RECIPIENT="$FEE_RECIPIENT" PREMINT_FEE_BPS="$FEE_BPS" \
 PREMINT_EARLY_PRICE=50000000000000000 PREMINT_MIN_PUBLIC_PRICE=100000000000000000 \
 PREMINT_MIN_COPIES=10 PREMINT_EARLY_LIMIT=20 PREMINT_CAP=30 \
 PREMINT_WINDOW_LENGTH=604800 PREMINT_STREAM_LENGTH=31536000 PREMINT_NOTICE_LENGTH=1209600 \
-PREMINT_ADVANCE_BPS=4000 PREMINT_ROYALTY_BPS=500 \
-forge script script/DeployPremint.s.sol --rpc-url "$RPC_URL" --account "$ACCOUNT" --broadcast
+PREMINT_ADVANCE_BPS=4000 PREMINT_ROYALTY_BPS="$ROYALTY_BPS" \
+forge script script/DeployPremint.s.sol --rpc-url https://sepolia.gateway.tenderly.co --account "$DEPLOYER_KEYSTORE" --broadcast
 ```
 
-The script deploys the token and the stock renderer. If the broadcaster is the artist it also wires the renderer. Optional values and their defaults are listed at the top of the script.
+`ARTIST`, `PAYOUT`, `FEE_RECIPIENT`, `FEE_BPS` and `ROYALTY_BPS` are owner decisions and have no default here on purpose.
+
+What the script does:
+
+1. Reads every term from the environment. A value that does not fit its type stops the script. It is never cut down to a different valid term. `PREMINT_NOTICE_LENGTH` is required
+2. Prints the resolved terms and recipients before sending anything
+3. Deploys the token and the stock renderer. If the broadcaster is the artist it also wires the renderer
+4. Reads the deployed contracts back and compares every term and recipient with what was asked for
+5. Stops there. It never activates
+
+Then the artist, from the artist wallet:
+
+1. Reads the printed terms against `cast call` on the token
+2. Calls `setRenderer(renderer)` if the script did not wire it
+3. Calls `activate()`
+
+Optional values and their defaults are listed at the top of the script.
+
+## Verify the source
+
+Compiler settings are pinned in `contracts/foundry.toml`: solc 0.8.24, optimizer on, 200 runs, no `via_ir`. With `ETHERSCAN_API_KEY` set:
+
+```bash
+cd contracts
+forge verify-contract "$TOKEN" src/premint/Premint.sol:Premint \
+  --chain sepolia --rpc-url https://sepolia.gateway.tenderly.co --guess-constructor-args --watch
+forge verify-contract "$RENDERER" src/premint/PremintRenderer.sol:PremintRenderer \
+  --chain sepolia --constructor-args "$(cast abi-encode "constructor(address)" "$TOKEN")" --watch
+```
+
+`--guess-constructor-args` reads the constructor arguments from the creation transaction. To pass them by hand, the token's constructor takes one tuple, in the order of `IPremint.Terms`:
+
+```bash
+cast abi-encode "constructor((string,string,address,address,address,uint256,uint256,uint256,uint256,uint256,uint256,uint256,uint64,uint64,uint64,uint64,uint16,uint16,uint16))" \
+  "(Future Work,FUTURE,$ARTIST,$PAYOUT,$FEE_RECIPIENT,50000000000000000,100000000000000000,10,20,30,0,0,0,604800,31536000,1209600,4000,$FEE_BPS,$ROYALTY_BPS)"
+```
+
+## Export the ABI
+
+```bash
+cd contracts
+bash script/premint-abi.sh
+```
+
+Writes `Premint.abi.json` and `PremintRenderer.abi.json` to `out/premint-abi` with sorted keys and prints their sha256. The hashes depend only on the sources and the pinned compiler settings, so the same commit gives the same hashes on any machine. The frontend and `packages/abi` are not wired to these yet.
 
 ## Test
 
 ```bash
 cd contracts
 forge test --match-path 'test/premint/**'
-FOUNDRY_PROFILE=invariant forge test --match-path 'test/premint/invariants/*'
+FOUNDRY_PROFILE=invariant FOUNDRY_INVARIANT_FAIL_ON_REVERT=true forge test --match-path 'test/premint/invariants/*'
 bash script/test/e2e-premint-anvil.sh
 python3 -I script/test/mutate-premint.py .
+python3 -I test/premint/reference/gen_fixtures.py
 ```
+
+Results for the current commit are in the [reviewer brief](pnd-premint-audit-brief.md).

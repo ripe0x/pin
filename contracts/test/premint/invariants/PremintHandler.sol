@@ -64,6 +64,8 @@ contract PremintHandler is Test {
     mapping(bytes32 => uint256) public calls;
     /// @dev Actions that got past their preconditions and changed state.
     mapping(bytes32 => uint256) public done;
+    /// @dev Set if anything got into, or closed, a project the artist had not activated.
+    bool public inactiveBreach;
 
     constructor(Premint p_, address feeTo_) {
         p = p_;
@@ -161,9 +163,38 @@ contract PremintHandler is Test {
         if (target > block.timestamp) vm.warp(target);
     }
 
+    /// @dev The artist's consent. Fires on one draw in three, so a run that
+    ///      starts inactive spends real time there first.
+    function activate(uint256 draw) external observed("activate") {
+        if (draw % 3 != 0 || p.activated()) return;
+        vm.prank(artist);
+        p.activate();
+        done["activate"]++;
+    }
+
+    /// @dev While inactive, try to put money in and to close the raise, as a
+    ///      stranger and as the artist. Any success is recorded as a breach.
+    function probeInactive(uint256 actorSeed, bool asArtist) external observed("probeInactive") {
+        if (p.activated()) return;
+        address a = asArtist ? artist : actors[actorSeed % actors.length];
+        vm.deal(a, a.balance + price);
+        vm.prank(a);
+        try p.mint{value: price}(1) {
+            inactiveBreach = true;
+        } catch {}
+        vm.prank(a);
+        try p.finalize() {
+            inactiveBreach = true;
+        } catch {}
+        vm.prank(a);
+        (bool sent,) = address(p).call{value: price}("");
+        if (sent) inactiveBreach = true;
+        done["probeInactive"]++;
+    }
+
     /// @dev Let the window pass and finalize, whatever was minted.
     function closeWindow() external observed("closeWindow") {
-        if (gFinalized) return;
+        if (gFinalized || !p.activated()) return;
         if (block.timestamp <= p.windowEnd()) vm.warp(uint256(p.windowEnd()) + 1);
         _finalize();
     }
@@ -187,13 +218,13 @@ contract PremintHandler is Test {
     }
 
     function warpWindow(uint256 dt) external observed("warpWindow") {
-        if (gFinalized) return;
+        if (gFinalized || !p.activated()) return;
         dt = bound(dt, 0, uint256(p.windowEnd()) - uint256(p.windowStart()) + 2);
         vm.warp(block.timestamp + dt);
     }
 
     function mint(uint256 actorSeed, uint256 qty) external observed("mint") {
-        if (gFinalized || block.timestamp > p.windowEnd()) return;
+        if (gFinalized || !p.activated() || block.timestamp > p.windowEnd()) return;
         address a = actors[actorSeed % actors.length];
         qty = bound(qty, 1, 3);
         if (earlyLimit != 0 && gEarlyMinted + qty > earlyLimit) return;
@@ -210,7 +241,7 @@ contract PremintHandler is Test {
     }
 
     function finalize() external observed("finalize") {
-        if (gFinalized) return;
+        if (gFinalized || !p.activated()) return;
         bool soldOut = earlyLimit != 0 && gEarlyMinted == earlyLimit;
         if (block.timestamp <= p.windowEnd() && !soldOut) return;
         _finalize();

@@ -8,21 +8,23 @@ interface IPremint {
     /// @notice Everything fixed at deploy. No term changes afterwards.
     /// @param name ERC721 name.
     /// @param symbol ERC721 symbol.
-    /// @param artist Controls art, the public sale, `lastCall` and the payout address.
+    /// @param artist Must call `activate` before anything can be minted. Controls
+    ///        art, the public sale, `lastCall` and the payout address.
     /// @param payout Receives the artist's claims and is the royalty receiver. Zero means `artist`.
     /// @param feeRecipient Receives the fee. Required when `feeBps` is nonzero.
     /// @param earlyPrice Wei per early copy. Exact payment only.
-    /// @param minPublicPrice Floor for the public sale price.
+    /// @param minPublicPrice Floor for the public sale price. At least `earlyPrice`.
     /// @param minCopies Early copies needed for the raise to succeed.
     /// @param earlyLimit Max early copies. Zero means uncapped during the window.
     /// @param cap Max live copies. Must be zero in uncapped mode, where it is
     ///        fixed at finalize as early copies sold plus `publicAllotment`.
     /// @param publicAllotment Uncapped mode only: public copies on top of the early ones.
     /// @param maxPerAddress Lifetime primary mints per address across every mint path. Zero means no limit.
-    /// @param windowStart When the early mint opens. Zero or a past time means the deploy block.
-    /// @param windowLength Seconds the early mint stays open.
+    /// @param windowStart Scheduled start of the early mint. The window opens
+    ///        here, or when the artist activates if that is later. Zero means at activation.
+    /// @param windowLength Seconds the early mint stays open, counted from the actual start.
     /// @param streamLength Seconds over which the locked part streams to the artist.
-    /// @param noticeLength Seconds between `lastCall` and the end of exits. Zero allowed.
+    /// @param noticeLength Seconds between `lastCall` and the end of exits. At least `MIN_NOTICE`.
     /// @param advanceBps Share of the price the artist can claim at once.
     /// @param feeBps Share of the price booked as a fee on success.
     /// @param royaltyBps EIP2981 rate, fixed.
@@ -50,15 +52,16 @@ interface IPremint {
 
     /// @notice Lifecycle. See `state()`.
     enum State {
-        Pending, // before the window opens
+        Inactive, // deployed, the artist has not activated it
+        Pending, // activated, before the window opens
         Open, // early mint is live
         Closed, // window passed or sold out, waiting for `finalize`
         Failed, // minimum missed: full refunds
         Streaming, // funded: exits, remints and claims
         Ended // the stream ran out or the notice after `lastCall` ran out
-
     }
 
+    event Activated(address indexed artist, address payout, address renderer, uint64 windowStart, uint64 windowEnd);
     event EarlyMinted(address indexed to, uint256 firstId, uint256 quantity);
     event Finalized(bool success, uint256 earlyMinted, uint256 cap, uint64 streamStart, uint64 streamEnd);
     event Refunded(uint256 indexed tokenId, address indexed to, uint256 amount);
@@ -70,7 +73,7 @@ interface IPremint {
     event PublicOpened(uint256 price, uint256 firstPublicId);
     event PublicMinted(address indexed to, uint256 firstId, uint256 quantity);
     event RendererSet(address indexed renderer);
-    event ArtFrozen(address indexed renderer);
+    event RendererFrozen(address indexed renderer);
     event Note(uint256 indexed index, address indexed artist, string text, string mediaURI);
     event PayoutSet(address indexed payout);
     event ArtistTransferStarted(address indexed artist, address indexed pendingArtist);
@@ -83,6 +86,8 @@ interface IPremint {
     error ZeroAddress();
     error ZeroQuantity();
     error WrongPayment();
+    error NotActivated();
+    error AlreadyActivated();
     error WindowNotOpen();
     error EarlyLimitReached();
     error WalletLimitReached();
@@ -101,7 +106,7 @@ interface IPremint {
     error PublicNotOpen();
     error BelowFloor();
     error CapReached();
-    error IsFrozen();
+    error RendererIsFrozen();
     error NoRenderer();
     error NotArtistOrRenderer();
 }

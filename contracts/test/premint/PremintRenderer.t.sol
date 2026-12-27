@@ -63,19 +63,19 @@ contract PremintRendererTest is PremintBase {
     function test_freeze_locksThePointerForGood() public {
         vm.prank(stranger);
         vm.expectRevert(IPremint.NotArtist.selector);
-        p.freeze();
+        p.freezeRenderer();
 
         vm.expectEmit();
-        emit IPremint.ArtFrozen(address(r));
+        emit IPremint.RendererFrozen(address(r));
         vm.prank(artist);
-        p.freeze();
-        assertTrue(p.frozen());
+        p.freezeRenderer();
+        assertTrue(p.rendererFrozen());
 
         vm.startPrank(artist);
-        vm.expectRevert(IPremint.IsFrozen.selector);
+        vm.expectRevert(IPremint.RendererIsFrozen.selector);
         p.setRenderer(address(0));
-        vm.expectRevert(IPremint.IsFrozen.selector);
-        p.freeze();
+        vm.expectRevert(IPremint.RendererIsFrozen.selector);
+        p.freezeRenderer();
         p.note("notes still work after freeze", "");
         vm.stopPrank();
         assertEq(p.renderer(), address(r));
@@ -85,7 +85,7 @@ contract PremintRendererTest is PremintBase {
         Premint q = _deploy(_terms(300));
         vm.prank(artist);
         vm.expectRevert(IPremint.NoRenderer.selector);
-        q.freeze();
+        q.freezeRenderer();
     }
 
     function test_freeze_movesNoMoney() public {
@@ -96,7 +96,7 @@ contract PremintRendererTest is PremintBase {
         uint256 value = p.exitValue();
         vm.startPrank(artist);
         r.setArtwork("ipfs://art", "");
-        p.freeze();
+        p.freezeRenderer();
         vm.stopPrank();
         assertEq(p.held(), held);
         assertEq(p.claimable(), claimable);
@@ -264,7 +264,7 @@ contract PremintRendererTest is PremintBase {
         vm.expectRevert(PremintRenderer.NotArtist.selector);
         r.setArtwork("x", "y");
         vm.expectRevert(PremintRenderer.NotArtist.selector);
-        r.lock();
+        r.lockArtwork();
         vm.stopPrank();
 
         address next = makeAddr("next");
@@ -284,15 +284,15 @@ contract PremintRendererTest is PremintBase {
         vm.startPrank(artist);
         r.setArtwork("ipfs://final", "");
         vm.expectEmit();
-        emit PremintRenderer.Locked();
-        r.lock();
-        assertTrue(r.locked());
-        vm.expectRevert(PremintRenderer.IsLocked.selector);
+        emit PremintRenderer.ArtworkLocked("ipfs://final", "");
+        r.lockArtwork();
+        assertTrue(r.artworkLocked());
+        vm.expectRevert(PremintRenderer.ArtworkIsLocked.selector);
         r.setArtwork("ipfs://other", "");
-        vm.expectRevert(PremintRenderer.IsLocked.selector);
+        vm.expectRevert(PremintRenderer.ArtworkIsLocked.selector);
         r.setProject("x", "y");
-        vm.expectRevert(PremintRenderer.IsLocked.selector);
-        r.lock();
+        vm.expectRevert(PremintRenderer.ArtworkIsLocked.selector);
+        r.lockArtwork();
         vm.stopPrank();
         assertEq(r.image(), "ipfs://final");
     }
@@ -320,5 +320,148 @@ contract PremintRendererTest is PremintBase {
         spare.setArtwork("ipfs://spare", ""); // the token rejects the ping, the setter must not revert
         assertEq(spare.image(), "ipfs://spare");
         assertEq(vm.getRecordedLogs().length, 1, "only the renderer's own event");
+    }
+    // ── permanence: two separate locks ──────────────────────────────────────
+
+    function test_freezeRenderer_needsCodeAtTheRenderer() public {
+        Premint q = _deploy(_terms(300));
+        vm.startPrank(artist);
+        vm.expectRevert(IPremint.NoRenderer.selector);
+        q.freezeRenderer();
+        // An address with no code would break tokenURI forever once frozen.
+        q.setRenderer(makeAddr("not a contract"));
+        vm.expectRevert(IPremint.NoRenderer.selector);
+        q.freezeRenderer();
+        assertFalse(q.rendererFrozen());
+        q.setRenderer(address(new PremintRenderer(address(q))));
+        q.freezeRenderer();
+        vm.stopPrank();
+        assertTrue(q.rendererFrozen());
+    }
+
+    /// @dev `lockArtwork` alone: the renderer is final, but the token can
+    ///      still be pointed somewhere else, so the output can still change.
+    function test_permanence_lockArtworkAloneLeavesThePointerLoose() public {
+        _fund(p, 12);
+        vm.startPrank(artist);
+        r.setArtwork("ipfs://final", "");
+        r.lockArtwork();
+        string memory before = p.tokenURI(1);
+        assertTrue(r.artworkLocked());
+        assertFalse(p.rendererFrozen());
+
+        PremintRenderer other = new PremintRenderer(address(p));
+        other.setArtwork("ipfs://something-else", "");
+        p.setRenderer(address(other));
+        vm.stopPrank();
+        assertNotEq(keccak256(bytes(p.tokenURI(1))), keccak256(bytes(before)), "the output changed");
+    }
+
+    /// @dev `freezeRenderer` alone: the pointer is final, but the renderer
+    ///      still has setters, so the output can still change.
+    function test_permanence_freezeRendererAloneLeavesTheArtworkLoose() public {
+        _fund(p, 12);
+        vm.startPrank(artist);
+        r.setArtwork("ipfs://first", "");
+        p.freezeRenderer();
+        string memory before = p.tokenURI(1);
+        assertTrue(p.rendererFrozen());
+        assertFalse(r.artworkLocked());
+
+        r.setArtwork("ipfs://revised", "");
+        vm.stopPrank();
+        assertNotEq(keccak256(bytes(p.tokenURI(1))), keccak256(bytes(before)), "the output changed");
+    }
+
+    /// @dev Both: nothing the artist can call changes the output any more.
+    ///      Notes stay open.
+    function test_permanence_bothLocksFixTheOutput() public {
+        _fund(p, 12);
+        vm.startPrank(artist);
+        r.setArtwork("ipfs://final", "ipfs://final-anim");
+        r.lockArtwork();
+        p.freezeRenderer();
+        string memory before = p.tokenURI(1);
+        string memory collection = p.contractURI();
+
+        vm.expectRevert(PremintRenderer.ArtworkIsLocked.selector);
+        r.setArtwork("ipfs://other", "");
+        vm.expectRevert(PremintRenderer.ArtworkIsLocked.selector);
+        r.setProject("other", "other");
+        vm.expectRevert(IPremint.RendererIsFrozen.selector);
+        p.setRenderer(address(0));
+
+        uint64 notes = p.noteCount();
+        p.note("still here after both locks", "ipfs://note");
+        vm.stopPrank();
+        assertEq(p.noteCount(), notes + 1);
+        assertEq(p.tokenURI(1), before);
+        assertEq(p.contractURI(), collection);
+    }
+
+    function test_permanence_orderOfTheTwoLocksDoesNotMatter() public {
+        vm.startPrank(artist);
+        r.setArtwork("ipfs://final", "");
+        p.freezeRenderer();
+        r.lockArtwork();
+        vm.stopPrank();
+        assertTrue(p.rendererFrozen());
+        assertTrue(r.artworkLocked());
+    }
+
+    function test_lockArtwork_needsAnArtwork() public {
+        vm.startPrank(artist);
+        r.setProject("a project", "ipfs://card");
+        vm.expectRevert(PremintRenderer.NotPublished.selector);
+        r.lockArtwork();
+        assertFalse(r.artworkLocked());
+
+        // Published then cleared is pending again, so it cannot be locked.
+        r.setArtwork("ipfs://art", "");
+        r.setArtwork("", "");
+        vm.expectRevert(PremintRenderer.NotPublished.selector);
+        r.lockArtwork();
+
+        // An animation alone counts as an artwork.
+        r.setArtwork("", "ipfs://anim");
+        r.lockArtwork();
+        vm.stopPrank();
+        assertTrue(r.artworkLocked());
+    }
+
+    /// @dev Display state can go back to pending. The record that an artwork
+    ///      was published cannot.
+    function test_firstPublishedAt_isSetOnceAndNeverCleared() public {
+        assertEq(r.firstPublishedAt(), 0);
+        vm.startPrank(artist);
+        r.setProject("a project", "ipfs://card");
+        r.setArtwork("", "");
+        assertEq(r.firstPublishedAt(), 0, "nothing published yet");
+
+        vm.warp(block.timestamp + 10 days);
+        uint256 first = block.timestamp;
+        r.setArtwork("ipfs://art", "");
+        assertEq(r.firstPublishedAt(), first);
+        assertTrue(r.published());
+
+        vm.warp(block.timestamp + 5 days);
+        r.setArtwork("ipfs://revised", "");
+        assertEq(r.firstPublishedAt(), first, "a revision keeps the first date");
+
+        r.setArtwork("", "");
+        assertFalse(r.published(), "display is back to pending");
+        assertEq(r.firstPublishedAt(), first, "the record stays");
+
+        vm.warp(block.timestamp + 5 days);
+        r.setArtwork("", "ipfs://anim");
+        assertEq(r.firstPublishedAt(), first);
+        vm.stopPrank();
+    }
+
+    function test_firstPublishedAt_anAnimationAloneCounts() public {
+        vm.warp(block.timestamp + 3 days);
+        vm.prank(artist);
+        r.setArtwork("", "ipfs://anim");
+        assertEq(r.firstPublishedAt(), block.timestamp);
     }
 }

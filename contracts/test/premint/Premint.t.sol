@@ -36,6 +36,8 @@ contract PremintTest is PremintBase {
         assertEq(p.earlyLimit(), 20);
         assertEq(p.cap(), 30);
         assertEq(p.maxPerAddress(), 0);
+        assertEq(p.scheduledStart(), 0);
+        assertEq(p.windowLength(), WINDOW);
         assertEq(p.windowStart(), block.timestamp);
         assertEq(p.windowEnd(), block.timestamp + WINDOW);
         assertEq(p.streamLength(), STREAM);
@@ -106,6 +108,7 @@ contract PremintTest is PremintBase {
 
         t = _terms(300);
         t.earlyPrice = uint256(type(uint128).max) + 1;
+        t.minPublicPrice = t.earlyPrice;
         _expectInvalid(t);
 
         t = _terms(300);
@@ -152,6 +155,7 @@ contract PremintTest is PremintBase {
         t.advanceBps = 9699; // one bp left to stream
         t.royaltyBps = 5000;
         t.earlyPrice = type(uint128).max;
+        t.minPublicPrice = type(uint128).max;
         t.windowLength = 36_500 days;
         t.streamLength = 36_500 days;
         t.noticeLength = type(uint64).max;
@@ -900,22 +904,138 @@ contract PremintTest is PremintBase {
         assertEq(p.ownerOf(3), _holder(3), "the copy stays as the artwork");
     }
 
-    function test_lastCall_zeroNoticeClosesExitsAtOnce() public {
+    function test_constructor_noticeHasAFloor() public {
+        assertEq(p.MIN_NOTICE(), 7 days);
         IPremint.Terms memory t = _terms(300);
         t.noticeLength = 0;
+        _expectInvalid(t);
+        t.noticeLength = 7 days - 1;
+        _expectInvalid(t);
+        t.noticeLength = 7 days;
+        assertEq(_deploy(t).noticeLength(), 7 days);
+    }
+
+    /// @dev The worst case for holders: last call in the very block the
+    ///      raise is funded, with the shortest notice the contract allows.
+    function test_lastCall_atOnceStillLeavesTheFullNotice() public {
+        IPremint.Terms memory t = _terms(300);
+        t.noticeLength = 7 days;
         Premint q = _deploy(t);
         uint256 t0 = _fund(q, 12);
-        vm.warp(t0 + 30 days);
+        uint256 locked = q.lockedPerToken();
+
         vm.prank(artist);
         q.lastCall();
-        assertEq(q.streamEnd(), block.timestamp);
+        assertEq(q.streamEnd(), t0 + 7 days, "exits stay open the full notice");
+        assertEq(q.earliestEnd(), t0 + 7 days);
+        assertEq(uint8(q.state()), uint8(IPremint.State.Streaming));
+        // Nothing jumped to the artist: still only the advance.
+        assertEq(q.claimable(), 12 * 0.02 ether);
+        assertEq(q.exitValue(), locked);
+
+        // One second before the cutoff an exit still pays the curve value.
+        vm.warp(t0 + 7 days - 1);
+        uint256 value = locked - (locked * (7 days - 1)) / STREAM;
+        assertEq(q.exitValue(), value);
+        assertEq(_exit(q, 1), value);
+
+        // At the cutoff exits are closed and the rest is the artist's.
+        vm.warp(t0 + 7 days);
         assertEq(q.exitValue(), 0);
         assertEq(uint8(q.state()), uint8(IPremint.State.Ended));
-        vm.prank(_holder(1));
+        vm.prank(_holder(2));
         vm.expectRevert(IPremint.NothingToExit.selector);
-        q.exit(1);
+        q.exit(2);
         q.claim();
-        assertEq(payout.balance, 12 * (PRICE - 0.0015 ether));
+        assertEq(payout.balance, 12 * (PRICE - 0.0015 ether) - value);
+    }
+
+    function test_lastCall_streamShorterThanTheNoticeJustRunsOut() public {
+        IPremint.Terms memory t = _terms(300);
+        t.streamLength = 3 days;
+        t.noticeLength = 7 days;
+        Premint q = _deploy(t);
+        uint256 t0 = _fund(q, 12);
+        assertEq(q.earliestEnd(), t0 + 3 days);
+        vm.prank(artist);
+        q.lastCall();
+        assertEq(q.streamEnd(), t0 + 3 days, "never extended, never cut short");
+        vm.warp(t0 + 3 days - 1);
+        assertGt(_exit(q, 1), 0);
+        vm.warp(t0 + 3 days);
+        vm.prank(_holder(2));
+        vm.expectRevert(IPremint.NothingToExit.selector);
+        q.exit(2);
+    }
+
+    function test_lastCall_withLessThanTheNoticeLeftChangesNothing() public {
+        uint256 t0 = _fund(p, 12);
+        vm.warp(t0 + STREAM - NOTICE + 1);
+        assertEq(p.earliestEnd(), t0 + STREAM);
+        vm.prank(artist);
+        p.lastCall();
+        assertEq(p.streamEnd(), t0 + STREAM);
+        assertEq(p.earliestEnd(), t0 + STREAM);
+    }
+
+    function test_lastCall_withExactlyTheNoticeLeftChangesNothing() public {
+        uint256 t0 = _fund(p, 12);
+        vm.warp(t0 + STREAM - NOTICE);
+        vm.prank(artist);
+        p.lastCall();
+        assertEq(p.streamEnd(), t0 + STREAM);
+    }
+
+    function test_earliestEnd_tracksTheSoonestPossibleCutoff() public {
+        assertEq(p.earliestEnd(), 0, "nothing to end before the raise is funded");
+        uint256 t0 = _fund(p, 12);
+        assertEq(p.earliestEnd(), t0 + NOTICE, "a last call right now");
+        vm.warp(t0 + 100 days);
+        assertEq(p.earliestEnd(), t0 + 100 days + NOTICE);
+        vm.prank(artist);
+        p.lastCall();
+        uint256 end = t0 + 100 days + NOTICE;
+        assertEq(p.streamEnd(), end);
+        vm.warp(t0 + 105 days);
+        assertEq(p.earliestEnd(), end, "fixed once called");
+        vm.warp(end + 30 days);
+        assertEq(p.earliestEnd(), end);
+    }
+
+    function test_earliestEnd_zeroAfterAFailedRaise() public {
+        _mintEach(p, 3);
+        vm.warp(uint256(p.windowEnd()) + 1);
+        p.finalize();
+        assertEq(p.earliestEnd(), 0);
+    }
+
+    function test_constructor_publicFloorCannotUndercutTheEarlyPrice() public {
+        IPremint.Terms memory t = _terms(300);
+        t.minPublicPrice = PRICE - 1;
+        _expectInvalid(t);
+        t.minPublicPrice = 0;
+        _expectInvalid(t);
+        t.minPublicPrice = PRICE;
+        Premint q = _deploy(t);
+        assertEq(q.minPublicPrice(), PRICE, "equal is allowed");
+        _fund(q, 12);
+        vm.startPrank(artist);
+        vm.expectRevert(IPremint.BelowFloor.selector);
+        q.openPublic(PRICE - 1);
+        q.openPublic(PRICE);
+        vm.stopPrank();
+        assertEq(q.publicPrice(), PRICE);
+        t.minPublicPrice = PRICE + 1;
+        assertEq(_deploy(t).minPublicPrice(), PRICE + 1, "above promises a discount");
+    }
+
+    function test_constructor_scheduledStartIsBounded() public {
+        IPremint.Terms memory t = _terms(300);
+        t.windowStart = uint64(block.timestamp + 36_500 days + 1);
+        _expectInvalid(t);
+        t.windowStart = uint64(block.timestamp + 36_500 days);
+        Premint q = _deploy(t);
+        assertEq(q.windowStart(), block.timestamp + 36_500 days);
     }
 
     function test_lastCall_hugeNoticeCannotOverflow() public {
@@ -1303,6 +1423,7 @@ contract PremintTest is PremintBase {
         IPremint.Terms memory t = _terms(feeBps);
         t.feeRecipient = feeTo;
         t.earlyPrice = price;
+        t.minPublicPrice = price;
         Premint q = _deploy(t);
         uint256 t0 = _fund(q, 12);
         uint256 n = bound(exits, 0, 12);

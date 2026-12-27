@@ -1,7 +1,8 @@
 """Curated mutation run for the Premint contracts.
 
-Each mutant is one targeted edit to contracts/src/premint (a deleted or
-flipped check, a dropped ledger write, a wrong payee, a dropped modifier).
+Each mutant is one targeted edit to contracts/src/premint or to the deploy
+script (a deleted or flipped check, a dropped ledger write, a wrong payee, a
+dropped modifier, a range check removed).
 For each, the premint suites run; a mutant must make at least one test fail.
 The source file is restored after every mutant, even on error. A mutant that
 does not compile is reported apart and does not count as killed.
@@ -15,6 +16,7 @@ D = sys.argv[1]
 FILTER = sys.argv[2] if len(sys.argv) > 2 else ""
 S = "src/premint/"
 P, R = S + "Premint.sol", S + "PremintRenderer.sol"
+DS = "script/DeployPremint.s.sol"
 NF = "if (!finalized || failed) revert NotFunded();\n"
 M = [
  # constructor
@@ -40,8 +42,25 @@ M = [
  ("ctor:advance rounds up", P, "uint256 advance = (t.earlyPrice * t.advanceBps) / BPS;", "uint256 advance = (t.earlyPrice * t.advanceBps + BPS - 1) / BPS;"),
  ("ctor:fee uses advance bps", P, "uint256 fee = (t.earlyPrice * t.feeBps) / BPS;", "uint256 fee = (t.earlyPrice * t.advanceBps) / BPS;"),
  ("ctor:locked ignores fee", P, "uint256 locked = t.earlyPrice - advance - fee;", "uint256 locked = t.earlyPrice - advance;"),
- ("ctor:window start not clamped", P, "t.windowStart < block.timestamp ? uint64(block.timestamp) : t.windowStart", "t.windowStart"),
- ("ctor:window end off by one", P, "windowEnd = start + t.windowLength;", "windowEnd = start + t.windowLength - 1;"),
+ ("ctor:notice floor removed", P, "if (t.noticeLength < MIN_NOTICE) revert InvalidTerms();", ""),
+ ("ctor:notice floor < -> <=", P, "t.noticeLength < MIN_NOTICE", "t.noticeLength <= MIN_NOTICE"),
+ ("ctor:notice floor shortened", P, "MIN_NOTICE = 7 days;", "MIN_NOTICE = 7 days - 1;"),
+ ("ctor:public floor check removed", P, "if (t.minPublicPrice < t.earlyPrice) revert InvalidTerms();", ""),
+ ("ctor:public floor < -> <=", P, "t.minPublicPrice < t.earlyPrice", "t.minPublicPrice <= t.earlyPrice"),
+ ("ctor:start bound removed", P, "if (t.windowStart > block.timestamp + MAX_LENGTH) revert InvalidTerms();", ""),
+ ("ctor:start bound > -> >=", P, "t.windowStart > block.timestamp + MAX_LENGTH", "t.windowStart >= block.timestamp + MAX_LENGTH"),
+ ("ctor:scheduled start not stored", P, "        scheduledStart = t.windowStart;\n", ""),
+ ("ctor:window length not stored", P, "        windowLength = t.windowLength;\n", ""),
+ # activation
+ ("act:not artist only", P, "function activate() external onlyArtist {", "function activate() external {"),
+ ("act:can repeat", P, "if (windowEnd != 0) revert AlreadyActivated();", ""),
+ ("act:late activation keeps the stale start", P, "scheduledStart < block.timestamp ? uint64(block.timestamp) : scheduledStart", "scheduledStart"),
+ ("act:scheduled start ignored", P, "scheduledStart < block.timestamp ? uint64(block.timestamp) : scheduledStart", "uint64(block.timestamp)"),
+ ("act:window start not stored", P, "        windowStart = start;\n", ""),
+ ("act:window end off by one", P, "windowEnd = start + windowLength;", "windowEnd = start + windowLength - 1;"),
+ ("act:activated view inverted", P, "return windowEnd != 0;", "return windowEnd == 0;"),
+ ("act:mint check removed", P, "if (windowEnd == 0) revert NotActivated();\n        if (finalized || block.timestamp", "if (finalized || block.timestamp"),
+ ("act:finalize before activation", P, "if (windowEnd == 0) revert NotActivated();\n        if (finalized) revert AlreadyFinalized();", "if (finalized) revert AlreadyFinalized();"),
  ("ctor:payout default dropped", P, "payout = t.payout == address(0) ? t.artist : t.payout;", "payout = t.payout;"),
  ("ctor:cap not stored", P, "        cap = t.cap;\n", ""),
  # mint
@@ -157,11 +176,12 @@ M = [
  ("pub:guard removed", P, "function mintPublic(uint256 quantity) external payable nonReentrant returns", "function mintPublic(uint256 quantity) external payable returns"),
  # art, notes, roles
  ("art:setRenderer not artist only", P, "function setRenderer(address renderer_) external onlyArtist {", "function setRenderer(address renderer_) external {"),
- ("art:frozen check removed", P, "if (frozen) revert IsFrozen();\n        renderer = renderer_;", "renderer = renderer_;"),
- ("art:freeze not artist only", P, "function freeze() external onlyArtist {", "function freeze() external {"),
- ("art:freeze twice", P, "if (frozen) revert IsFrozen();\n        if (renderer == address(0))", "if (renderer == address(0))"),
- ("art:freeze without renderer", P, "if (renderer == address(0)) revert NoRenderer();", ""),
- ("art:frozen not set", P, "        frozen = true;\n", ""),
+ ("art:frozen check removed", P, "if (rendererFrozen) revert RendererIsFrozen();\n        renderer = renderer_;", "renderer = renderer_;"),
+ ("art:freeze not artist only", P, "function freezeRenderer() external onlyArtist {", "function freezeRenderer() external {"),
+ ("art:freeze twice", P, "if (rendererFrozen) revert RendererIsFrozen();\n        // Covers", "// Covers"),
+ ("art:freeze without renderer", P, "if (renderer.code.length == 0) revert NoRenderer();", ""),
+ ("art:freeze checks the zero address only", P, "if (renderer.code.length == 0) revert NoRenderer();", "if (renderer == address(0)) revert NoRenderer();"),
+ ("art:frozen not set", P, "        rendererFrozen = true;\n", ""),
  ("art:notify open to all", P, "if (msg.sender != artist && msg.sender != renderer) revert NotArtistOrRenderer();", ""),
  ("art:notify artist only", P, "msg.sender != artist && msg.sender != renderer", "msg.sender != artist"),
  ("art:notify renderer only", P, "msg.sender != artist && msg.sender != renderer", "msg.sender != renderer"),
@@ -183,6 +203,10 @@ M = [
  ("role:pending not cleared", P, "        pendingArtist = address(0);\n", ""),
  ("role:onlyArtist removed", P, "        if (msg.sender != artist) revert NotArtist();\n", ""),
  # views and math
+ ("view:inactive state dropped", P, "            if (windowEnd == 0) return State.Inactive;\n", ""),
+ ("view:earliestEnd is always the stream end", P, "return called >= end ? end : called;", "return end;"),
+ ("view:earliestEnd ignores the stream end", P, "return called >= end ? end : called;", "return called;"),
+ ("view:earliestEnd ignores the notice", P, "uint256 called = block.timestamp + noticeLength;", "uint256 called = block.timestamp;"),
  ("view:pending < -> <=", P, "if (block.timestamp < windowStart) return State.Pending;", "if (block.timestamp <= windowStart) return State.Pending;"),
  ("view:open <= -> <", P, "if (block.timestamp <= windowEnd && !soldOut) return State.Open;", "if (block.timestamp < windowEnd && !soldOut) return State.Open;"),
  ("view:open ignores sellout", P, "if (block.timestamp <= windowEnd && !soldOut) return State.Open;", "if (block.timestamp <= windowEnd) return State.Open;"),
@@ -227,8 +251,12 @@ M = [
  # stock renderer
  ("rend:zero token allowed", R, "if (token_ == address(0)) revert ZeroToken();", ""),
  ("rend:artist check removed", R, "if (msg.sender != token.artist()) revert NotArtist();", ""),
- ("rend:lock check removed", R, "        if (locked) revert IsLocked();\n", ""),
- ("rend:lock not set", R, "        locked = true;\n", ""),
+ ("rend:lock check removed", R, "        if (artworkLocked) revert ArtworkIsLocked();\n", ""),
+ ("rend:lock not set", R, "        artworkLocked = true;\n", ""),
+ ("rend:lock without an artwork", R, "        if (!published()) revert NotPublished();\n", ""),
+ ("rend:first publication not recorded", R, "if (firstPublishedAt == 0 && published()) firstPublishedAt = uint64(block.timestamp);", ""),
+ ("rend:first publication overwritten", R, "if (firstPublishedAt == 0 && published())", "if (published())"),
+ ("rend:first publication set while pending", R, "if (firstPublishedAt == 0 && published())", "if (firstPublishedAt == 0)"),
  ("rend:published ignores animation", R, "return bytes(image).length != 0 || bytes(animationUrl).length != 0;", "return bytes(image).length != 0;"),
  ("rend:published ignores image", R, "return bytes(image).length != 0 || bytes(animationUrl).length != 0;", "return bytes(animationUrl).length != 0;"),
  ("rend:existence check dropped", R, "token.ownerOf(tokenId); // reverts for a token that does not exist", ""),
@@ -245,6 +273,15 @@ M = [
  ("rend:description not escaped", R, "LibString.escapeJSON(description)", "description"),
  ("rend:image not escaped", R, "LibString.escapeJSON(img)", "img"),
  ("rend:token name not escaped", R, "'{\"name\":\"',\n            LibString.escapeJSON(token.name()),", "'{\"name\":\"',\n            token.name(),"),
+ # deploy script
+ ("deploy:u16 range check removed", DS, "if (value > type(uint16).max) revert ValueOutOfRange(name, value, type(uint16).max);", ""),
+ ("deploy:u64 range check removed", DS, "if (value > type(uint64).max) revert ValueOutOfRange(name, value, type(uint64).max);", ""),
+ ("deploy:u16 range > -> >=", DS, "if (value > type(uint16).max)", "if (value >= type(uint16).max)"),
+ ("deploy:u64 range > -> >=", DS, "if (value > type(uint64).max)", "if (value >= type(uint64).max)"),
+ ("deploy:notice gets a default", DS, 'vm.envUint(_k(prefix, "NOTICE_LENGTH"))', 'vm.envOr(_k(prefix, "NOTICE_LENGTH"), uint256(0))'),
+ ("deploy:mismatch does not revert", DS, "if (!ok) revert DeployedTermMismatch(name);", ""),
+ ("deploy:renderer wired for any broadcaster", DS, "bool wired = broadcaster == t.artist;", "bool wired = true;"),
+ ("deploy:renderer never wired", DS, "bool wired = broadcaster == t.artist;", "bool wired = false;"),
 ]
 results = []
 for label, f, old, new in M:

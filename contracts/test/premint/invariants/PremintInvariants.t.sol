@@ -9,7 +9,7 @@ import {IPremint} from "../../../src/premint/interfaces/IPremint.sol";
 import {PremintBase} from "../PremintBase.sol";
 import {PremintHandler} from "./PremintHandler.sol";
 
-/// @notice The ten invariants from issue #448, checked after every step of
+/// @notice The invariants from issue #448, checked after every step of
 ///         random action sequences, against an independent ledger model.
 ///         Three concrete suites below run it under different terms.
 abstract contract PremintInvariantsBase is StdInvariant, PremintBase {
@@ -24,13 +24,18 @@ abstract contract PremintInvariantsBase is StdInvariant, PremintBase {
         return 0;
     }
 
+    /// @dev True starts the run before the artist has activated the project.
+    function _startInactive() internal view virtual returns (bool) {
+        return false;
+    }
+
     function setUp() public {
-        p = _deploy(_config());
+        p = _startInactive() ? _deployInactive(_config()) : _deploy(_config());
         handler = new PremintHandler(p, feeTo);
         uint256 n = _prefund();
         if (n != 0) handler.prefund(n);
 
-        bytes4[] memory selectors = new bytes4[](16);
+        bytes4[] memory selectors = new bytes4[](18);
         selectors[0] = PremintHandler.warp.selector;
         selectors[1] = PremintHandler.warpWindow.selector;
         selectors[2] = PremintHandler.warpToEnd.selector;
@@ -47,6 +52,8 @@ abstract contract PremintInvariantsBase is StdInvariant, PremintBase {
         selectors[13] = PremintHandler.mintPublic.selector;
         selectors[14] = PremintHandler.transfer.selector;
         selectors[15] = PremintHandler.note.selector;
+        selectors[16] = PremintHandler.activate.selector;
+        selectors[17] = PremintHandler.probeInactive.selector;
         targetContract(address(handler));
         targetSelector(StdInvariant.FuzzSelector({addr: address(handler), selectors: selectors}));
     }
@@ -63,6 +70,21 @@ abstract contract PremintInvariantsBase is StdInvariant, PremintBase {
         console2.log("  lastCall / openPublic", handler.done("lastCall"), handler.done("openPublic"));
         console2.log("  mintPublic / refund", handler.done("mintPublic"), handler.done("refund"));
         console2.log("  transfer", handler.done("transfer"));
+        console2.log("  activate / probeInactive", handler.done("activate"), handler.done("probeInactive"));
+    }
+
+    /// @dev No money and no closing before the artist consents.
+    function invariant_nothingMovesBeforeActivation() public view {
+        assertFalse(handler.inactiveBreach(), "an inactive project took ETH or was finalized");
+        if (!p.activated()) {
+            assertEq(address(p).balance, 0, "balance before activation");
+            assertEq(p.nextId(), 1, "minted before activation");
+            assertFalse(p.finalized(), "finalized before activation");
+            assertEq(p.windowStart(), 0);
+        } else {
+            assertEq(uint256(p.windowEnd()) - uint256(p.windowStart()), p.windowLength(), "full window");
+            assertGe(p.windowStart(), p.scheduledStart(), "opened before the schedule");
+        }
     }
 
     /// @dev The contract's ledger equals the independent model's, field by field.
@@ -213,8 +235,9 @@ contract PremintInvariantsFromWindowTest is PremintInvariantsBase {
     }
 }
 
-/// @dev Uncapped window, no fee, zero notice, a short stream and an ugly
-///      price, so rounding and the instant settle path get exercised.
+/// @dev Uncapped window, no fee, the shortest notice allowed, an odd
+///      stream length and an ugly price, so rounding and a last call that
+///      cuts the stream as hard as the contract permits get exercised.
 contract PremintInvariantsUncappedTest is PremintInvariantsBase {
     function _config() internal view override returns (IPremint.Terms memory t) {
         t = _terms(0);
@@ -225,8 +248,8 @@ contract PremintInvariantsUncappedTest is PremintInvariantsBase {
         t.cap = 0;
         t.publicAllotment = 4;
         t.windowLength = 1 hours;
-        t.streamLength = 7919;
-        t.noticeLength = 0;
+        t.streamLength = 30 days + 7919;
+        t.noticeLength = 7 days;
         t.advanceBps = 1000;
     }
 
@@ -254,6 +277,22 @@ contract PremintInvariantsAllEarlyTest is PremintInvariantsBase {
 
     function _prefund() internal pure override returns (uint256) {
         return 12;
+    }
+}
+
+/// @dev Starts before the artist has activated, with a scheduled start in
+///      the future. Explores consent, a late activation, and the raise.
+contract PremintInvariantsFromInactiveTest is PremintInvariantsBase {
+    function _config() internal view override returns (IPremint.Terms memory t) {
+        t = _terms(300);
+        t.minCopies = 2;
+        t.windowStart = uint64(block.timestamp + 2 days);
+        t.windowLength = 1 hours;
+        t.streamLength = 20 days;
+    }
+
+    function _startInactive() internal pure override returns (bool) {
+        return true;
     }
 }
 
