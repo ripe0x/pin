@@ -58,13 +58,13 @@ Every term is fixed in the constructor and can never change.
 | `windowStart`, `windowLength` | The scheduled start, and how long the early mint runs. The window opens at the scheduled start or at activation, whichever is later, and always runs its full length from there |
 | `streamLength` | Seconds over which the locked part streams |
 | `advanceBps` | Share of the price the artist can claim at once |
-| `feeBps`, `feeRecipient` | Share of the price booked as a fee on success. Zero allowed |
+| `feeBps`, `feeRecipient` | Share of every primary sale booked as a fee: each early copy at a successful finalize, each remint, each public copy as it sells. At most 10% (`MAX_FEE_BPS`). Zero allowed |
 | `noticeLength` | Seconds between `lastCall` and the end of exits. At least 7 days (`MIN_NOTICE`) |
 | `minPublicPrice` | Floor for the public sale price. At least `earlyPrice`. Equal keeps the artist free to price the public sale the same. Higher promises early collectors a discount |
 | `maxPerAddress` | Lifetime primary mints per address across every mint path. Zero means no limit |
 | `royaltyBps` | EIP2981 rate. The receiver follows the payout address |
 
-Bounds: the window and the stream are each at most 100 years, the scheduled start at most 100 years out, the price and the public allotment at most uint128, the royalty at most 50%. They exist so that `finalize` can never revert on an accepted set of terms, since a raise that cannot finalize can never refund.
+Bounds: the window and the stream are each at most 100 years, the scheduled start at most 100 years out, the price and the public allotment at most uint128, the fee at most 10%, the royalty at most 50%. They exist so that `finalize` can never revert on an accepted set of terms, since a raise that cannot finalize can never refund.
 
 Per early copy: `advance = price * advanceBps / 10000`, `fee = price * feeBps / 10000`, `locked = price - advance - fee`. The locked part is what streams, and the most an exit can ever pay.
 
@@ -114,11 +114,34 @@ Holders are computed first. No ordering of calls can leave them short, and no ro
 | `remint` | `feeOwed += fee`, `held += price - fee` |
 | `claim` | The artist's residual and the public proceeds go to the payout address |
 | `claimFee` | The booked fee goes to the fee recipient |
-| `mintPublic` | `publicProceeds += payment`. Never enters `held` |
+| `mintPublic` | `feeOwed += fee`, `publicProceeds += payment - fee`. Never enters `held` |
 
 Remint needs no special case. The new copy has the same exit value as every other early copy, and the rest of what the reminter paid falls into the artist's claimable amount: the advance plus the share that would already have streamed. This is the same math as Founding Patron.
 
-The fee is pulled, never pushed, so a broken fee recipient cannot block finalize or remint. Payouts to holders use a transfer that a reverting receiver cannot block.
+The fee is pulled, never pushed, so a broken fee recipient cannot block finalize, remint or a public mint. Payouts to holders use a transfer that a reverting receiver cannot block.
+
+## The fee
+
+One rate, `feeBps`, on every primary sale. The recipient and the rate are fixed at deploy and can never change. The contract caps the rate at 10%.
+
+| Moment | Fee |
+| --- | --- |
+| The raise succeeds (`finalize`) | `feeBps` of the early price, for every early copy sold |
+| Each remint | The same, on that copy |
+| Each public copy | `feeBps` of the public price. The amount per copy is fixed when the sale opens (`publicFeePerToken`) |
+| The raise fails | None. Collectors get the full price back |
+| A holder exits | None. The fee already booked on that copy is not returned |
+| Resales and royalties | None. Royalties go to the artist's payout address |
+
+Each fee rounds down per copy. Anyone can call `claimFee()` to send what is booked to the recipient.
+
+With the fixture terms and a 3% fee: 13 early payments of 0.05 book 0.0195, and 20 public copies at 0.12 book 0.072. Total 0.0915 on 3.05 taken in, which is 3%.
+
+Three things to know:
+
+* The fee is earned on funding, not on delivery. It is booked when money comes in and never streams
+* A collector who exits gets the unstreamed locked part back. The advance and the fee on that copy stay where they went
+* The fee is a term of the project, not a referral. It applies wherever the mint happens. Whoever deploys chooses the rate, the artist accepts it by activating, and an artist who deploys their own can set it to zero
 
 ## Ending the stream
 
@@ -140,6 +163,7 @@ Opening the public sale:
 * closes remint for good
 * leaves exits exactly as they were. Early copies keep their exit value until the stream ends
 * moves no escrow. Public proceeds are kept apart and never count toward what holders are owed
+* fixes the fee per public copy, at the project's fee rate
 
 ## Supply and ids
 
@@ -182,6 +206,7 @@ Notes keep working after both locks.
 * It cannot force delivery. A collector's protection is the exit, and it shrinks with time
 * It does not guarantee the full stream length. The artist can end the stream early with `lastCall`. The guarantee is the notice, at least 7 days
 * It does not stop a deployer from choosing odd terms. Activation means the artist accepted them, not that they are good
+* It does not stop an artist from selling more copies somewhere else, outside this contract and its fee
 * The wallet limit is per address and does not stop someone using many addresses
 * An artist can buy their own early copies to reach the minimum. It costs them the fee
 * There is no pause and no rescue function. ETH forced into the contract outside its functions stays there

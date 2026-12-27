@@ -26,7 +26,9 @@ interface IPremint {
     /// @param streamLength Seconds over which the locked part streams to the artist.
     /// @param noticeLength Seconds between `lastCall` and the end of exits. At least `MIN_NOTICE`.
     /// @param advanceBps Share of the price the artist can claim at once.
-    /// @param feeBps Share of the price booked as a fee on success.
+    /// @param feeBps Share of every primary sale booked as a fee: each early copy
+    ///        at a successful finalize, each remint, and each public copy as it
+    ///        sells. Nothing on a failed raise. At most `MAX_FEE_BPS`.
     /// @param royaltyBps EIP2981 rate, fixed.
     struct Terms {
         string name;

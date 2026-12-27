@@ -43,6 +43,7 @@ def run(name, fee_bps):
     m.claim(300 * DAY)
     out["artistEnd"] = m.artist
     out["feeTotal"] = m.feeOut
+    out["publicFee"] = m.pfee
     print(f"fixture {name}: fee {m.fee}, locked {m.L}")
     for key, value in out.items():
         print(f"    {key}: {value},")

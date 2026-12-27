@@ -23,6 +23,7 @@ contract PremintFixturesTest is PremintBase {
         uint256 claimEnd;
         uint256 artistEnd;
         uint256 feeTotal;
+        uint256 publicFee;
     }
 
     /// @dev Fixture A: fee 0. advance 0.02, locked 0.03.
@@ -40,7 +41,8 @@ contract PremintFixturesTest is PremintBase {
             exit9: 8465753424657535,
             claimEnd: 742273972602739733,
             artistEnd: 3014534246575342465,
-            feeTotal: 0
+            feeTotal: 0,
+            publicFee: 0
         });
         _run(0, e);
     }
@@ -59,9 +61,10 @@ contract PremintFixturesTest is PremintBase {
             valueAtLastCall: 8550000000000000,
             valueAt258: 8354794520547946,
             exit9: 8042465753424658,
-            claimEnd: 735160273972602746,
-            artistEnd: 2996807534246575342,
-            feeTotal: 19500000000000000
+            claimEnd: 717160273972602746,
+            artistEnd: 2924807534246575342,
+            feeTotal: 91500000000000000,
+            publicFee: 3600000000000000
         });
         _run(300, e);
     }
@@ -140,7 +143,8 @@ contract PremintFixturesTest is PremintBase {
         vm.warp(t0 + 300 days);
         assertEq(p.publicCapacity(), 15, "public capacity");
         _mintPublic(p, buyer, 15);
-        assertEq(p.claim(), 15 * 0.12 ether, "public proceeds");
+        assertEq(p.publicFeePerToken(), e.publicFee, "fee per public copy");
+        assertEq(p.claim(), 15 * (0.12 ether - e.publicFee), "public proceeds after the fee");
 
         // closing balances
         assertEq(payout.balance, e.artistEnd, "artist total");
@@ -156,7 +160,10 @@ contract PremintFixturesTest is PremintBase {
         // early money closes to the wei: 13 early payments in
         uint256 earlyIn = 13 * PRICE;
         uint256 holdersOut = e.exit3 + e.exit7 + e.exit9;
-        uint256 artistEarly = e.artistEnd - 20 * 0.12 ether;
-        assertEq(earlyIn, artistEarly + e.feeTotal + holdersOut, "early money conserved");
+        uint256 artistEarly = e.artistEnd - 20 * (0.12 ether - e.publicFee);
+        uint256 earlyFees = e.feeTotal - 20 * e.publicFee;
+        assertEq(earlyIn, artistEarly + earlyFees + holdersOut, "early money conserved");
+        // and all money: 13 early payments and 20 public ones
+        assertEq(earlyIn + 20 * 0.12 ether, e.artistEnd + e.feeTotal + holdersOut, "all money conserved");
     }
 }

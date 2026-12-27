@@ -27,6 +27,7 @@ contract PremintHandler is Test {
     uint256 internal immutable allotment;
     uint256 internal immutable maxPerAddress;
     uint256 internal immutable floorPrice;
+    uint256 internal immutable feeBps;
 
     // ghost ledger
     uint256 public gHeld;
@@ -50,6 +51,10 @@ contract PremintHandler is Test {
     uint256 public gArtistFromEscrow;
     uint256 public gArtistFromPublic;
     uint256 public gFeeOut;
+    /// @dev Fees booked, split by where the money came from.
+    uint256 public gEarlyFees;
+    uint256 public gPublicFees;
+    uint256 public gPublicFeePerToken;
     uint256 public gHoldersOut;
 
     // observations
@@ -83,6 +88,7 @@ contract PremintHandler is Test {
         allotment = p_.publicAllotment();
         maxPerAddress = p_.maxPerAddress();
         floorPrice = p_.minPublicPrice();
+        feeBps = p_.feeBps();
         gCap = p_.cap();
         for (uint256 i = 0; i < 6; i++) {
             actors.push(makeAddr(string.concat("actor", vm.toString(i))));
@@ -260,6 +266,7 @@ contract PremintHandler is Test {
         if (earlyLimit == 0) gCap = gEarlyMinted + allotment;
         gHeld -= fee * gEarlyMinted;
         gFeeOwed += fee * gEarlyMinted;
+        gEarlyFees += fee * gEarlyMinted;
         gStart = block.timestamp;
         gEnd = block.timestamp + streamLength;
     }
@@ -312,6 +319,7 @@ contract PremintHandler is Test {
         _record(a, id, 1, true);
         gLiveEarly += 1;
         gFeeOwed += fee;
+        gEarlyFees += fee;
         gHeld += price - fee;
         gEarlyIn += price;
         done["remint"]++;
@@ -365,6 +373,7 @@ contract PremintHandler is Test {
         p.openPublic(publicPrice);
         gPublicOpen = true;
         gPublicPrice = publicPrice;
+        gPublicFeePerToken = (publicPrice * feeBps) / 10_000;
         done["openPublic"]++;
     }
 
@@ -380,7 +389,10 @@ contract PremintHandler is Test {
         uint256 firstId = p.mintPublic{value: cost}(qty);
         _record(a, firstId, qty, false);
         gLivePublic += qty;
-        gPublicProceeds += cost;
+        uint256 publicFee = gPublicFeePerToken * qty;
+        gFeeOwed += publicFee;
+        gPublicFees += publicFee;
+        gPublicProceeds += cost - publicFee;
         gPublicIn += cost;
         done["mintPublic"]++;
     }

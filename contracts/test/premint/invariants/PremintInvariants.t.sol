@@ -123,10 +123,22 @@ abstract contract PremintInvariantsBase is StdInvariant, PremintBase {
     function invariant_valueConserved() public view {
         assertEq(
             handler.gEarlyIn(),
-            handler.gArtistFromEscrow() + handler.gFeeOut() + p.feeOwed() + handler.gHoldersOut() + p.held(),
+            handler.gArtistFromEscrow() + handler.gEarlyFees() + handler.gHoldersOut() + p.held(),
             "early money conserved"
         );
-        assertEq(handler.gPublicIn(), handler.gArtistFromPublic() + p.publicProceeds(), "public money conserved");
+        assertEq(
+            handler.gPublicIn(),
+            handler.gArtistFromPublic() + handler.gPublicFees() + p.publicProceeds(),
+            "public money conserved"
+        );
+        assertEq(
+            handler.gEarlyFees() + handler.gPublicFees(), handler.gFeeOut() + p.feeOwed(), "every fee is owed or paid"
+        );
+        if (p.publicOpen()) {
+            assertEq(p.publicFeePerToken(), (p.publicPrice() * p.feeBps()) / 10_000, "public fee rate");
+        } else {
+            assertEq(p.publicFeePerToken(), 0, "no public fee before the sale");
+        }
         assertEq(payout.balance, handler.gArtistFromEscrow() + handler.gArtistFromPublic(), "artist received");
         assertEq(feeTo.balance, handler.gFeeOut(), "fee received");
     }

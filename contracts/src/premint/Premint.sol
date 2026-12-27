@@ -45,6 +45,9 @@ contract Premint is ERC721, ReentrancyGuard, IERC2981, IPremint {
     /// @notice Upper bound on the window and stream lengths. Keeps every
     ///         timestamp far inside uint64, so `finalize` can never overflow.
     uint64 public constant MAX_LENGTH = 36_500 days;
+    /// @notice Upper bound on `feeBps`. The fee is set by whoever deploys,
+    ///         so the contract caps it.
+    uint16 public constant MAX_FEE_BPS = 1_000;
     /// @notice Lower bound on `noticeLength`. `lastCall` can never close
     ///         exits sooner than this after it is called.
     uint64 public constant MIN_NOTICE = 7 days;
@@ -63,7 +66,8 @@ contract Premint is ERC721, ReentrancyGuard, IERC2981, IPremint {
     uint256 public immutable earlyPrice;
     /// @notice Part of each early price the artist can claim at finalize.
     uint256 public immutable advancePerToken;
-    /// @notice Part of each early price booked as the fee.
+    /// @notice Part of each early price booked as the fee, at finalize and
+    ///         on every remint.
     uint256 public immutable feePerToken;
     /// @notice Part of each early price that streams, and the most an exit can ever pay.
     uint256 public immutable lockedPerToken;
@@ -114,6 +118,9 @@ contract Premint is ERC721, ReentrancyGuard, IERC2981, IPremint {
     /// @notice Max live copies. Fixed in the constructor, or at finalize in uncapped mode.
     uint256 public cap;
     uint256 public publicPrice;
+    /// @notice Part of each public price booked as the fee. Fixed when the
+    ///         public sale opens, at the same rate as the early fee.
+    uint256 public publicFeePerToken;
     /// @notice First id sold by the public sale. Every id below it is an early copy.
     uint256 public firstPublicId;
 
@@ -136,9 +143,10 @@ contract Premint is ERC721, ReentrancyGuard, IERC2981, IPremint {
 
     /// @notice ETH inside the early escrow: owed to early holders, the rest claimable by the artist.
     uint256 public held;
-    /// @notice Public sale proceeds waiting for the artist. Never counted toward holder claims.
+    /// @notice Public sale proceeds waiting for the artist, after the fee.
+    ///         Never counted toward holder claims.
     uint256 public publicProceeds;
-    /// @notice Fee booked and waiting for `claimFee`.
+    /// @notice Fee booked from every primary sale and waiting for `claimFee`.
     uint256 public feeOwed;
 
     // ─────────────────────────────────────────────────────────────────────────
@@ -167,6 +175,7 @@ contract Premint is ERC721, ReentrancyGuard, IERC2981, IPremint {
         if (t.minPublicPrice < t.earlyPrice) revert InvalidTerms();
         if (t.royaltyBps > MAX_ROYALTY_BPS) revert InvalidTerms();
         if (uint256(t.advanceBps) + uint256(t.feeBps) >= BPS) revert InvalidTerms();
+        if (t.feeBps > MAX_FEE_BPS) revert InvalidTerms();
         if (t.feeBps != 0 && t.feeRecipient == address(0)) revert InvalidTerms();
         if (t.earlyLimit == 0) {
             // Uncapped window: the cap is fixed at finalize as copies sold
@@ -402,19 +411,22 @@ contract Premint is ERC721, ReentrancyGuard, IERC2981, IPremint {
     }
 
     /// @notice Open the public sale at `price`, at or above the floor.
-    ///         Once only. Closes remint. Does not move any escrow.
+    ///         Once only. Closes remint. Does not move any escrow. The fee
+    ///         on each public copy is fixed here, at the project's fee rate.
     function openPublic(uint256 price) external onlyArtist {
         if (!finalized || failed) revert NotFunded();
         if (publicOpen) revert PublicAlreadyOpen();
         if (price < minPublicPrice) revert BelowFloor();
         publicOpen = true;
         publicPrice = price;
+        publicFeePerToken = (price * feeBps) / BPS;
         firstPublicId = nextId;
         emit PublicOpened(price, nextId);
     }
 
     /// @notice Mint `quantity` public copies to the caller. Public copies
-    ///         have no exit. Live supply never exceeds `cap`.
+    ///         have no exit. Live supply never exceeds `cap`. The fee is
+    ///         booked and the rest waits for the artist.
     function mintPublic(uint256 quantity) external payable nonReentrant returns (uint256 firstId) {
         if (!publicOpen) revert PublicNotOpen();
         if (quantity == 0) revert ZeroQuantity();
@@ -423,7 +435,9 @@ contract Premint is ERC721, ReentrancyGuard, IERC2981, IPremint {
         _countMint(msg.sender, quantity);
 
         livePublic += quantity;
-        publicProceeds += msg.value;
+        uint256 fee = publicFeePerToken * quantity;
+        feeOwed += fee;
+        publicProceeds += msg.value - fee;
         firstId = _mintBatch(msg.sender, quantity);
         emit PublicMinted(msg.sender, firstId, quantity);
     }

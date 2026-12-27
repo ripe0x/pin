@@ -1157,15 +1157,111 @@ contract PremintTest is PremintBase {
         uint256 held = p.held();
         vm.prank(artist);
         p.openPublic(0.12 ether);
+        uint256 feeBefore = p.feeOwed();
+        uint256 value = p.exitValue();
         _mintPublic(p, stranger, 4);
+        // 3% of each 0.12 public copy is the fee. The rest waits for the artist.
+        uint256 net = 4 * (0.12 ether - 0.0036 ether);
         assertEq(p.held(), held, "public money never enters the escrow");
-        assertEq(p.publicProceeds(), 0.48 ether);
-        assertEq(p.claimable(), 0.48 ether);
+        assertEq(p.exitValue(), value, "and never changes what a holder can exit for");
+        assertEq(p.publicProceeds(), net);
+        assertEq(p.feeOwed(), feeBefore + 4 * 0.0036 ether);
+        assertEq(p.claimable(), net);
+        assertEq(address(p).balance, p.held() + p.publicProceeds() + p.feeOwed(), "every wei is accounted for");
         vm.expectEmit();
-        emit IPremint.Claimed(payout, 0, 0.48 ether);
+        emit IPremint.Claimed(payout, 0, net);
         p.claim();
         assertEq(p.publicProceeds(), 0);
         assertEq(p.held(), held);
+    }
+
+    // ── the fee on the public sale ──────────────────────────────────────────
+
+    function test_constructor_feeHasACap() public {
+        assertEq(p.MAX_FEE_BPS(), 1000);
+        IPremint.Terms memory t = _terms(1001);
+        _expectInvalid(t);
+        t = _terms(1000);
+        Premint q = _deploy(t);
+        assertEq(q.feeBps(), 1000);
+        assertEq(q.feePerToken(), PRICE / 10);
+    }
+
+    function test_publicFee_isFixedWhenTheSaleOpens() public {
+        _fund(p, 12);
+        assertEq(p.publicFeePerToken(), 0, "no public fee before the sale opens");
+        vm.prank(artist);
+        p.openPublic(0.12 ether);
+        assertEq(p.publicFeePerToken(), 0.0036 ether, "3% of the public price, not of the early price");
+        assertEq(p.feePerToken(), 0.0015 ether, "the early fee is untouched");
+        assertEq(p.feeOwed(), 12 * 0.0015 ether, "opening the sale books nothing");
+    }
+
+    function test_publicFee_isBookedOnEveryPublicCopyAndPaidToTheRecipient() public {
+        _fund(p, 12);
+        p.claim();
+        p.claimFee();
+        assertEq(feeTo.balance, 12 * 0.0015 ether);
+        uint256 artistBefore = payout.balance;
+
+        vm.prank(artist);
+        p.openPublic(0.12 ether);
+        _mintPublic(p, stranger, 1);
+        assertEq(p.feeOwed(), 0.0036 ether);
+        assertEq(p.publicProceeds(), 0.1164 ether);
+        _mintPublic(p, makeAddr("second buyer"), 3);
+        assertEq(p.feeOwed(), 4 * 0.0036 ether);
+        assertEq(p.publicProceeds(), 4 * 0.1164 ether);
+
+        p.claimFee();
+        assertEq(feeTo.balance, 12 * 0.0015 ether + 4 * 0.0036 ether, "the recipient gets the public fee");
+        assertEq(p.feeOwed(), 0);
+        // The artist's escrow share keeps streaming, so compare the public part alone.
+        uint256 fromEscrow = p.claimable() - p.publicProceeds();
+        p.claim();
+        assertEq(payout.balance - artistBefore, fromEscrow + 4 * 0.1164 ether, "the artist gets the rest");
+        assertEq(address(p).balance, p.held(), "only holder escrow is left");
+    }
+
+    function test_publicFee_isZeroWhenTheProjectHasNoFee() public {
+        Premint q = _deploy(_terms(0));
+        _fund(q, 12);
+        vm.prank(artist);
+        q.openPublic(0.12 ether);
+        assertEq(q.publicFeePerToken(), 0);
+        _mintPublic(q, stranger, 5);
+        assertEq(q.publicProceeds(), 5 * 0.12 ether, "the whole price is the artist's");
+        assertEq(q.feeOwed(), 0);
+        vm.expectRevert(IPremint.NothingToClaim.selector);
+        q.claimFee();
+    }
+
+    function test_publicFee_roundsDownPerCopy() public {
+        _fund(p, 12);
+        uint256 price = 0.1 ether + 33; // 3% is 3_000_000_000_000_000.99
+        vm.prank(artist);
+        p.openPublic(price);
+        assertEq(p.publicFeePerToken(), 0.003 ether, "rounds toward the artist, never above the rate");
+        uint256 feeBefore = p.feeOwed();
+        _mintPublic(p, stranger, 3);
+        assertEq(p.feeOwed() - feeBefore, 3 * 0.003 ether, "per copy, then times the quantity");
+        assertEq(p.publicProceeds(), 3 * (price - 0.003 ether));
+        assertEq(address(p).balance, p.held() + p.publicProceeds() + p.feeOwed());
+    }
+
+    function test_publicFee_atTheCapOnATinyPrice() public {
+        IPremint.Terms memory t = _terms(1000);
+        t.earlyPrice = 19;
+        t.minPublicPrice = 19;
+        Premint q = _deploy(t);
+        _fund(q, 12);
+        vm.prank(artist);
+        q.openPublic(19);
+        assertEq(q.publicFeePerToken(), 1, "10% of 19 wei rounds down to 1");
+        uint256 feeBefore = q.feeOwed();
+        _mintPublic(q, stranger, 7);
+        assertEq(q.feeOwed() - feeBefore, 7);
+        assertEq(q.publicProceeds(), 7 * 18);
     }
 
     function test_mintPublic_exitAfterTheSaleOpensFreesAPublicSlot() public {

@@ -2,7 +2,8 @@
 
 Mirrors the ledger rules of contracts/src/premint/Premint.sol as locked in
 issue #448: early mint, minimum, linear stream, exit, remint, last call with
-a notice, public sale, and exited spots returning to the pool. Time is passed
+a notice, public sale, a fee on every primary sale, and exited spots
+returning to the pool. Time is passed
 in explicitly as seconds.
 
 `gen_fixtures.py` prints the values PremintFixtures.t.sol asserts. The
@@ -11,7 +12,7 @@ invariant handler in ../invariants keeps its own port of this ledger.
 ETH=10**18; DAY=86400
 class Premint:
     def __init__(s,P,adv_bps,fee_bps,D,E,N,M,minPP,W,A=0):
-        s.P=P; s.fee=P*fee_bps//10000; s.adv=P*adv_bps//10000; s.L=P-s.adv-s.fee
+        s.P=P; s.fee_bps=fee_bps; s.pfee=0; s.fee=P*fee_bps//10000; s.adv=P*adv_bps//10000; s.L=P-s.adv-s.fee
         s.D=D; s.E=E; s.N=N; s.M=M; s.minPP=minPP; s.W=W; s.A=A
         s.held=0; s.artist=0; s.feeOut=0; s.holdersOut=0; s.early_in=0; s.public_in=0; s.public_bal=0
         s.next_id=1; s.early=set(); s.public=set(); s.early_minted=0; s.early_burned=0; s.reminted=0; s.public_sold=0
@@ -54,9 +55,9 @@ class Premint:
         assert s.t0 is not None and not s.called and t<s.end
         s.called=True; s.end=min(s.end,t+s.W)
     def open_public(s,price):
-        assert s.t0 is not None and s.pp is None and price>=s.minPP; s.pp=price
+        assert s.t0 is not None and s.pp is None and price>=s.minPP; s.pp=price; s.pfee=price*s.fee_bps//10000
     def public_capacity(s): return s.N-s.live()
     def public_mint(s,n):
         assert s.pp is not None and s.live()+n<=s.N
         for _ in range(n): s.public.add(s.next_id); s.next_id+=1
-        s.public_sold+=n; s.public_bal+=s.pp*n; s.public_in+=s.pp*n
+        s.public_sold+=n; s.public_bal+=(s.pp-s.pfee)*n; s.feeOut+=s.pfee*n; s.public_in+=s.pp*n

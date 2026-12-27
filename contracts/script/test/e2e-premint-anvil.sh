@@ -183,6 +183,7 @@ eq "$(jq -r '.attributes[0].value' "$TMP/meta.json")" 'Early' "early attribute"
 reverts_as "$C1" "$TOKEN" 'openPublic(uint256)' "$PUBLIC_PRICE"
 reverts_as "$ARTIST" "$TOKEN" 'openPublic(uint256)' 1
 send_as "$ARTIST" "$TOKEN" 'openPublic(uint256)' "$PUBLIC_PRICE"
+eq "$(call "$TOKEN" 'publicFeePerToken()(uint256)')" 3600000000000000 "3% fee per public copy"
 at $((T0 + 1500000))
 send_as "$ARTIST" "$TOKEN" 'lastCall()'
 eq "$(call "$TOKEN" 'streamEnd()(uint64)')" $((T0 + 2104800)) "notice end"
@@ -190,7 +191,10 @@ reverts_as "$LATE" "$TOKEN" 'remint()' --value "$PRICE"
 
 # Public sale: capacity is the cap minus live copies.
 eq "$(call "$TOKEN" 'publicCapacity()(uint256)')" 4 "public capacity"
+FEE_BEFORE="$(call "$TOKEN" 'feeOwed()(uint256)')"
 send_as "$BUYER" "$TOKEN" 'mintPublic(uint256)' 4 --value 480000000000000000
+eq "$(( $(call "$TOKEN" 'feeOwed()(uint256)') - FEE_BEFORE ))" 14400000000000000 "public fee booked"
+eq "$(call "$TOKEN" 'publicProceeds()(uint256)')" 465600000000000000 "public proceeds after the fee"
 reverts_as "$BUYER" "$TOKEN" 'mintPublic(uint256)' 1 --value "$PUBLIC_PRICE"
 reverts_as "$BUYER" "$TOKEN" 'exit(uint256)' 6
 
@@ -204,9 +208,9 @@ send_as "$C2" "$TOKEN" 'claim()'
 send_as "$C2" "$TOKEN" 'claimFee()'
 eq "$(call "$TOKEN" 'held()(uint256)')" 0 "escrow empty"
 eq "$(balance "$TOKEN")" 0 "nothing stranded in the token"
-eq "$(balance "$FEE_TO")" 7500000000000000 "fee received"
-# 5 early payments and 4 public ones in; two exits and the fee out.
-eq "$(balance "$PAYOUT")" "$(python3 -c "L=28500000000000000; print(5*$PRICE + 4*$PUBLIC_PRICE - (L - L*1296000//2592000) - (L - L*2104799//2592000) - 7500000000000000)")" "artist total"
+eq "$(balance "$FEE_TO")" 21900000000000000 "fee received: 5 early copies and 4 public ones"
+# 5 early payments and 4 public ones in; two exits and the fees out.
+eq "$(balance "$PAYOUT")" "$(python3 -c "L=28500000000000000; print(5*$PRICE + 4*$PUBLIC_PRICE - (L - L*1296000//2592000) - (L - L*2104799//2592000) - 21900000000000000)")" "artist total"
 eq "$(call "$TOKEN" 'totalSupply()(uint256)')" 7 "live supply after the last exit"
 eq "$(call "$TOKEN" 'state()(uint8)')" 6 "state ended"
 

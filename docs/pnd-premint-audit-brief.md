@@ -10,15 +10,15 @@ The target is a production v1 that artists use with real funds. It is not there 
 
 | File | Lines | nSLOC |
 | --- | --- | --- |
-| `contracts/src/premint/Premint.sol` | 630 | 373 |
+| `contracts/src/premint/Premint.sol` | 644 | 379 |
 | `contracts/src/premint/PremintRenderer.sol` | 151 | 95 |
-| `contracts/src/premint/interfaces/IPremint.sol` | 112 | 80 |
+| `contracts/src/premint/interfaces/IPremint.sol` | 114 | 80 |
 | `contracts/src/premint/interfaces/IPremintRenderer.sol` | 11 | 5 |
 | `contracts/script/DeployPremint.s.sol` | 168 | 113 |
 
 The deploy script is in scope for input handling only: it turns environment values into immutable terms, so a parsing mistake becomes a permanent term. Out of scope: tests and everything else in the repository. Premint imports nothing from Surface.
 
-Build: solc 0.8.24, optimizer 200 runs, no via IR (the repository default profile). Dependencies: OpenZeppelin Contracts 5.1.0 (`ERC721`, `ReentrancyGuard`, `IERC2981`), Solady 0.1.26 (`SafeTransferLib`, `LibString`, `Base64`). Runtime size: Premint 16,000 bytes, renderer 5,652 bytes, against the 24,576 byte limit.
+Build: solc 0.8.24, optimizer 200 runs, no via IR (the repository default profile). Dependencies: OpenZeppelin Contracts 5.1.0 (`ERC721`, `ReentrancyGuard`, `IERC2981`), Solady 0.1.26 (`SafeTransferLib`, `LibString`, `Base64`). Runtime size: Premint 16,138 bytes, renderer 5,652 bytes, against the 24,576 byte limit.
 
 Deployment model: one `Premint` per project, deployed directly. No proxy, no clone, no factory, no initializer.
 
@@ -30,7 +30,7 @@ Deployment model: one `Premint` per project, deployed directly. No proxy, no clo
 | Artist | `activate` once, point the renderer, freeze the pointer, open the public sale once at or above the floor, call `lastCall` once, post notes, change the payout address, hand the role over in two steps | Change any term, mint for free, move a holder's token, touch `held` except through `claim`, extend the stream, close exits with less than `MIN_NOTICE` of warning, price the public sale below the early price, reopen remint, pause anything |
 | Holder of an early copy | `exit` while streaming, `refund` after a failed raise, transfer freely | Exit a public copy, exit after the stream ends |
 | Anyone | `mint`, `remint`, `mintPublic`, `finalize`, `claim` (pays the payout address), `claimFee` (pays the fee recipient), `refundBatch` (pays current owners) | Redirect any payout |
-| Fee recipient | Receive the fee | Anything else. It is immutable |
+| Fee recipient | Receive the fee: a fixed share of every primary sale, early, remint and public, at most 10% | Anything else. The recipient and the rate are immutable |
 
 There is no owner beyond the artist, no pause, no rescue and no upgrade.
 
@@ -70,7 +70,7 @@ Functions without `nonReentrant` are the ones that send no ETH: `finalize`, `las
 3. `exit` removes one live copy and exactly `exitValue()` from `held`
 4. `remint` adds one live copy and `price - fee = advance + locked`, which is at least `exitValue()`
 5. `claim` sets `held` to exactly `liveEarly * exitValue()`
-6. Nothing else writes `held` after finalize. Public sale money goes to `publicProceeds`
+6. Nothing else writes `held` after finalize. Public sale money is split between `publicProceeds` and `feeOwed` and never enters `held`
 
 Before finalize and after a failed raise, `held == earlyPrice * liveEarly` and the artist's claim is zero.
 
@@ -79,14 +79,14 @@ Before finalize and after a failed raise, `held == earlyPrice * liveEarly` and t
 Each is checked after every step of random action sequences, against an independent ledger kept by the test handler.
 
 1. While funded, `held >= liveEarly * exitValue()`. Otherwise `held == earlyPrice * liveEarly`. The balance always equals `held + publicProceeds + feeOwed`
-2. Early ETH in equals artist claims from escrow plus fees plus holder payouts plus `held`, to the wei
+2. Early ETH in equals artist claims from escrow plus early fees plus holder payouts plus `held`, to the wei. Public ETH in equals artist claims from the public sale plus public fees plus `publicProceeds`. Every fee booked is either still in `feeOwed` or was paid to the fee recipient
 3. `exitValue()` is one number for every early copy, never rises, never exceeds `lockedPerToken`, and is zero outside the stream
 4. A token pays out once, only by being burned. A transfer changes no ledger value
 5. Live supply never exceeds `cap`. Live early copies never exceed early copies sold. The public price is never below the floor
 6. `streamEnd` moves at most once, only earlier
 7. After the end, everything in `held` is claimable. Nothing strands
 8. A failed raise pays the artist and the fee recipient nothing, ever
-9. Public proceeds never count toward holder claims
+9. Public proceeds never count toward holder claims. The fee per public copy is exactly the public price times the fee rate, rounded down, and zero until the sale opens
 10. No term changes after deploy (all terms are `immutable`, except `cap` in uncapped mode, written once at finalize)
 11. Before the artist activates, the contract holds no ETH, has minted nothing and is not finalized, and every attempt by a stranger or by the artist to mint, finalize or send bare ETH fails. Once activated, the window is exactly `windowLength` long and does not open before the scheduled start
 
@@ -96,17 +96,17 @@ All numbers are from the session that built this, on the revision that answers t
 
 | Check | Command | Result |
 | --- | --- | --- |
-| Unit, activation, fixture, reentrancy, renderer and deploy tests | `forge test --match-path 'test/premint/**'` | 156 tests, all pass |
+| Unit, activation, fixture, reentrancy, renderer and deploy tests | `forge test --match-path 'test/premint/**'` | 162 tests, all pass |
 | Fixtures A and B from issue #448 | same, plus `python3 -I test/premint/reference/gen_fixtures.py` | Every row matches the independent Python model to the wei |
 | Invariant suites, default profile | same | 6 suites, 11 invariants each, all pass |
 | Invariant suites, deep profile (512 runs, depth 100, fail on revert) | `FOUNDRY_PROFILE=invariant FOUNDRY_INVARIANT_FAIL_ON_REVERT=true forge test --match-path 'test/premint/invariants/*'` | 3.38 million handler calls locally under 1.3.5 (66 campaigns), zero reverts, zero failures. 307,200 calls under 1.11.0 in CI, zero reverts |
 | Coverage of `Premint.sol` and `PremintRenderer.sol`, unit tests only | `forge coverage --match-path 'test/premint/*.t.sol' --report summary` | 100% lines, statements, branches and functions. Deploy script: 97% lines, the untested part is the CLI entry `run()`, which the node lifecycle exercises |
-| Mutation run | `python3 -I script/test/mutate-premint.py .` | 249 targeted mutants, 249 killed, none failed to compile. 241 edit the contracts and 8 edit the deploy script |
+| Mutation run | `python3 -I script/test/mutate-premint.py .` | 260 targeted mutants, 260 killed, none failed to compile. 252 edit the contracts and 8 edit the deploy script |
 | Real node lifecycle through the deploy script (Anvil) | `bash script/test/e2e-premint-anvil.sh` | Pass under both toolchains. Deploys as a third party, proves bad input sends nothing, then the artist activates |
 | ABI export | `bash script/premint-abi.sh` | Same sha256 under both toolchains |
 | Slither 0.11.5 | `slither src/premint --filter-paths lib/` | No high findings. 5 medium, all reviewed below |
 | The repository's full `forge test` | `forge test` | 830 pass, 0 fail, 5 fork tests skipped, under Foundry 1.11.0 in CI |
-| CI on the draft pull request | | Green on the code revision `ff77bfd`, including the Premint node lifecycle and deep invariant steps. Commits after it change only the test handler, the mutation script and docs |
+| CI on the draft pull request | | Green on the pull request head, including the Premint node lifecycle and deep invariant steps |
 
 The six invariant suites differ in terms: the issue fixture already funded; the same fixture from an open window; a project that starts before the artist has activated, with a scheduled start two days out; an uncapped window with no fee, the shortest notice allowed, an odd stream length and an awkward price; an edition that is entirely early with a wallet limit, a 2.5% fee on a 10,001 wei price and a notice longer than the stream; and a raise that fails.
 
@@ -124,7 +124,7 @@ Under Foundry 1.3.5 one unrelated suite, `test/surface/reference/PooledBacked.t.
 
 | Call | Gas |
 | --- | --- |
-| Deploy `Premint` | about 3.71 million |
+| Deploy `Premint` | about 3.74 million |
 | Deploy `PremintRenderer` | about 1.28 million |
 | `activate` | about 56k |
 | `mint(1)` | about 120k |
@@ -132,7 +132,7 @@ Under Foundry 1.3.5 one unrelated suite, `test/surface/reference/PooledBacked.t.
 | `exit` | about 52k |
 | `remint` | about 121k |
 | `claim` | about 50k |
-| `mintPublic(1)` | about 119k |
+| `mintPublic(1)` | about 160k for the first one, which writes the fee and the proceeds to empty slots. Less after |
 
 No gas optimization pass was done. The numbers are from the unit tests.
 
@@ -169,6 +169,15 @@ The contract review on pull request #449, at commit `ebe50f9`. Each was a real g
 
 Also fixed: a compiled Python file was tracked under `test/premint/reference/__pycache__`. It is removed and ignored.
 
+## Changed after the review, at the owner's request
+
+Not a finding. A product decision, made after the review.
+
+| Change | Why | How |
+| --- | --- | --- |
+| The fee now applies to the public sale too | A fee on early copies only was easy to avoid: an early limit of one copy and a large cap paid a fee on one copy. It also meant the fee recipient earned on the raise and not on the project | `openPublic` fixes `publicFeePerToken` at the project's rate. `mintPublic` books it in `feeOwed` and credits the rest to `publicProceeds`. Holder escrow is untouched |
+| The fee rate is capped | The deployer chooses the rate | Constructor rejects `feeBps` above `MAX_FEE_BPS`, 10% |
+
 ## Found and fixed while building
 
 Recorded so a reviewer can see which classes of mistake already turned up.
@@ -196,6 +205,8 @@ These are properties of the design, not bugs. Each is a decision recorded in iss
 * `maxPerAddress` is per address
 * The public price is set once when the sale opens and cannot be changed afterwards. It is at or above the floor, and the floor is at or above the early price
 * The public sale can open before the artwork is published. Opening it closes remint and leaves exits untouched
+* The fee is earned on funding, not delivery. It is booked as money comes in, never streams, and is not returned when a holder exits
+* The fee covers sales through this contract only. An artist can set the cap equal to the early limit and sell further copies from another contract
 * With remints or exits, token ids can exceed `cap`. `cap` bounds live supply, not ids
 * `exit` is holder only. An approved operator cannot exit on a holder's behalf, so a token held by a contract can only exit if that contract can make the call
 * There is no way for the artist to give up the role. Losing the artist key freezes art changes, the public sale and `lastCall`. It does not freeze money: `claim` is permissionless and exits keep working
@@ -214,6 +225,7 @@ These are properties of the design, not bugs. Each is a decision recorded in iss
 6. Constructor validation: any accepted set of terms under which `finalize` can revert, since a raise that cannot finalize can never refund
 7. Activation: `windowEnd == 0` is the only "not activated" signal. Look for any write to `windowEnd` outside `activate`, and any state reachable before it
 8. The deploy script's parsing: any environment value that ends up as a different term than was written
+9. The public sale split: any public mint where `publicProceeds` plus the booked fee differs from the payment, or where the fee exceeds the rate
 
 ## Relation to FundingWorks
 
@@ -242,7 +254,7 @@ No live deployment has been made or requested.
 
 ## Decisions still open for the owner
 
-* The fee: who receives it and at what rate. The contract supports any recipient and rate, including none
+* The fee: who receives it and at what rate. The contract supports any recipient and any rate from zero to 10%. The author's suggestion for a first project is 3%, the rate Founding Patron paid for the same mechanism
 * The royalty rate for the first real project
 * The notice floor. It is 7 days, one constant, `MIN_NOTICE`. The review called 7 a recommendation, not a settled number
 * Whether the public price should be adjustable after the sale opens. Today it is set once, at or above the floor
