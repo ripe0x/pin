@@ -224,7 +224,9 @@ contract PremintHandler is Test {
     }
 
     function mint(uint256 actorSeed, uint256 qty) external observed("mint") {
-        if (gFinalized || !p.activated() || block.timestamp > p.windowEnd()) return;
+        if (gFinalized || !p.activated()) return;
+        // Activated ahead of a scheduled start: the window is not open yet.
+        if (block.timestamp < p.windowStart() || block.timestamp > p.windowEnd()) return;
         address a = actors[actorSeed % actors.length];
         qty = bound(qty, 1, 3);
         if (earlyLimit != 0 && gEarlyMinted + qty > earlyLimit) return;

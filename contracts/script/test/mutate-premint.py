@@ -7,13 +7,24 @@ For each, the premint suites run; a mutant must make at least one test fail.
 The source file is restored after every mutant, even on error. A mutant that
 does not compile is reported apart and does not count as killed.
 
-    cd contracts && python3 -I script/test/mutate-premint.py . [label-filter]
+    cd contracts && python3 -I script/test/mutate-premint.py . [label-filter] [shard]
+
+`shard` is `i/n`: run only every n-th mutant starting at i, so n copies of
+the tree can split the work. Use an empty label-filter with it.
+
+Each mutant first meets the unit suites, which kill almost all of them in
+about a second. Only a mutant that gets past those meets the invariant
+suites, so no mutant is called a survivor without both having run.
 
 Results: cache/premint-mutation-results.json. Exit 1 if any mutant survives.
 """
 import subprocess, sys, json, os
 D = sys.argv[1]
 FILTER = sys.argv[2] if len(sys.argv) > 2 else ""
+SHARD_I, SHARD_N = (int(x) for x in sys.argv[3].split("/")) if len(sys.argv) > 3 else (0, 1)
+INV = "test/premint/invariants/*"
+UNIT = ["forge", "test", "--match-path", "test/premint/**", "--no-match-path", INV, "--fail-fast"]
+DEEP = ["forge", "test", "--match-path", INV, "--fail-fast"]
 S = "src/premint/"
 P, R = S + "Premint.sol", S + "PremintRenderer.sol"
 DS = "script/DeployPremint.s.sol"
@@ -284,8 +295,9 @@ M = [
  ("deploy:renderer never wired", DS, "bool wired = broadcaster == t.artist;", "bool wired = false;"),
 ]
 results = []
-for label, f, old, new in M:
+for index, (label, f, old, new) in enumerate(M):
     if FILTER and FILTER not in label: continue
+    if index % SHARD_N != SHARD_I: continue
     path = os.path.join(D, f)
     src = open(path).read()
     n = src.count(old)
@@ -293,16 +305,17 @@ for label, f, old, new in M:
         results.append((label, f"BAD-PATTERN({n})")); print(f"{label}: BAD PATTERN ({n})", flush=True); continue
     open(path, "w").write(src.replace(old, new))
     try:
-        p = subprocess.run(["forge", "test", "--match-path", "test/premint/**", "--fail-fast"], cwd=D,
-                           capture_output=True, text=True, timeout=900)
+        p = subprocess.run(UNIT, cwd=D, capture_output=True, text=True, timeout=900)
         out = p.stdout + p.stderr
         if "Compiler run failed" in out or "Compilation failed" in out: verdict = "NO-COMPILE"
         elif p.returncode != 0: verdict = "killed"
-        else: verdict = "SURVIVED"
+        else:
+            p = subprocess.run(DEEP, cwd=D, capture_output=True, text=True, timeout=900)
+            verdict = "killed by invariants" if p.returncode != 0 else "SURVIVED"
     finally:
         open(path, "w").write(src)
     results.append((label, verdict)); print(f"{label}: {verdict}", flush=True)
 os.makedirs(os.path.join(D, "cache"), exist_ok=True)
 json.dump(results, open(os.path.join(D, "cache", "premint-mutation-results.json"), "w"), indent=1)
-k = sum(1 for _, v in results if v == "killed"); print(f"\nkilled {k}/{len(results)}")
+k = sum(1 for _, v in results if v.startswith("killed")); print(f"\nkilled {k}/{len(results)}")
 sys.exit(0 if k == len(results) else 1)
