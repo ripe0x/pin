@@ -77,12 +77,12 @@ All numbers are from the session that built this, on the branch head.
 
 | Check | Result |
 | --- | --- |
-| Unit, fixture, reentrancy, renderer and deploy tests | 114 tests, all pass |
+| Unit, fixture, reentrancy, renderer and deploy tests | 115 tests, all pass |
 | Fixtures A and B from issue #448 | Every row matches the independent Python model to the wei |
 | Invariant suites, default profile | 5 suites, 10 invariants each, all pass |
 | Invariant suites, deep profile (512 runs, depth 100, fail on revert) | 2.56 million handler calls, zero reverts, zero failures |
 | Coverage of `Premint.sol` and `PremintRenderer.sol`, unit tests only | 100% lines, statements, branches and functions |
-| Mutation run | 214 targeted mutants, 214 killed, none failed to compile. A first pass killed 211: two survivors were guards that could never change a result and were removed, the third was an untested renderer branch that now has a test |
+| Mutation run | 216 targeted mutants, 216 killed, none failed to compile. A first pass killed 211 of 214: two survivors were guards that could never change a result and were removed, the third was an untested renderer branch that now has a test |
 | Real node lifecycle through the deploy script (Anvil) | Pass |
 | Slither 0.11.5 | No high findings. 3 medium, all reviewed below |
 | The repository's full `forge test` | No failures under Foundry 1.11.0, the CI toolchain (5 fork tests skipped). See the note below for 1.3.5 |
@@ -123,6 +123,19 @@ No gas optimization pass was done. The numbers are from the unit tests.
 * No symbolic proofs. The repository has a Halmos job for Surface V2 and nothing equivalent was written here
 * No frontend, indexer or ABI export work. `packages/abi` and the generated docs do not know about Premint
 * Slither is not wired into CI for Premint. The repository's static job filters to Surface V2 and pins its accepted findings by id. The run above was manual
+
+## Found and fixed while building
+
+Recorded so a reviewer can see which classes of mistake already turned up.
+
+| Found by | Problem | Fix |
+| --- | --- | --- |
+| Self review of `finalize` | An unbounded `streamLength` could overflow the stream end, so `finalize` would revert forever. A raise that cannot finalize can never refund | Window and stream bounded to 100 years, price to uint128 |
+| Walking every accepted set of terms through `finalize` | In uncapped mode an unbounded `publicAllotment` could overflow the cap at finalize, with the same result | Allotment bounded to uint128 |
+| Self review of `lastCall` | A very large `noticeLength` overflowed a uint64 addition and made `lastCall` revert | The sum is done in uint256 |
+| Mutation run | Two guards in `exitValue` and `openSpots` could never change a result, because `streamEnd` is zero until a successful finalize | Removed, with a comment and a test |
+| Mutation run | The renderer's image only branch of `published` had no test | Test added |
+| CI | The node lifecycle script assumed an unpinned block keeps the previous timestamp. Foundry 1.11 advances it | Every time sensitive block is pinned |
 
 ## Known limits and accepted risks
 

@@ -46,6 +46,8 @@ Every term is fixed in the constructor and can never change.
 | `maxPerAddress` | Lifetime primary mints per address across every mint path. Zero means no limit |
 | `royaltyBps` | EIP2981 rate. The receiver follows the payout address |
 
+Bounds: the window and the stream are each at most 100 years, the price and the public allotment at most uint128, the royalty at most 50%. They exist so that `finalize` can never revert on an accepted set of terms, since a raise that cannot finalize can never refund.
+
 Per early copy: `advance = price * advanceBps / 10000`, `fee = price * feeBps / 10000`, `locked = price - advance - fee`. The locked part is what streams, and the most an exit can ever pay.
 
 ## Lifecycle
