@@ -1,0 +1,368 @@
+// SPDX-License-Identifier: GPL-3.0
+pragma solidity ^0.8.24;
+
+import {Test} from "forge-std/Test.sol";
+
+import {Premint} from "../../../src/premint/Premint.sol";
+
+/// @dev Drives a Premint through random sequences of every action and keeps
+///      an independent copy of the ledger (the ghost model, a port of
+///      `reference/premint_model.py`). The invariant suite compares the two.
+contract PremintHandler is Test {
+    Premint public immutable p;
+    address public immutable artist;
+    address public immutable payout;
+    address public immutable feeTo;
+    address[] public actors;
+    address internal immutable deployer;
+
+    // terms, copied once so the ghost math does not read the contract's
+    uint256 internal immutable price;
+    uint256 internal immutable fee;
+    uint256 internal immutable locked;
+    uint256 internal immutable streamLength;
+    uint256 internal immutable noticeLength;
+    uint256 internal immutable earlyLimit;
+    uint256 internal immutable minCopies;
+    uint256 internal immutable allotment;
+    uint256 internal immutable maxPerAddress;
+    uint256 internal immutable floorPrice;
+
+    // ghost ledger
+    uint256 public gHeld;
+    uint256 public gFeeOwed;
+    uint256 public gPublicProceeds;
+    uint256 public gLiveEarly;
+    uint256 public gLivePublic;
+    uint256 public gEarlyMinted;
+    uint256 public gCap;
+    uint256 public gStart;
+    uint256 public gEnd;
+    uint256 public gPublicPrice;
+    bool public gFinalized;
+    bool public gFailed;
+    bool public gCalled;
+    bool public gPublicOpen;
+
+    // ghost flows
+    uint256 public gEarlyIn;
+    uint256 public gPublicIn;
+    uint256 public gArtistFromEscrow;
+    uint256 public gArtistFromPublic;
+    uint256 public gFeeOut;
+    uint256 public gHoldersOut;
+
+    // observations
+    uint256 public endMoves;
+    uint256 public lastExitValue = type(uint256).max;
+    bool public exitValueRose;
+    bool public endMovedLater;
+
+    uint256[] public ids;
+    mapping(uint256 => bool) public gIsEarly;
+    mapping(address => uint256) public gMintedBy;
+    mapping(bytes32 => uint256) public calls;
+    /// @dev Actions that got past their preconditions and changed state.
+    mapping(bytes32 => uint256) public done;
+
+    constructor(Premint p_, address feeTo_) {
+        p = p_;
+        deployer = msg.sender;
+        artist = p_.artist();
+        payout = p_.payout();
+        feeTo = feeTo_;
+        price = p_.earlyPrice();
+        fee = p_.feePerToken();
+        locked = p_.lockedPerToken();
+        streamLength = p_.streamLength();
+        noticeLength = p_.noticeLength();
+        earlyLimit = p_.earlyLimit();
+        minCopies = p_.minCopies();
+        allotment = p_.publicAllotment();
+        maxPerAddress = p_.maxPerAddress();
+        floorPrice = p_.minPublicPrice();
+        gCap = p_.cap();
+        for (uint256 i = 0; i < 6; i++) {
+            actors.push(makeAddr(string.concat("actor", vm.toString(i))));
+        }
+    }
+
+    // ── ghost math ──────────────────────────────────────────────────────────
+
+    function ghostExitValue() public view returns (uint256) {
+        if (!gFinalized || gFailed || block.timestamp >= gEnd) return 0;
+        return locked - (locked * (block.timestamp - gStart)) / streamLength;
+    }
+
+    function ghostClaimable() public view returns (uint256 fromEscrow, uint256 fromPublic) {
+        if (gFinalized && !gFailed) fromEscrow = gHeld - gLiveEarly * ghostExitValue();
+        fromPublic = gPublicProceeds;
+    }
+
+    function idCount() external view returns (uint256) {
+        return ids.length;
+    }
+
+    function actorCount() external view returns (uint256) {
+        return actors.length;
+    }
+
+    function _funded() internal view returns (bool) {
+        return gFinalized && !gFailed;
+    }
+
+    function _roomFor(address a, uint256 qty) internal view returns (bool) {
+        return maxPerAddress == 0 || gMintedBy[a] + qty <= maxPerAddress;
+    }
+
+    function _record(address to, uint256 firstId, uint256 qty, bool early) internal {
+        for (uint256 i = 0; i < qty; i++) {
+            ids.push(firstId + i);
+            gIsEarly[firstId + i] = early;
+        }
+        gMintedBy[to] += qty;
+    }
+
+    /// @dev Find a live token matching `early`, starting from a random spot.
+    function _pick(uint256 seed, bool early) internal view returns (uint256 id, address holder) {
+        uint256 n = ids.length;
+        if (n == 0) return (0, address(0));
+        uint256 start = seed % n;
+        for (uint256 i = 0; i < n; i++) {
+            uint256 candidate = ids[(start + i) % n];
+            if (gIsEarly[candidate] != early) continue;
+            try p.ownerOf(candidate) returns (address o) {
+                return (candidate, o);
+            } catch {}
+        }
+    }
+
+    modifier observed(bytes32 name) {
+        calls[name]++;
+        _;
+        uint256 v = p.exitValue();
+        if (_funded()) {
+            if (v > lastExitValue) exitValueRose = true;
+            lastExitValue = v;
+        }
+    }
+
+    // ── actions ─────────────────────────────────────────────────────────────
+
+    function warp(uint256 dt) external observed("warp") {
+        dt = bound(dt, 0, streamLength / 5 + 1);
+        vm.warp(block.timestamp + dt);
+    }
+
+    /// @dev Jump to one second before the end, or exactly onto it.
+    function warpToEnd(bool onto) external observed("warpToEnd") {
+        if (!_funded() || block.timestamp >= gEnd) return;
+        uint256 target = onto ? gEnd : gEnd - 1;
+        if (target > block.timestamp) vm.warp(target);
+    }
+
+    /// @dev Let the window pass and finalize, whatever was minted.
+    function closeWindow() external observed("closeWindow") {
+        if (gFinalized) return;
+        if (block.timestamp <= p.windowEnd()) vm.warp(uint256(p.windowEnd()) + 1);
+        _finalize();
+    }
+
+    /// @dev Setup only: `n` early mints spread over the actors, then finalize.
+    function prefund(uint256 n) external {
+        require(msg.sender == deployer, "setup only");
+        for (uint256 i = 0; i < n; i++) {
+            address a = actors[i % actors.length];
+            vm.deal(a, a.balance + price);
+            vm.prank(a);
+            uint256 id = p.mint{value: price}(1);
+            _record(a, id, 1, true);
+        }
+        gEarlyMinted += n;
+        gLiveEarly += n;
+        gHeld += price * n;
+        gEarlyIn += price * n;
+        vm.warp(uint256(p.windowEnd()) + 1);
+        _finalize();
+    }
+
+    function warpWindow(uint256 dt) external observed("warpWindow") {
+        if (gFinalized) return;
+        dt = bound(dt, 0, uint256(p.windowEnd()) - uint256(p.windowStart()) + 2);
+        vm.warp(block.timestamp + dt);
+    }
+
+    function mint(uint256 actorSeed, uint256 qty) external observed("mint") {
+        if (gFinalized || block.timestamp > p.windowEnd()) return;
+        address a = actors[actorSeed % actors.length];
+        qty = bound(qty, 1, 3);
+        if (earlyLimit != 0 && gEarlyMinted + qty > earlyLimit) return;
+        if (!_roomFor(a, qty)) return;
+        vm.deal(a, a.balance + price * qty);
+        vm.prank(a);
+        uint256 firstId = p.mint{value: price * qty}(qty);
+        _record(a, firstId, qty, true);
+        gEarlyMinted += qty;
+        gLiveEarly += qty;
+        gHeld += price * qty;
+        gEarlyIn += price * qty;
+        done["mint"]++;
+    }
+
+    function finalize() external observed("finalize") {
+        if (gFinalized) return;
+        bool soldOut = earlyLimit != 0 && gEarlyMinted == earlyLimit;
+        if (block.timestamp <= p.windowEnd() && !soldOut) return;
+        _finalize();
+    }
+
+    function _finalize() internal {
+        p.finalize();
+        gFinalized = true;
+        done["finalize"]++;
+        if (gEarlyMinted < minCopies) {
+            gFailed = true;
+            return;
+        }
+        if (earlyLimit == 0) gCap = gEarlyMinted + allotment;
+        gHeld -= fee * gEarlyMinted;
+        gFeeOwed += fee * gEarlyMinted;
+        gStart = block.timestamp;
+        gEnd = block.timestamp + streamLength;
+    }
+
+    function refund(uint256 seed, bool batch) external observed("refund") {
+        if (!gFailed) return;
+        (uint256 id, address holder) = _pick(seed, true);
+        if (holder == address(0)) return;
+        uint256 before = holder.balance;
+        if (batch) {
+            uint256[] memory one = new uint256[](1);
+            one[0] = id;
+            p.refundBatch(one);
+        } else {
+            vm.prank(holder);
+            p.refund(id);
+        }
+        assertEq(holder.balance - before, price, "refund amount");
+        gLiveEarly -= 1;
+        gHeld -= price;
+        gHoldersOut += price;
+        done["refund"]++;
+    }
+
+    function exit(uint256 seed) external observed("exit") {
+        if (!_funded()) return;
+        uint256 v = ghostExitValue();
+        if (v == 0) return;
+        (uint256 id, address holder) = _pick(seed, true);
+        if (holder == address(0)) return;
+        uint256 before = holder.balance;
+        vm.prank(holder);
+        uint256 got = p.exit(id);
+        assertEq(got, v, "exit pays the model's value");
+        assertEq(holder.balance - before, v, "exit transfer");
+        gLiveEarly -= 1;
+        gHeld -= v;
+        gHoldersOut += v;
+        done["exit"]++;
+    }
+
+    function remint(uint256 actorSeed) external observed("remint") {
+        if (!_funded() || gPublicOpen || gCalled || block.timestamp >= gEnd) return;
+        if (gLiveEarly >= gEarlyMinted) return;
+        address a = actors[actorSeed % actors.length];
+        if (!_roomFor(a, 1)) return;
+        vm.deal(a, a.balance + price);
+        vm.prank(a);
+        uint256 id = p.remint{value: price}();
+        _record(a, id, 1, true);
+        gLiveEarly += 1;
+        gFeeOwed += fee;
+        gHeld += price - fee;
+        gEarlyIn += price;
+        done["remint"]++;
+    }
+
+    function claim() external observed("claim") {
+        (uint256 fromEscrow, uint256 fromPublic) = ghostClaimable();
+        if (fromEscrow + fromPublic == 0) return;
+        uint256 before = payout.balance;
+        uint256 got = p.claim();
+        assertEq(got, fromEscrow + fromPublic, "claim pays the model's amount");
+        assertEq(payout.balance - before, got, "claim transfer");
+        gHeld -= fromEscrow;
+        gPublicProceeds = 0;
+        gArtistFromEscrow += fromEscrow;
+        gArtistFromPublic += fromPublic;
+        done["claim"]++;
+    }
+
+    function claimFee() external observed("claimFee") {
+        if (gFeeOwed == 0) return;
+        uint256 got = p.claimFee();
+        assertEq(got, gFeeOwed, "fee amount");
+        gFeeOut += got;
+        gFeeOwed = 0;
+        done["claimFee"]++;
+    }
+
+    /// @dev `lastCall` and `openPublic` both close remint for good, so they
+    ///      fire on one draw in four to leave the remint phase room to run.
+    function lastCall(uint256 draw) external observed("lastCall") {
+        if (draw % 4 != 0) return;
+        if (!_funded() || gCalled || block.timestamp >= gEnd) return;
+        vm.prank(artist);
+        p.lastCall();
+        gCalled = true;
+        uint256 end = block.timestamp + noticeLength;
+        if (end < gEnd) {
+            gEnd = end;
+            endMoves++;
+        }
+        if (p.streamEnd() > gStart + streamLength) endMovedLater = true;
+        done["lastCall"]++;
+    }
+
+    function openPublic(uint256 draw, uint256 extra) external observed("openPublic") {
+        if (draw % 4 != 0) return;
+        if (!_funded() || gPublicOpen) return;
+        uint256 publicPrice = floorPrice + bound(extra, 0, floorPrice + 1 ether);
+        vm.prank(artist);
+        p.openPublic(publicPrice);
+        gPublicOpen = true;
+        gPublicPrice = publicPrice;
+        done["openPublic"]++;
+    }
+
+    function mintPublic(uint256 actorSeed, uint256 qty) external observed("mintPublic") {
+        if (!gPublicOpen) return;
+        address a = actors[actorSeed % actors.length];
+        qty = bound(qty, 1, 3);
+        if (gLiveEarly + gLivePublic + qty > gCap) return;
+        if (!_roomFor(a, qty)) return;
+        uint256 cost = gPublicPrice * qty;
+        vm.deal(a, a.balance + cost);
+        vm.prank(a);
+        uint256 firstId = p.mintPublic{value: cost}(qty);
+        _record(a, firstId, qty, false);
+        gLivePublic += qty;
+        gPublicProceeds += cost;
+        gPublicIn += cost;
+        done["mintPublic"]++;
+    }
+
+    function transfer(uint256 seed, uint256 toSeed, bool early) external observed("transfer") {
+        (uint256 id, address holder) = _pick(seed, early);
+        if (holder == address(0)) return;
+        address to = actors[toSeed % actors.length];
+        vm.prank(holder);
+        p.transferFrom(holder, to, id);
+        done["transfer"]++;
+    }
+
+    function note() external observed("note") {
+        vm.prank(artist);
+        p.note("update", "");
+    }
+}

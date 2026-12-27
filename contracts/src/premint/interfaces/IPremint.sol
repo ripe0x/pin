@@ -56,6 +56,7 @@ interface IPremint {
         Failed, // minimum missed: full refunds
         Streaming, // funded: exits, remints and claims
         Ended // the stream ran out or the notice after `lastCall` ran out
+
     }
 
     event EarlyMinted(address indexed to, uint256 firstId, uint256 quantity);

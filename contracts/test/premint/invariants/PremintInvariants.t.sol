@@ -1,0 +1,272 @@
+// SPDX-License-Identifier: GPL-3.0
+pragma solidity ^0.8.24;
+
+import {StdInvariant} from "forge-std/StdInvariant.sol";
+import {console2} from "forge-std/console2.sol";
+
+import {Premint} from "../../../src/premint/Premint.sol";
+import {IPremint} from "../../../src/premint/interfaces/IPremint.sol";
+import {PremintBase} from "../PremintBase.sol";
+import {PremintHandler} from "./PremintHandler.sol";
+
+/// @notice The ten invariants from issue #448, checked after every step of
+///         random action sequences, against an independent ledger model.
+///         Three concrete suites below run it under different terms.
+abstract contract PremintInvariantsBase is StdInvariant, PremintBase {
+    Premint internal p;
+    PremintHandler internal handler;
+
+    function _config() internal view virtual returns (IPremint.Terms memory);
+
+    /// @dev Early mints to make before the random run starts. Zero leaves
+    ///      the window open so the run explores the raise itself.
+    function _prefund() internal view virtual returns (uint256) {
+        return 0;
+    }
+
+    function setUp() public {
+        p = _deploy(_config());
+        handler = new PremintHandler(p, feeTo);
+        uint256 n = _prefund();
+        if (n != 0) handler.prefund(n);
+
+        bytes4[] memory selectors = new bytes4[](16);
+        selectors[0] = PremintHandler.warp.selector;
+        selectors[1] = PremintHandler.warpWindow.selector;
+        selectors[2] = PremintHandler.warpToEnd.selector;
+        selectors[3] = PremintHandler.closeWindow.selector;
+        selectors[4] = PremintHandler.mint.selector;
+        selectors[5] = PremintHandler.finalize.selector;
+        selectors[6] = PremintHandler.refund.selector;
+        selectors[7] = PremintHandler.exit.selector;
+        selectors[8] = PremintHandler.remint.selector;
+        selectors[9] = PremintHandler.claim.selector;
+        selectors[10] = PremintHandler.claimFee.selector;
+        selectors[11] = PremintHandler.lastCall.selector;
+        selectors[12] = PremintHandler.openPublic.selector;
+        selectors[13] = PremintHandler.mintPublic.selector;
+        selectors[14] = PremintHandler.transfer.selector;
+        selectors[15] = PremintHandler.note.selector;
+        targetContract(address(handler));
+        targetSelector(StdInvariant.FuzzSelector({addr: address(handler), selectors: selectors}));
+    }
+
+    function _funded() internal view returns (bool) {
+        return p.finalized() && !p.failed();
+    }
+
+    /// @dev How far the run got. Visible with `forge test -vv`.
+    function afterInvariant() public view {
+        console2.log("mint / finalize", handler.done("mint"), handler.done("finalize"));
+        console2.log("  exit / remint", handler.done("exit"), handler.done("remint"));
+        console2.log("  claim / claimFee", handler.done("claim"), handler.done("claimFee"));
+        console2.log("  lastCall / openPublic", handler.done("lastCall"), handler.done("openPublic"));
+        console2.log("  mintPublic / refund", handler.done("mintPublic"), handler.done("refund"));
+        console2.log("  transfer", handler.done("transfer"));
+    }
+
+    /// @dev The contract's ledger equals the independent model's, field by field.
+    function invariant_matchesTheReferenceModel() public view {
+        assertEq(p.held(), handler.gHeld(), "held");
+        assertEq(p.feeOwed(), handler.gFeeOwed(), "feeOwed");
+        assertEq(p.publicProceeds(), handler.gPublicProceeds(), "publicProceeds");
+        assertEq(p.liveEarly(), handler.gLiveEarly(), "liveEarly");
+        assertEq(p.livePublic(), handler.gLivePublic(), "livePublic");
+        assertEq(p.earlyMinted(), handler.gEarlyMinted(), "earlyMinted");
+        assertEq(p.cap(), handler.gCap(), "cap");
+        assertEq(p.finalized(), handler.gFinalized(), "finalized");
+        assertEq(p.failed(), handler.gFailed(), "failed");
+        assertEq(p.lastCalled(), handler.gCalled(), "lastCalled");
+        assertEq(p.publicOpen(), handler.gPublicOpen(), "publicOpen");
+        assertEq(p.streamStart(), handler.gStart(), "streamStart");
+        assertEq(p.streamEnd(), handler.gEnd(), "streamEnd");
+        assertEq(p.exitValue(), handler.ghostExitValue(), "exitValue");
+        (uint256 fromEscrow, uint256 fromPublic) = handler.ghostClaimable();
+        assertEq(p.claimable(), fromEscrow + fromPublic, "claimable");
+    }
+
+    /// @dev 1. Holders can always be paid in full, and the contract holds
+    ///      exactly what its three ledgers say.
+    function invariant_solvent() public view {
+        assertEq(address(p).balance, p.held() + p.publicProceeds() + p.feeOwed(), "balance == ledgers");
+        if (_funded()) {
+            assertGe(p.held(), p.liveEarly() * p.exitValue(), "held covers every exit");
+        } else {
+            assertEq(p.held(), p.earlyPrice() * p.liveEarly(), "held == price * live before funding");
+        }
+    }
+
+    /// @dev 2 and 9. Early money in equals what left plus what is held, to
+    ///      the wei. Public money is accounted apart and never mixes.
+    function invariant_valueConserved() public view {
+        assertEq(
+            handler.gEarlyIn(),
+            handler.gArtistFromEscrow() + handler.gFeeOut() + p.feeOwed() + handler.gHoldersOut() + p.held(),
+            "early money conserved"
+        );
+        assertEq(handler.gPublicIn(), handler.gArtistFromPublic() + p.publicProceeds(), "public money conserved");
+        assertEq(payout.balance, handler.gArtistFromEscrow() + handler.gArtistFromPublic(), "artist received");
+        assertEq(feeTo.balance, handler.gFeeOut(), "fee received");
+    }
+
+    /// @dev 3. One exit value for every early copy. It never rises, never
+    ///      exceeds the locked part, and is zero outside the stream.
+    function invariant_exitValueOnlyFalls() public view {
+        assertFalse(handler.exitValueRose(), "exit value rose");
+        assertLe(p.exitValue(), p.lockedPerToken(), "exit value above locked");
+        if (!_funded() || block.timestamp >= p.streamEnd()) assertEq(p.exitValue(), 0, "exit value outside stream");
+    }
+
+    /// @dev 4 and the supply half of 5. Every live id has an owner among the
+    ///      actors, early status is by id, and counts add up.
+    function invariant_supplyAndEarlyStatus() public view {
+        uint256 live;
+        uint256 n = handler.idCount();
+        uint256 value = p.exitValue();
+        for (uint256 i = 0; i < n; i++) {
+            uint256 id = handler.ids(i);
+            try p.ownerOf(id) {
+                live++;
+                bool early = handler.gIsEarly(id);
+                assertEq(p.isEarly(id), early, "early status");
+                uint256 expected = p.failed() ? p.earlyPrice() : (early ? value : 0);
+                assertEq(p.valueOf(id), expected, "valueOf");
+            } catch {
+                assertFalse(p.isEarly(id), "burned id is not early");
+            }
+        }
+        assertEq(live, p.totalSupply(), "live ids == totalSupply");
+        assertEq(p.nextId() - 1, n, "ids are sequential and never reused");
+
+        uint256 held;
+        for (uint256 i = 0; i < handler.actorCount(); i++) {
+            held += p.balanceOf(handler.actors(i));
+        }
+        assertEq(held, p.totalSupply(), "balances == totalSupply");
+        assertLe(p.liveEarly(), p.earlyMinted(), "remints never exceed early burns");
+        if (p.earlyLimit() != 0) assertLe(p.earlyMinted(), p.earlyLimit(), "early limit");
+    }
+
+    /// @dev 5. Live supply never exceeds the cap. The public price never
+    ///      sits below the floor.
+    function invariant_capAndFloor() public view {
+        if (_funded()) assertLe(p.totalSupply(), p.cap(), "cap");
+        if (p.publicOpen()) assertGe(p.publicPrice(), p.minPublicPrice(), "floor");
+        else assertEq(p.livePublic(), 0, "no public copies before the sale opens");
+    }
+
+    /// @dev 6. The end moves at most once, only earlier.
+    function invariant_endOnlyMovesEarlierOnce() public view {
+        assertLe(handler.endMoves(), 1, "end moved twice");
+        assertFalse(handler.endMovedLater(), "end moved later");
+        if (_funded()) assertLe(p.streamEnd(), uint256(p.streamStart()) + p.streamLength(), "end past the stream");
+    }
+
+    /// @dev 7. Once the stream is over, everything left in escrow is the artist's.
+    function invariant_nothingStrandsAfterTheEnd() public view {
+        if (_funded() && block.timestamp >= p.streamEnd()) {
+            assertEq(p.claimable(), p.held() + p.publicProceeds(), "everything claimable after the end");
+        }
+    }
+
+    /// @dev 8. A failed raise never pays the artist or the fee recipient.
+    function invariant_failedRaisePaysNobodyButHolders() public view {
+        if (p.failed()) {
+            assertEq(payout.balance, 0, "artist paid on failure");
+            assertEq(feeTo.balance, 0, "fee paid on failure");
+            assertEq(p.feeOwed(), 0, "fee booked on failure");
+            assertEq(p.claimable(), 0, "claimable on failure");
+        }
+    }
+
+    /// @dev Wallet limit holds across every mint path.
+    function invariant_walletLimit() public view {
+        uint256 limit = p.maxPerAddress();
+        for (uint256 i = 0; i < handler.actorCount(); i++) {
+            address a = handler.actors(i);
+            assertEq(p.mintedBy(a), handler.gMintedBy(a), "mintedBy");
+            if (limit != 0) assertLe(p.mintedBy(a), limit, "wallet limit");
+        }
+    }
+}
+
+/// @dev The issue fixture, already funded with 12 early copies: capped 20
+///      of 30, fee 3%, 14 day notice. Explores the stream and the sale.
+contract PremintInvariantsFixtureTest is PremintInvariantsBase {
+    function _config() internal view override returns (IPremint.Terms memory) {
+        return _terms(300);
+    }
+
+    function _prefund() internal pure override returns (uint256) {
+        return 12;
+    }
+}
+
+/// @dev The same fixture from an open window: explores the raise itself,
+///      sellout, and the handoff into the stream.
+contract PremintInvariantsFromWindowTest is PremintInvariantsBase {
+    function _config() internal view override returns (IPremint.Terms memory t) {
+        t = _terms(300);
+        t.minCopies = 2;
+        t.windowLength = 1 hours;
+        t.streamLength = 20 days;
+    }
+}
+
+/// @dev Uncapped window, no fee, zero notice, a short stream and an ugly
+///      price, so rounding and the instant settle path get exercised.
+contract PremintInvariantsUncappedTest is PremintInvariantsBase {
+    function _config() internal view override returns (IPremint.Terms memory t) {
+        t = _terms(0);
+        t.earlyPrice = 333333333333333340;
+        t.minPublicPrice = 400000000000000001;
+        t.minCopies = 3;
+        t.earlyLimit = 0;
+        t.cap = 0;
+        t.publicAllotment = 4;
+        t.windowLength = 1 hours;
+        t.streamLength = 7919;
+        t.noticeLength = 0;
+        t.advanceBps = 1000;
+    }
+
+    function _prefund() internal pure override returns (uint256) {
+        return 9;
+    }
+}
+
+/// @dev Edition entirely early, a wallet limit, a 2.5% fee on a tiny price,
+///      and a notice longer than the stream (last call cannot move the end).
+contract PremintInvariantsAllEarlyTest is PremintInvariantsBase {
+    function _config() internal view override returns (IPremint.Terms memory t) {
+        t = _terms(250);
+        t.earlyPrice = 10_001;
+        t.minPublicPrice = 10_001;
+        t.minCopies = 4;
+        t.earlyLimit = 12;
+        t.cap = 12;
+        t.maxPerAddress = 5;
+        t.windowLength = 1 days;
+        t.streamLength = 30 days;
+        t.noticeLength = 90 days;
+        t.advanceBps = 5000;
+    }
+
+    function _prefund() internal pure override returns (uint256) {
+        return 12;
+    }
+}
+
+/// @dev A raise that fails: a minimum the window cannot reach. Explores
+///      refunds, single and batched, with transfers in between.
+contract PremintInvariantsFailedRaiseTest is PremintInvariantsBase {
+    function _config() internal view override returns (IPremint.Terms memory t) {
+        t = _terms(300);
+        t.minCopies = 20;
+        t.windowLength = 1 hours;
+    }
+
+    function _prefund() internal pure override returns (uint256) {
+        return 11;
+    }
+}
