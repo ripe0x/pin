@@ -8,14 +8,14 @@ Nothing here has been reviewed by anyone outside the session that wrote it. Trea
 
 | File | Lines | nSLOC |
 | --- | --- | --- |
-| `contracts/src/premint/Premint.sol` | 562 | 350 |
+| `contracts/src/premint/Premint.sol` | 565 | 350 |
 | `contracts/src/premint/PremintRenderer.sol` | 131 | 91 |
 | `contracts/src/premint/interfaces/IPremint.sol` | 107 | 76 |
 | `contracts/src/premint/interfaces/IPremintRenderer.sol` | 11 | 5 |
 
 Out of scope: the deploy script, tests, and everything else in the repository. Premint imports nothing from Surface.
 
-Build: solc 0.8.24, optimizer 200 runs, no via IR (the repository default profile). Dependencies: OpenZeppelin Contracts 5.1.0 (`ERC721`, `ReentrancyGuard`, `IERC2981`), Solady 0.1.26 (`SafeTransferLib`, `LibString`, `Base64`). Runtime size: Premint about 15.3 KB, renderer about 5.3 KB.
+Build: solc 0.8.24, optimizer 200 runs, no via IR (the repository default profile). Dependencies: OpenZeppelin Contracts 5.1.0 (`ERC721`, `ReentrancyGuard`, `IERC2981`), Solady 0.1.26 (`SafeTransferLib`, `LibString`, `Base64`). Runtime size: Premint about 15.2 KB, renderer about 5.3 KB.
 
 Deployment model: one `Premint` per project, deployed directly. No proxy, no clone, no factory, no initializer.
 
@@ -77,17 +77,34 @@ All numbers are from the session that built this, on the branch head.
 
 | Check | Result |
 | --- | --- |
-| Unit, fixture, reentrancy, renderer and deploy tests | TEST_COUNT_UNIT tests, all pass |
+| Unit, fixture, reentrancy, renderer and deploy tests | 114 tests, all pass |
 | Fixtures A and B from issue #448 | Every row matches the independent Python model to the wei |
 | Invariant suites, default profile | 5 suites, 10 invariants each, all pass |
 | Invariant suites, deep profile (512 runs, depth 100, fail on revert) | 2.56 million handler calls, zero reverts, zero failures |
 | Coverage of `Premint.sol` and `PremintRenderer.sol`, unit tests only | 100% lines, statements, branches and functions |
-| Mutation run | MUTATION_RESULT |
+| Mutation run | 214 targeted mutants, 214 killed, none failed to compile. A first pass killed 211: two survivors were guards that could never change a result and were removed, the third was an untested renderer branch that now has a test |
 | Real node lifecycle through the deploy script (Anvil) | Pass |
 | Slither 0.11.5 | No high findings. 3 medium, all reviewed below |
-| The repository's full `forge test` | FULL_SUITE_RESULT |
+| The repository's full `forge test` | No failures under Foundry 1.11.0, the CI toolchain (5 fork tests skipped). See the note below for 1.3.5 |
+| CI on the draft pull request | Green, including the Premint node lifecycle and deep invariant steps added on this branch |
 
 The five invariant suites differ in terms: the issue fixture already funded; the same fixture from an open window; an uncapped window with no fee, zero notice, a 7919 second stream and an awkward price; an edition that is entirely early with a wallet limit, a 2.5% fee on a 10,001 wei price and a notice longer than the stream; and a raise that fails.
+
+Under Foundry 1.3.5 one unrelated suite, `test/surface/reference/PooledBacked.t.sol`, fails in `setUp` on an address prediction. It fails the same way on `main` with that version and passes under 1.11.0. Premint does not touch it.
+
+### Gas, for orientation
+
+| Call | Gas |
+| --- | --- |
+| Deploy `Premint` | about 3.53 million |
+| `mint(1)` | about 118k |
+| `finalize`, success | about 83k |
+| `exit` | about 54k |
+| `remint` | about 123k |
+| `claim` | about 50k |
+| `mintPublic(1)` | about 119k |
+
+No gas optimization pass was done. The numbers are from the unit tests.
 
 ### Slither findings and dispositions
 
@@ -104,9 +121,8 @@ The five invariant suites differ in terms: the issue fixture already funded; the
 * No outside review of any kind
 * No testnet or mainnet deployment
 * No symbolic proofs. The repository has a Halmos job for Surface V2 and nothing equivalent was written here
-* No gas optimization pass
 * No frontend, indexer or ABI export work. `packages/abi` and the generated docs do not know about Premint
-* No CI job runs the deep invariant profile, the Anvil run or the mutation run for Premint. The default `forge test` job does pick up the unit tests and the default profile invariants
+* Slither is not wired into CI for Premint. The repository's static job filters to Surface V2 and pins its accepted findings by id. The run above was manual
 
 ## Known limits and accepted risks
 

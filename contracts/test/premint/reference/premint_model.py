@@ -1,5 +1,13 @@
-"""Premint v1 reference model, integer wei. Decisions locked 2026-12-26:
-new token, remint kept, exited spots return to the pool, notice has no minimum, public price floor."""
+"""Premint reference model. Integer wei, no shared code with the contract.
+
+Mirrors the ledger rules of contracts/src/premint/Premint.sol as locked in
+issue #448: early mint, minimum, linear stream, exit, remint, last call with
+a notice, public sale, and exited spots returning to the pool. Time is passed
+in explicitly as seconds.
+
+`gen_fixtures.py` prints the values PremintFixtures.t.sol asserts. The
+invariant handler in ../invariants keeps its own port of this ledger.
+"""
 ETH=10**18; DAY=86400
 class Premint:
     def __init__(s,P,adv_bps,fee_bps,D,E,N,M,minPP,W,A=0):

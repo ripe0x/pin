@@ -15,7 +15,7 @@ Status: built and tested on branch `premint-v1`. Not deployed. Not audited. Spec
 | `contracts/src/premint/interfaces/` | `IPremint` (terms, events, errors) and `IPremintRenderer` |
 | `contracts/script/DeployPremint.s.sol` | Deploys a project from environment values |
 | `contracts/test/premint/` | Unit, fixture, reentrancy, renderer, deploy and invariant tests |
-| `contracts/test/premint/reference/premint_model.py` | Independent integer model the fixtures are generated from |
+| `contracts/test/premint/reference/` | Independent integer model (`premint_model.py`) and the script that prints the fixture values (`gen_fixtures.py`) |
 | `contracts/script/test/e2e-premint-anvil.sh` | Full lifecycle against a local node through the deploy script |
 | `contracts/script/test/mutate-premint.py` | Curated mutation run |
 

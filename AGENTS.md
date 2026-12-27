@@ -258,6 +258,11 @@ historical V1 design plans, not current architecture or deployment status.
 - `docs/pnd-surface-post-deploy.md` — everything deliberately deferred
   past the Surface system's launch (capture tooling, MURI adapter,
   additive minter/hook modules), so it doesn't get forgotten.
+- `docs/pnd-premint.md` — PND Premint: fund a future artwork with an early
+  mint, a stream to the artist and an exit. Standalone ERC721 in
+  `contracts/src/premint/`, no Surface dependency. Spec in issue #448; not
+  deployed, not audited. Reviewer brief:
+  `docs/pnd-premint-audit-brief.md`.
 - `docs/pnd-editions-README.md` — PND Editions: overview, file map, dev/test/
   deploy, verification status (entry point; links the design plan, interface
   spec, integration runbook, and e2e harness).
