@@ -1,0 +1,130 @@
+// SPDX-License-Identifier: GPL-3.0
+pragma solidity ^0.8.24;
+
+import {Base64} from "solady/utils/Base64.sol";
+import {LibString} from "solady/utils/LibString.sol";
+
+import {IPremintRenderer} from "./interfaces/IPremintRenderer.sol";
+
+/// @dev The slice of Premint this renderer reads.
+interface IPremintToken {
+    function artist() external view returns (address);
+    function name() external view returns (string memory);
+    function ownerOf(uint256 tokenId) external view returns (address);
+    function isEarly(uint256 tokenId) external view returns (bool);
+    function notifyMetadataUpdate() external;
+}
+
+/// @title PremintRenderer
+/// @notice Stock renderer for one Premint token. Before the artwork is set
+///         every copy shows the project card. After, every live copy shows
+///         the artwork. Name, id and early status are assembled onchain, so
+///         copies are numbered without per token files.
+///
+///         Authority is borrowed from the token: whoever is the token's
+///         artist right now can edit, until `lock`. Locking removes every
+///         setter for good. A token frozen onto a locked renderer is final.
+contract PremintRenderer is IPremintRenderer {
+    IPremintToken public immutable token;
+
+    /// @notice Shown on every copy and on the collection.
+    string public description;
+    /// @notice Image shown before the artwork is set.
+    string public pendingImage;
+    /// @notice The artwork image. Empty until published.
+    string public image;
+    /// @notice Optional animation or interactive artwork.
+    string public animationUrl;
+    bool public locked;
+
+    event ProjectSet(string description, string pendingImage);
+    event ArtworkSet(string image, string animationUrl);
+    event Locked();
+
+    error NotArtist();
+    error IsLocked();
+    error ZeroToken();
+
+    modifier onlyArtistUnlocked() {
+        if (msg.sender != token.artist()) revert NotArtist();
+        if (locked) revert IsLocked();
+        _;
+    }
+
+    constructor(address token_) {
+        if (token_ == address(0)) revert ZeroToken();
+        token = IPremintToken(token_);
+    }
+
+    /// @notice Set what copies show while the artwork is pending.
+    function setProject(string calldata description_, string calldata pendingImage_) external onlyArtistUnlocked {
+        description = description_;
+        pendingImage = pendingImage_;
+        emit ProjectSet(description_, pendingImage_);
+        _notify();
+    }
+
+    /// @notice Set or revise the artwork. Both empty returns to pending.
+    function setArtwork(string calldata image_, string calldata animationUrl_) external onlyArtistUnlocked {
+        image = image_;
+        animationUrl = animationUrl_;
+        emit ArtworkSet(image_, animationUrl_);
+        _notify();
+    }
+
+    /// @notice Remove every setter for good.
+    function lock() external onlyArtistUnlocked {
+        locked = true;
+        emit Locked();
+    }
+
+    /// @notice True once the artist has set an artwork image or animation.
+    function published() public view returns (bool) {
+        return bytes(image).length != 0 || bytes(animationUrl).length != 0;
+    }
+
+    function tokenURI(uint256 tokenId) external view returns (string memory) {
+        token.ownerOf(tokenId); // reverts for a token that does not exist
+        bool isPublished = published();
+        string memory json = string.concat(
+            '{"name":"',
+            LibString.escapeJSON(token.name()),
+            " #",
+            LibString.toString(tokenId),
+            '"',
+            _media(isPublished),
+            ',"attributes":[{"trait_type":"Edition","value":"',
+            token.isEarly(tokenId) ? "Early" : "Public",
+            '"},{"trait_type":"Artwork","value":"',
+            isPublished ? "Published" : "Pending",
+            '"}]}'
+        );
+        return string.concat("data:application/json;base64,", Base64.encode(bytes(json)));
+    }
+
+    function contractURI() external view returns (string memory) {
+        string memory json =
+            string.concat('{"name":"', LibString.escapeJSON(token.name()), '"', _media(published()), "}");
+        return string.concat("data:application/json;base64,", Base64.encode(bytes(json)));
+    }
+
+    /// @dev Description, image and animation fields, each omitted when empty.
+    function _media(bool isPublished) internal view returns (string memory out) {
+        if (bytes(description).length != 0) {
+            out = string.concat(',"description":"', LibString.escapeJSON(description), '"');
+        }
+        string memory img = isPublished ? image : pendingImage;
+        if (bytes(img).length != 0) {
+            out = string.concat(out, ',"image":"', LibString.escapeJSON(img), '"');
+        }
+        if (isPublished && bytes(animationUrl).length != 0) {
+            out = string.concat(out, ',"animation_url":"', LibString.escapeJSON(animationUrl), '"');
+        }
+    }
+
+    /// @dev Best effort ERC4906 ping. Reverts in the token (this renderer is
+    ///      not the current one) are ignored.
+    function _notify() internal {
+        try token.notifyMetadataUpdate() {} catch {}
+    }
+}

@@ -1,0 +1,556 @@
+// SPDX-License-Identifier: GPL-3.0
+pragma solidity ^0.8.24;
+
+import {ERC721} from "openzeppelin-contracts/contracts/token/ERC721/ERC721.sol";
+import {IERC165} from "openzeppelin-contracts/contracts/utils/introspection/IERC165.sol";
+import {IERC2981} from "openzeppelin-contracts/contracts/interfaces/IERC2981.sol";
+import {ReentrancyGuard} from "openzeppelin-contracts/contracts/utils/ReentrancyGuard.sol";
+import {SafeTransferLib} from "solady/utils/SafeTransferLib.sol";
+import {LibString} from "solady/utils/LibString.sol";
+
+import {IPremint} from "./interfaces/IPremint.sol";
+import {IPremintRenderer} from "./interfaces/IPremintRenderer.sol";
+
+/// @title Premint
+/// @notice Early copies of an artwork that does not exist yet. If a minimum
+///         is met the artist can claim an advance at once and the rest of
+///         the money streams to them. Until it has streamed, the holder of
+///         an early copy can burn it and take back whatever has not. The
+///         same token becomes the finished artwork.
+///
+///         One contract per project. Every term is fixed in the constructor.
+///         There is no upgrade path, no admin besides the artist, and no
+///         function that changes a term. Delivery of the artwork is trust:
+///         nothing here can force it.
+///
+///         Money model (the residual ledger). `held` is the ETH inside the
+///         early escrow. Every live early copy has the same exit value at
+///         the same moment, so what holders are owed is always
+///         `liveEarly * exitValue()`. The artist can claim only what is left
+///         above that. Holders are computed first, so no ordering of calls
+///         can leave them short, and no rounding dust needs sweeping.
+///
+/// @dev The stream, threshold, refund and remint behaviour follow
+///      FundingWorks v1 by TokenWorks as deployed in ripe's Founding Patron
+///      campaign (MIT, github.com/ripe0x/funding-works-ripe). The holder
+///      side math is identical. The artist side is rewritten as a residual.
+contract Premint is ERC721, ReentrancyGuard, IERC2981, IPremint {
+    uint256 internal constant BPS = 10_000;
+    /// @notice Upper bound on `royaltyBps`, matching Surface.
+    uint16 public constant MAX_ROYALTY_BPS = 5_000;
+    /// @dev ERC4906 interface id. The events are declared below.
+    bytes4 internal constant ERC4906_INTERFACE_ID = 0x49064906;
+
+    /// @dev ERC4906. Declared here because OpenZeppelin's IERC4906 also
+    ///      inherits IERC721, which ERC721 already brings in.
+    event MetadataUpdate(uint256 _tokenId);
+    event BatchMetadataUpdate(uint256 _fromTokenId, uint256 _toTokenId);
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // Terms (immutable)
+    // ─────────────────────────────────────────────────────────────────────────
+
+    uint256 public immutable earlyPrice;
+    /// @notice Part of each early price the artist can claim at finalize.
+    uint256 public immutable advancePerToken;
+    /// @notice Part of each early price booked as the fee.
+    uint256 public immutable feePerToken;
+    /// @notice Part of each early price that streams, and the most an exit can ever pay.
+    uint256 public immutable lockedPerToken;
+    uint256 public immutable minPublicPrice;
+    uint256 public immutable minCopies;
+    /// @notice Max early copies. Zero means uncapped during the window.
+    uint256 public immutable earlyLimit;
+    uint256 public immutable publicAllotment;
+    uint256 public immutable maxPerAddress;
+    uint64 public immutable windowStart;
+    /// @notice Last second at which `mint` is accepted.
+    uint64 public immutable windowEnd;
+    uint64 public immutable streamLength;
+    uint64 public immutable noticeLength;
+    uint16 public immutable advanceBps;
+    uint16 public immutable feeBps;
+    uint16 public immutable royaltyBps;
+    address public immutable feeRecipient;
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // Roles
+    // ─────────────────────────────────────────────────────────────────────────
+
+    address public artist;
+    address public pendingArtist;
+    /// @notice Receives the artist's claims. Also the royalty receiver.
+    address public payout;
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // Lifecycle
+    // ─────────────────────────────────────────────────────────────────────────
+
+    bool public finalized;
+    bool public failed;
+    bool public lastCalled;
+    bool public publicOpen;
+    bool public frozen;
+    uint64 public streamStart;
+    /// @notice Exits and remints stop here. Only `lastCall` moves it, once, and only earlier.
+    uint64 public streamEnd;
+    /// @notice Max live copies. Fixed in the constructor, or at finalize in uncapped mode.
+    uint256 public cap;
+    uint256 public publicPrice;
+    /// @notice First id sold by the public sale. Every id below it is an early copy.
+    uint256 public firstPublicId;
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // Supply
+    // ─────────────────────────────────────────────────────────────────────────
+
+    /// @notice Next id to mint. Ids start at 1, only go up, and are never reused.
+    uint256 public nextId = 1;
+    /// @notice Early copies sold during the window. Fixed once finalized.
+    uint256 public earlyMinted;
+    uint256 public liveEarly;
+    uint256 public livePublic;
+    /// @notice Lifetime primary mints per address across `mint`, `remint` and `mintPublic`.
+    mapping(address => uint256) public mintedBy;
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // Money
+    // ─────────────────────────────────────────────────────────────────────────
+
+    /// @notice ETH inside the early escrow: owed to early holders, the rest claimable by the artist.
+    uint256 public held;
+    /// @notice Public sale proceeds waiting for the artist. Never counted toward holder claims.
+    uint256 public publicProceeds;
+    /// @notice Fee booked and waiting for `claimFee`.
+    uint256 public feeOwed;
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // Art and notes
+    // ─────────────────────────────────────────────────────────────────────────
+
+    address public renderer;
+    uint64 public noteCount;
+    uint64 public lastNoteAt;
+
+    modifier onlyArtist() {
+        if (msg.sender != artist) revert NotArtist();
+        _;
+    }
+
+    constructor(Terms memory t) ERC721(t.name, t.symbol) {
+        if (t.artist == address(0)) revert ZeroAddress();
+        if (t.earlyPrice == 0 || t.minCopies == 0 || t.windowLength == 0 || t.streamLength == 0) revert InvalidTerms();
+        if (t.royaltyBps > MAX_ROYALTY_BPS) revert InvalidTerms();
+        if (uint256(t.advanceBps) + uint256(t.feeBps) >= BPS) revert InvalidTerms();
+        if (t.feeBps != 0 && t.feeRecipient == address(0)) revert InvalidTerms();
+        if (t.earlyLimit == 0) {
+            // Uncapped window: the cap is fixed at finalize.
+            if (t.cap != 0) revert InvalidTerms();
+        } else {
+            if (t.publicAllotment != 0) revert InvalidTerms();
+            if (t.minCopies > t.earlyLimit || t.earlyLimit > t.cap) revert InvalidTerms();
+        }
+
+        uint256 advance = (t.earlyPrice * t.advanceBps) / BPS;
+        uint256 fee = (t.earlyPrice * t.feeBps) / BPS;
+        // Always positive: advanceBps + feeBps < BPS and both parts round down.
+        uint256 locked = t.earlyPrice - advance - fee;
+
+        earlyPrice = t.earlyPrice;
+        advancePerToken = advance;
+        feePerToken = fee;
+        lockedPerToken = locked;
+        minPublicPrice = t.minPublicPrice;
+        minCopies = t.minCopies;
+        earlyLimit = t.earlyLimit;
+        publicAllotment = t.publicAllotment;
+        maxPerAddress = t.maxPerAddress;
+        uint64 start = t.windowStart < block.timestamp ? uint64(block.timestamp) : t.windowStart;
+        windowStart = start;
+        windowEnd = start + t.windowLength;
+        streamLength = t.streamLength;
+        noticeLength = t.noticeLength;
+        advanceBps = t.advanceBps;
+        feeBps = t.feeBps;
+        royaltyBps = t.royaltyBps;
+        feeRecipient = t.feeRecipient;
+
+        cap = t.cap;
+        artist = t.artist;
+        payout = t.payout == address(0) ? t.artist : t.payout;
+        emit ArtistTransferred(address(0), t.artist);
+        emit PayoutSet(payout);
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // Early mint and finalize
+    // ─────────────────────────────────────────────────────────────────────────
+
+    /// @notice Mint `quantity` early copies to the caller at the early price.
+    ///         Open from `windowStart` through `windowEnd`, until finalized.
+    function mint(uint256 quantity) external payable nonReentrant returns (uint256 firstId) {
+        if (finalized || block.timestamp < windowStart || block.timestamp > windowEnd) revert WindowNotOpen();
+        if (quantity == 0) revert ZeroQuantity();
+        uint256 minted = earlyMinted + quantity;
+        if (earlyLimit != 0 && minted > earlyLimit) revert EarlyLimitReached();
+        if (msg.value != earlyPrice * quantity) revert WrongPayment();
+        _countMint(msg.sender, quantity);
+
+        earlyMinted = minted;
+        liveEarly += quantity;
+        held += msg.value;
+        firstId = _mintBatch(msg.sender, quantity);
+        emit EarlyMinted(msg.sender, firstId, quantity);
+    }
+
+    /// @notice Close the raise. Callable by anyone once the window has
+    ///         passed, or at once if a capped early limit sold out. Below
+    ///         `minCopies` the raise fails and every copy refunds in full.
+    ///         Otherwise the fee is booked and the stream starts now.
+    function finalize() external {
+        if (finalized) revert AlreadyFinalized();
+        bool soldOut = earlyLimit != 0 && earlyMinted == earlyLimit;
+        if (block.timestamp <= windowEnd && !soldOut) revert WindowStillOpen();
+        finalized = true;
+
+        uint256 sold = earlyMinted;
+        if (sold < minCopies) {
+            failed = true;
+            emit Finalized(false, sold, cap, 0, 0);
+            return;
+        }
+        if (earlyLimit == 0) cap = sold + publicAllotment;
+
+        uint256 fee = feePerToken * sold;
+        held -= fee;
+        feeOwed += fee;
+
+        uint64 start = uint64(block.timestamp);
+        streamStart = start;
+        streamEnd = start + streamLength;
+        emit Finalized(true, sold, cap, start, start + streamLength);
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // Failed raise
+    // ─────────────────────────────────────────────────────────────────────────
+
+    /// @notice After a failed raise: burn your copy for the full early price.
+    function refund(uint256 tokenId) external nonReentrant {
+        if (!failed) revert NotFailed();
+        address holder = _requireOwned(tokenId);
+        if (holder != msg.sender) revert NotTokenOwner();
+        _refund(tokenId, holder);
+    }
+
+    /// @notice After a failed raise: refund many copies to their current
+    ///         owners. Callable by anyone. Ids that no longer exist are skipped.
+    function refundBatch(uint256[] calldata tokenIds) external nonReentrant {
+        if (!failed) revert NotFailed();
+        for (uint256 i = 0; i < tokenIds.length; i++) {
+            address holder = _ownerOf(tokenIds[i]);
+            if (holder == address(0)) continue;
+            _refund(tokenIds[i], holder);
+        }
+    }
+
+    function _refund(uint256 tokenId, address holder) internal {
+        uint256 amount = earlyPrice;
+        _burn(tokenId);
+        liveEarly -= 1;
+        held -= amount;
+        emit Refunded(tokenId, holder, amount);
+        SafeTransferLib.forceSafeTransferETH(holder, amount);
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // Exit and remint
+    // ─────────────────────────────────────────────────────────────────────────
+
+    /// @notice Burn an early copy and receive what has not streamed yet.
+    ///         Holder only. Available while streaming, until `streamEnd`.
+    function exit(uint256 tokenId) external nonReentrant returns (uint256 amount) {
+        if (!finalized || failed) revert NotFunded();
+        address holder = _requireOwned(tokenId);
+        if (holder != msg.sender) revert NotTokenOwner();
+        if (!_isEarlyId(tokenId)) revert NotEarly();
+        amount = exitValue();
+        if (amount == 0) revert NothingToExit();
+
+        _burn(tokenId);
+        liveEarly -= 1;
+        held -= amount;
+        emit Exited(tokenId, holder, amount);
+        SafeTransferLib.forceSafeTransferETH(holder, amount);
+    }
+
+    /// @notice Take an early spot someone exited, at the full early price.
+    ///         The new copy has the same exit value as every other early
+    ///         copy. The rest of the payment becomes claimable by the artist:
+    ///         the advance plus the share that would already have streamed.
+    ///         Closes when the public sale opens, when `lastCall` is called,
+    ///         or when the stream ends.
+    function remint() external payable nonReentrant returns (uint256 tokenId) {
+        if (!finalized || failed) revert NotFunded();
+        if (publicOpen || lastCalled || block.timestamp >= streamEnd) revert RemintClosed();
+        if (liveEarly >= earlyMinted) revert NoOpenSpot();
+        if (msg.value != earlyPrice) revert WrongPayment();
+        _countMint(msg.sender, 1);
+
+        liveEarly += 1;
+        feeOwed += feePerToken;
+        held += msg.value - feePerToken;
+        tokenId = _mintBatch(msg.sender, 1);
+        emit Reminted(tokenId, msg.sender, exitValue());
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // Claims
+    // ─────────────────────────────────────────────────────────────────────────
+
+    /// @notice Pay the artist everything not owed to holders, plus public
+    ///         sale proceeds. Callable by anyone. Funds go only to `payout`.
+    function claim() external nonReentrant returns (uint256 amount) {
+        uint256 fromEscrow = _escrowClaimable();
+        uint256 fromPublic = publicProceeds;
+        amount = fromEscrow + fromPublic;
+        if (amount == 0) revert NothingToClaim();
+
+        held -= fromEscrow;
+        publicProceeds = 0;
+        address to = payout;
+        emit Claimed(to, fromEscrow, fromPublic);
+        SafeTransferLib.safeTransferETH(to, amount);
+    }
+
+    /// @notice Pay the booked fee to the fee recipient. Callable by anyone.
+    function claimFee() external nonReentrant returns (uint256 amount) {
+        amount = feeOwed;
+        if (amount == 0) revert NothingToClaim();
+        feeOwed = 0;
+        emit FeeClaimed(feeRecipient, amount);
+        SafeTransferLib.forceSafeTransferETH(feeRecipient, amount);
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // Artist: money side
+    // ─────────────────────────────────────────────────────────────────────────
+
+    /// @notice End the stream early. Exits stay open on the same curve for
+    ///         `noticeLength` seconds, then everything left is the artist's.
+    ///         Once only. It can shorten the stream, never extend it.
+    function lastCall() external onlyArtist {
+        if (!finalized || failed) revert NotFunded();
+        if (lastCalled) revert AlreadyCalled();
+        if (block.timestamp >= streamEnd) revert StreamOver();
+        lastCalled = true;
+        uint64 end = uint64(block.timestamp) + noticeLength;
+        if (end < streamEnd) streamEnd = end;
+        emit LastCall(streamEnd);
+    }
+
+    /// @notice Open the public sale at `price`, at or above the floor.
+    ///         Once only. Closes remint. Does not move any escrow.
+    function openPublic(uint256 price) external onlyArtist {
+        if (!finalized || failed) revert NotFunded();
+        if (publicOpen) revert PublicAlreadyOpen();
+        if (price < minPublicPrice) revert BelowFloor();
+        publicOpen = true;
+        publicPrice = price;
+        firstPublicId = nextId;
+        emit PublicOpened(price, nextId);
+    }
+
+    /// @notice Mint `quantity` public copies to the caller. Public copies
+    ///         have no exit. Live supply never exceeds `cap`.
+    function mintPublic(uint256 quantity) external payable nonReentrant returns (uint256 firstId) {
+        if (!publicOpen) revert PublicNotOpen();
+        if (quantity == 0) revert ZeroQuantity();
+        if (liveEarly + livePublic + quantity > cap) revert CapReached();
+        if (msg.value != publicPrice * quantity) revert WrongPayment();
+        _countMint(msg.sender, quantity);
+
+        livePublic += quantity;
+        publicProceeds += msg.value;
+        firstId = _mintBatch(msg.sender, quantity);
+        emit PublicMinted(msg.sender, firstId, quantity);
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // Artist: art, notes, roles. None of these move ETH.
+    // ─────────────────────────────────────────────────────────────────────────
+
+    /// @notice Point the token at a renderer. Available until `freeze`.
+    ///         The zero address falls back to a minimal onchain name.
+    function setRenderer(address renderer_) external onlyArtist {
+        if (frozen) revert IsFrozen();
+        renderer = renderer_;
+        emit RendererSet(renderer_);
+        emit BatchMetadataUpdate(0, type(uint256).max);
+    }
+
+    /// @notice Lock the renderer pointer for good. The art is only permanent
+    ///         if the renderer it points to has no setters left.
+    function freeze() external onlyArtist {
+        if (frozen) revert IsFrozen();
+        if (renderer == address(0)) revert NoRenderer();
+        frozen = true;
+        emit ArtFrozen(renderer);
+    }
+
+    /// @notice Tell marketplaces the metadata changed. Emits an event only.
+    function notifyMetadataUpdate() external {
+        if (msg.sender != artist && msg.sender != renderer) revert NotArtistOrRenderer();
+        emit BatchMetadataUpdate(0, type(uint256).max);
+    }
+
+    /// @notice Post an update. The text lives in the event. Never required.
+    function note(string calldata text, string calldata mediaURI) external onlyArtist {
+        uint64 index = noteCount;
+        noteCount = index + 1;
+        lastNoteAt = uint64(block.timestamp);
+        emit Note(index, msg.sender, text, mediaURI);
+    }
+
+    function setPayout(address payout_) external onlyArtist {
+        if (payout_ == address(0)) revert ZeroAddress();
+        payout = payout_;
+        emit PayoutSet(payout_);
+    }
+
+    /// @notice Start a two step handover of the artist role. Zero cancels.
+    function transferArtist(address newArtist) external onlyArtist {
+        pendingArtist = newArtist;
+        emit ArtistTransferStarted(artist, newArtist);
+    }
+
+    function acceptArtist() external {
+        if (msg.sender != pendingArtist) revert NotPendingArtist();
+        emit ArtistTransferred(artist, msg.sender);
+        artist = msg.sender;
+        pendingArtist = address(0);
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // Views
+    // ─────────────────────────────────────────────────────────────────────────
+
+    function state() public view returns (State) {
+        if (!finalized) {
+            if (block.timestamp < windowStart) return State.Pending;
+            bool soldOut = earlyLimit != 0 && earlyMinted == earlyLimit;
+            if (block.timestamp <= windowEnd && !soldOut) return State.Open;
+            return State.Closed;
+        }
+        if (failed) return State.Failed;
+        return block.timestamp < streamEnd ? State.Streaming : State.Ended;
+    }
+
+    /// @notice What one early copy pays on `exit` right now. The same for
+    ///         every early copy. Never rises. Zero outside the stream.
+    function exitValue() public view returns (uint256) {
+        if (!finalized || failed || block.timestamp >= streamEnd) return 0;
+        uint256 locked = lockedPerToken;
+        return locked - (locked * (block.timestamp - streamStart)) / streamLength;
+    }
+
+    /// @notice What burning `tokenId` would pay right now: `exitValue()` for
+    ///         an early copy while streaming, the full price after a failed
+    ///         raise, zero otherwise.
+    function valueOf(uint256 tokenId) external view returns (uint256) {
+        _requireOwned(tokenId);
+        if (failed) return earlyPrice;
+        return _isEarlyId(tokenId) ? exitValue() : 0;
+    }
+
+    /// @notice What `claim` would pay right now.
+    function claimable() external view returns (uint256) {
+        return _escrowClaimable() + publicProceeds;
+    }
+
+    function isEarly(uint256 tokenId) external view returns (bool) {
+        return _ownerOf(tokenId) != address(0) && _isEarlyId(tokenId);
+    }
+
+    /// @notice Early spots that `remint` can fill right now.
+    function openSpots() external view returns (uint256) {
+        if (!finalized || failed || publicOpen || lastCalled || block.timestamp >= streamEnd) return 0;
+        return earlyMinted - liveEarly;
+    }
+
+    /// @notice Copies the public sale can still mint under the cap.
+    function publicCapacity() external view returns (uint256) {
+        if (!finalized || failed) return 0;
+        return cap - liveEarly - livePublic;
+    }
+
+    function totalSupply() external view returns (uint256) {
+        return liveEarly + livePublic;
+    }
+
+    /// @notice The artist, under the name marketplaces look for.
+    function owner() external view returns (address) {
+        return artist;
+    }
+
+    function tokenURI(uint256 tokenId) public view override returns (string memory) {
+        _requireOwned(tokenId);
+        address r = renderer;
+        if (r != address(0)) return IPremintRenderer(r).tokenURI(tokenId);
+        return string.concat(
+            'data:application/json;utf8,{"name":"',
+            LibString.escapeJSON(name()),
+            " #",
+            LibString.toString(tokenId),
+            '"}'
+        );
+    }
+
+    function contractURI() external view returns (string memory) {
+        address r = renderer;
+        if (r != address(0)) return IPremintRenderer(r).contractURI();
+        return string.concat('data:application/json;utf8,{"name":"', LibString.escapeJSON(name()), '"}');
+    }
+
+    /// @inheritdoc IERC2981
+    function royaltyInfo(uint256, uint256 salePrice) external view returns (address, uint256) {
+        return (payout, (salePrice * royaltyBps) / BPS);
+    }
+
+    function supportsInterface(bytes4 interfaceId) public view override(ERC721, IERC165) returns (bool) {
+        return interfaceId == type(IERC2981).interfaceId || interfaceId == ERC4906_INTERFACE_ID
+            || super.supportsInterface(interfaceId);
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // Internals
+    // ─────────────────────────────────────────────────────────────────────────
+
+    /// @dev The residual. Never underflows: every early copy brought at
+    ///      least `lockedPerToken` into `held`, `exit` removes exactly the
+    ///      current exit value, and the exit value only falls with time.
+    function _escrowClaimable() internal view returns (uint256) {
+        if (!finalized || failed) return 0;
+        return held - liveEarly * exitValue();
+    }
+
+    /// @dev Remint closes when the public sale opens, so ids below the
+    ///      first public id are exactly the early copies.
+    function _isEarlyId(uint256 tokenId) internal view returns (bool) {
+        return !publicOpen || tokenId < firstPublicId;
+    }
+
+    function _countMint(address account, uint256 quantity) internal {
+        uint256 count = mintedBy[account] + quantity;
+        if (maxPerAddress != 0 && count > maxPerAddress) revert WalletLimitReached();
+        mintedBy[account] = count;
+    }
+
+    function _mintBatch(address to, uint256 quantity) internal returns (uint256 firstId) {
+        firstId = nextId;
+        nextId = firstId + quantity;
+        for (uint256 i = 0; i < quantity; i++) {
+            _mint(to, firstId + i);
+        }
+    }
+}

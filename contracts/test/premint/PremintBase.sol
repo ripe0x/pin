@@ -1,0 +1,87 @@
+// SPDX-License-Identifier: GPL-3.0
+pragma solidity ^0.8.24;
+
+import {Test} from "forge-std/Test.sol";
+
+import {Premint} from "../../src/premint/Premint.sol";
+import {IPremint} from "../../src/premint/interfaces/IPremint.sol";
+
+/// @dev Shared setup: the issue #448 fixture terms and a few helpers.
+abstract contract PremintBase is Test {
+    uint256 internal constant PRICE = 0.05 ether;
+    uint256 internal constant FLOOR = 0.1 ether;
+    uint64 internal constant WINDOW = 7 days;
+    uint64 internal constant STREAM = 365 days;
+    uint64 internal constant NOTICE = 14 days;
+
+    address internal artist = makeAddr("artist");
+    address internal payout = makeAddr("payout");
+    address internal feeTo = makeAddr("feeTo");
+    address internal stranger = makeAddr("stranger");
+
+    /// @dev Capped fixture: early 20 of cap 30, minimum 10, advance 40%.
+    function _terms(uint16 feeBps) internal view returns (IPremint.Terms memory t) {
+        t.name = "Future Work";
+        t.symbol = "FUTURE";
+        t.artist = artist;
+        t.payout = payout;
+        t.feeRecipient = feeBps == 0 ? address(0) : feeTo;
+        t.earlyPrice = PRICE;
+        t.minPublicPrice = FLOOR;
+        t.minCopies = 10;
+        t.earlyLimit = 20;
+        t.cap = 30;
+        t.windowLength = WINDOW;
+        t.streamLength = STREAM;
+        t.noticeLength = NOTICE;
+        t.advanceBps = 4000;
+        t.feeBps = feeBps;
+        t.royaltyBps = 500;
+    }
+
+    function _deploy(IPremint.Terms memory t) internal returns (Premint) {
+        return new Premint(t);
+    }
+
+    function _holder(uint256 i) internal returns (address a) {
+        a = makeAddr(string.concat("holder", vm.toString(i)));
+    }
+
+    /// @dev `n` distinct holders mint one copy each. Holder i owns id i.
+    function _mintEach(Premint p, uint256 n) internal {
+        uint256 price = p.earlyPrice();
+        for (uint256 i = 1; i <= n; i++) {
+            address h = _holder(i);
+            vm.deal(h, h.balance + price);
+            vm.prank(h);
+            p.mint{value: price}(1);
+        }
+    }
+
+    /// @dev Mint `n`, let the window pass, finalize. Returns the finalize time.
+    function _fund(Premint p, uint256 n) internal returns (uint256 t0) {
+        _mintEach(p, n);
+        vm.warp(uint256(p.windowEnd()) + 1);
+        p.finalize();
+        t0 = block.timestamp;
+    }
+
+    function _exit(Premint p, uint256 id) internal returns (uint256 amount) {
+        vm.prank(p.ownerOf(id));
+        amount = p.exit(id);
+    }
+
+    function _mintPublic(Premint p, address to, uint256 qty) internal returns (uint256 firstId) {
+        uint256 cost = p.publicPrice() * qty;
+        vm.deal(to, to.balance + cost);
+        vm.prank(to);
+        firstId = p.mintPublic{value: cost}(qty);
+    }
+
+    function _remint(Premint p, address to) internal returns (uint256 id) {
+        uint256 price = p.earlyPrice();
+        vm.deal(to, to.balance + price);
+        vm.prank(to);
+        id = p.remint{value: price}();
+    }
+}
