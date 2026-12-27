@@ -1,0 +1,269 @@
+"""Curated mutation run for the Premint contracts.
+
+Each mutant is one targeted edit to contracts/src/premint (a deleted or
+flipped check, a dropped ledger write, a wrong payee, a dropped modifier).
+For each, the premint suites run; a mutant must make at least one test fail.
+The source file is restored after every mutant, even on error. A mutant that
+does not compile is reported apart and does not count as killed.
+
+    cd contracts && python3 -I script/test/mutate-premint.py . [label-filter]
+
+Results: cache/premint-mutation-results.json. Exit 1 if any mutant survives.
+"""
+import subprocess, sys, json, os
+D = sys.argv[1]
+FILTER = sys.argv[2] if len(sys.argv) > 2 else ""
+S = "src/premint/"
+P, R = S + "Premint.sol", S + "PremintRenderer.sol"
+NF = "if (!finalized || failed) revert NotFunded();\n"
+M = [
+ # constructor
+ ("ctor:zero artist allowed", P, "if (t.artist == address(0)) revert ZeroAddress();", ""),
+ ("ctor:zero price allowed", P, "t.earlyPrice == 0 || t.minCopies == 0", "t.minCopies == 0"),
+ ("ctor:zero minimum allowed", P, "t.earlyPrice == 0 || t.minCopies == 0 ||", "t.earlyPrice == 0 ||"),
+ ("ctor:zero window allowed", P, "t.windowLength == 0 || t.streamLength == 0", "t.streamLength == 0"),
+ ("ctor:zero stream allowed", P, "t.windowLength == 0 || t.streamLength == 0", "t.windowLength == 0"),
+ ("ctor:price bound removed", P, "if (t.earlyPrice > type(uint128).max) revert InvalidTerms();", ""),
+ ("ctor:window bound removed", P, "t.windowLength > MAX_LENGTH || t.streamLength > MAX_LENGTH", "t.streamLength > MAX_LENGTH"),
+ ("ctor:stream bound removed", P, "t.windowLength > MAX_LENGTH || t.streamLength > MAX_LENGTH", "t.windowLength > MAX_LENGTH"),
+ ("ctor:royalty bound removed", P, "if (t.royaltyBps > MAX_ROYALTY_BPS) revert InvalidTerms();", ""),
+ ("ctor:royalty bound > -> >=", P, "t.royaltyBps > MAX_ROYALTY_BPS", "t.royaltyBps >= MAX_ROYALTY_BPS"),
+ ("ctor:bps sum >= -> >", P, "uint256(t.advanceBps) + uint256(t.feeBps) >= BPS", "uint256(t.advanceBps) + uint256(t.feeBps) > BPS"),
+ ("ctor:fee recipient check removed", P, "if (t.feeBps != 0 && t.feeRecipient == address(0)) revert InvalidTerms();", ""),
+ ("ctor:uncapped accepts a cap", P, "if (t.cap != 0) revert InvalidTerms();", ""),
+ ("ctor:capped accepts an allotment", P, "if (t.publicAllotment != 0) revert InvalidTerms();", ""),
+ ("ctor:minimum above limit allowed", P, "t.minCopies > t.earlyLimit || t.earlyLimit > t.cap", "t.earlyLimit > t.cap"),
+ ("ctor:limit above cap allowed", P, "t.minCopies > t.earlyLimit || t.earlyLimit > t.cap", "t.minCopies > t.earlyLimit"),
+ ("ctor:limit > cap -> >=", P, "t.earlyLimit > t.cap", "t.earlyLimit >= t.cap"),
+ ("ctor:advance rounds up", P, "uint256 advance = (t.earlyPrice * t.advanceBps) / BPS;", "uint256 advance = (t.earlyPrice * t.advanceBps + BPS - 1) / BPS;"),
+ ("ctor:fee uses advance bps", P, "uint256 fee = (t.earlyPrice * t.feeBps) / BPS;", "uint256 fee = (t.earlyPrice * t.advanceBps) / BPS;"),
+ ("ctor:locked ignores fee", P, "uint256 locked = t.earlyPrice - advance - fee;", "uint256 locked = t.earlyPrice - advance;"),
+ ("ctor:window start not clamped", P, "t.windowStart < block.timestamp ? uint64(block.timestamp) : t.windowStart", "t.windowStart"),
+ ("ctor:window end off by one", P, "windowEnd = start + t.windowLength;", "windowEnd = start + t.windowLength - 1;"),
+ ("ctor:payout default dropped", P, "payout = t.payout == address(0) ? t.artist : t.payout;", "payout = t.payout;"),
+ ("ctor:cap not stored", P, "        cap = t.cap;\n", ""),
+ # mint
+ ("mint:finalized check dropped", P, "if (finalized || block.timestamp < windowStart", "if (block.timestamp < windowStart"),
+ ("mint:start < -> <=", P, "block.timestamp < windowStart || block.timestamp > windowEnd", "block.timestamp <= windowStart || block.timestamp > windowEnd"),
+ ("mint:end > -> >=", P, "block.timestamp < windowStart || block.timestamp > windowEnd", "block.timestamp < windowStart || block.timestamp >= windowEnd"),
+ ("mint:zero quantity allowed", P, "if (quantity == 0) revert ZeroQuantity();\n        uint256 minted", "uint256 minted"),
+ ("mint:early limit > -> >=", P, "minted > earlyLimit", "minted >= earlyLimit"),
+ ("mint:early limit removed", P, "if (earlyLimit != 0 && minted > earlyLimit) revert EarlyLimitReached();", ""),
+ ("mint:payment != -> <", P, "if (msg.value != earlyPrice * quantity)", "if (msg.value < earlyPrice * quantity)"),
+ ("mint:payment check removed", P, "if (msg.value != earlyPrice * quantity) revert WrongPayment();", ""),
+ ("mint:wallet count dropped", P, "_countMint(msg.sender, quantity);\n\n        earlyMinted", "earlyMinted"),
+ ("mint:earlyMinted not advanced", P, "        earlyMinted = minted;\n", ""),
+ ("mint:liveEarly not advanced", P, "        liveEarly += quantity;\n", ""),
+ ("mint:held not credited", P, "        held += msg.value;\n", ""),
+ # finalize
+ ("fin:once check removed", P, "if (finalized) revert AlreadyFinalized();", ""),
+ ("fin:window <= -> <", P, "if (block.timestamp <= windowEnd && !soldOut) revert WindowStillOpen();", "if (block.timestamp < windowEnd && !soldOut) revert WindowStillOpen();"),
+ ("fin:sellout ignored", P, "if (block.timestamp <= windowEnd && !soldOut) revert WindowStillOpen();", "if (block.timestamp <= windowEnd) revert WindowStillOpen();"),
+ ("fin:window check removed", P, "if (block.timestamp <= windowEnd && !soldOut) revert WindowStillOpen();", ""),
+ ("fin:flag not set", P, "        finalized = true;\n\n        uint256 sold", "        uint256 sold"),
+ ("fin:minimum < -> <=", P, "if (sold < minCopies) {", "if (sold <= minCopies) {"),
+ ("fin:minimum ignored", P, "if (sold < minCopies) {", "if (false) {"),
+ ("fin:failed flag not set", P, "            failed = true;\n", ""),
+ ("fin:uncapped cap ignores allotment", P, "cap = sold + publicAllotment;", "cap = sold;"),
+ ("fin:uncapped cap never set", P, "if (earlyLimit == 0) cap = sold + publicAllotment;", ""),
+ ("fin:fee stays in escrow", P, "        held -= fee;\n", ""),
+ ("fin:fee not booked", P, "        feeOwed += fee;\n", ""),
+ ("fin:stream start not set", P, "        streamStart = start;\n", ""),
+ ("fin:stream end off by one", P, "streamEnd = start + streamLength;", "streamEnd = start + streamLength + 1;"),
+ # failed raise
+ ("ref:failed check removed", P, "if (!failed) revert NotFailed();\n        address holder", "address holder"),
+ ("ref:owner check removed", P, "if (holder != msg.sender) revert NotTokenOwner();\n        _refund", "_refund"),
+ ("ref:batch failed check removed", P, "if (!failed) revert NotFailed();\n        for", "for"),
+ ("ref:batch skip removed", P, "if (holder == address(0)) continue;", ""),
+ ("ref:pays locked not price", P, "uint256 amount = earlyPrice;", "uint256 amount = lockedPerToken;"),
+ ("ref:does not burn", P, "_burn(tokenId);\n        liveEarly -= 1;\n        held -= amount;\n        emit Refunded", "liveEarly -= 1;\n        held -= amount;\n        emit Refunded"),
+ ("ref:liveEarly not reduced", P, "liveEarly -= 1;\n        held -= amount;\n        emit Refunded", "held -= amount;\n        emit Refunded"),
+ ("ref:held not reduced", P, "held -= amount;\n        emit Refunded", "emit Refunded"),
+ ("ref:pays the caller", P, "emit Refunded(tokenId, holder, amount);\n        SafeTransferLib.forceSafeTransferETH(holder, amount);", "emit Refunded(tokenId, holder, amount);\n        SafeTransferLib.forceSafeTransferETH(msg.sender, amount);"),
+ ("ref:guard removed", P, "function refund(uint256 tokenId) external nonReentrant {", "function refund(uint256 tokenId) external {"),
+ ("ref:batch guard removed", P, "function refundBatch(uint256[] calldata tokenIds) external nonReentrant {", "function refundBatch(uint256[] calldata tokenIds) external {"),
+ # exit
+ ("exit:funded check removed", P, NF + "        address holder", "address holder"),
+ ("exit:failed allowed", P, "if (!finalized || failed) revert NotFunded();\n        address holder", "if (!finalized) revert NotFunded();\n        address holder"),
+ ("exit:owner check removed", P, "if (holder != msg.sender) revert NotTokenOwner();\n        if (!_isEarlyId", "if (!_isEarlyId"),
+ ("exit:early check removed", P, "if (!_isEarlyId(tokenId)) revert NotEarly();", ""),
+ ("exit:zero check removed", P, "if (amount == 0) revert NothingToExit();", ""),
+ ("exit:pays full locked", P, "amount = exitValue();\n        if (amount == 0)", "amount = lockedPerToken;\n        if (amount == 0)"),
+ ("exit:does not burn", P, "_burn(tokenId);\n        liveEarly -= 1;\n        held -= amount;\n        emit Exited", "liveEarly -= 1;\n        held -= amount;\n        emit Exited"),
+ ("exit:liveEarly not reduced", P, "liveEarly -= 1;\n        held -= amount;\n        emit Exited", "held -= amount;\n        emit Exited"),
+ ("exit:held not reduced", P, "held -= amount;\n        emit Exited", "emit Exited"),
+ ("exit:pays the wrong address", P, "emit Exited(tokenId, holder, amount);\n        SafeTransferLib.forceSafeTransferETH(holder, amount);", "emit Exited(tokenId, holder, amount);\n        SafeTransferLib.forceSafeTransferETH(payout, amount);"),
+ ("exit:guard removed", P, "function exit(uint256 tokenId) external nonReentrant returns", "function exit(uint256 tokenId) external returns"),
+ # remint
+ ("rem:funded check removed", P, NF + "        if (publicOpen || lastCalled", "if (publicOpen || lastCalled"),
+ ("rem:open after public sale", P, "if (publicOpen || lastCalled || block.timestamp >= streamEnd) revert RemintClosed();", "if (lastCalled || block.timestamp >= streamEnd) revert RemintClosed();"),
+ ("rem:open after last call", P, "if (publicOpen || lastCalled || block.timestamp >= streamEnd) revert RemintClosed();", "if (publicOpen || block.timestamp >= streamEnd) revert RemintClosed();"),
+ ("rem:open after the stream", P, "if (publicOpen || lastCalled || block.timestamp >= streamEnd) revert RemintClosed();", "if (publicOpen || lastCalled) revert RemintClosed();"),
+ ("rem:end >= -> >", P, "if (publicOpen || lastCalled || block.timestamp >= streamEnd) revert RemintClosed();", "if (publicOpen || lastCalled || block.timestamp > streamEnd) revert RemintClosed();"),
+ ("rem:spot >= -> >", P, "if (liveEarly >= earlyMinted) revert NoOpenSpot();", "if (liveEarly > earlyMinted) revert NoOpenSpot();"),
+ ("rem:spot check removed", P, "if (liveEarly >= earlyMinted) revert NoOpenSpot();", ""),
+ ("rem:payment check removed", P, "if (msg.value != earlyPrice) revert WrongPayment();", ""),
+ ("rem:payment != -> <", P, "if (msg.value != earlyPrice) revert WrongPayment();", "if (msg.value < earlyPrice) revert WrongPayment();"),
+ ("rem:wallet count dropped", P, "        _countMint(msg.sender, 1);\n", ""),
+ ("rem:liveEarly not advanced", P, "        liveEarly += 1;\n", ""),
+ ("rem:fee not booked", P, "        feeOwed += feePerToken;\n", ""),
+ ("rem:fee kept in escrow too", P, "held += msg.value - feePerToken;", "held += msg.value;"),
+ ("rem:only locked enters escrow", P, "held += msg.value - feePerToken;", "held += lockedPerToken;"),
+ ("rem:guard removed", P, "function remint() external payable nonReentrant returns", "function remint() external payable returns"),
+ # claims
+ ("claim:zero check removed", P, "if (amount == 0) revert NothingToClaim();\n\n        held -= fromEscrow;", "held -= fromEscrow;"),
+ ("claim:held not reduced", P, "        held -= fromEscrow;\n", ""),
+ ("claim:public proceeds not zeroed", P, "        publicProceeds = 0;\n", ""),
+ ("claim:pays the caller", P, "address to = payout;", "address to = msg.sender;"),
+ ("claim:pays the artist not payout", P, "address to = payout;", "address to = artist;"),
+ ("claim:guard removed", P, "function claim() external nonReentrant returns", "function claim() external returns"),
+ ("fee:zero check removed", P, "if (amount == 0) revert NothingToClaim();\n        feeOwed = 0;", "feeOwed = 0;"),
+ ("fee:not zeroed", P, "        feeOwed = 0;\n", ""),
+ ("fee:pays the caller", P, "SafeTransferLib.forceSafeTransferETH(feeRecipient, amount);", "SafeTransferLib.forceSafeTransferETH(msg.sender, amount);"),
+ ("fee:guard removed", P, "function claimFee() external nonReentrant returns", "function claimFee() external returns"),
+ # last call
+ ("call:not artist only", P, "function lastCall() external onlyArtist {", "function lastCall() external {"),
+ ("call:funded check removed", P, NF + "        if (lastCalled)", "if (lastCalled)"),
+ ("call:once check removed", P, "if (lastCalled) revert AlreadyCalled();", ""),
+ ("call:stream over check removed", P, "if (block.timestamp >= streamEnd) revert StreamOver();", ""),
+ ("call:stream over >= -> >", P, "if (block.timestamp >= streamEnd) revert StreamOver();", "if (block.timestamp > streamEnd) revert StreamOver();"),
+ ("call:flag not set", P, "        lastCalled = true;\n", ""),
+ ("call:can extend the stream", P, "if (end < streamEnd) streamEnd = uint64(end);", "if (end > streamEnd) streamEnd = uint64(end);"),
+ ("call:end always overwritten", P, "if (end < streamEnd) streamEnd = uint64(end);", "streamEnd = uint64(end);"),
+ ("call:end never moves", P, "if (end < streamEnd) streamEnd = uint64(end);", ""),
+ ("call:notice ignored", P, "uint256 end = block.timestamp + noticeLength;", "uint256 end = block.timestamp;"),
+ # public sale
+ ("pub:open not artist only", P, "function openPublic(uint256 price) external onlyArtist {", "function openPublic(uint256 price) external {"),
+ ("pub:funded check removed", P, NF + "        if (publicOpen) revert", "if (publicOpen) revert"),
+ ("pub:once check removed", P, "if (publicOpen) revert PublicAlreadyOpen();", ""),
+ ("pub:floor < -> <=", P, "if (price < minPublicPrice) revert BelowFloor();", "if (price <= minPublicPrice) revert BelowFloor();"),
+ ("pub:floor removed", P, "if (price < minPublicPrice) revert BelowFloor();", ""),
+ ("pub:flag not set", P, "        publicOpen = true;\n", ""),
+ ("pub:price not stored", P, "        publicPrice = price;\n", ""),
+ ("pub:first public id off by one", P, "firstPublicId = nextId;", "firstPublicId = nextId + 1;"),
+ ("pub:first public id not stored", P, "        firstPublicId = nextId;\n", ""),
+ ("pub:mint open check removed", P, "if (!publicOpen) revert PublicNotOpen();", ""),
+ ("pub:zero quantity allowed", P, "if (quantity == 0) revert ZeroQuantity();\n        if (liveEarly + livePublic", "if (liveEarly + livePublic"),
+ ("pub:cap > -> >=", P, "liveEarly + livePublic + quantity > cap", "liveEarly + livePublic + quantity >= cap"),
+ ("pub:cap ignores early copies", P, "liveEarly + livePublic + quantity > cap", "livePublic + quantity > cap"),
+ ("pub:cap removed", P, "if (liveEarly + livePublic + quantity > cap) revert CapReached();", ""),
+ ("pub:payment check removed", P, "if (msg.value != publicPrice * quantity) revert WrongPayment();", ""),
+ ("pub:payment at early price", P, "if (msg.value != publicPrice * quantity) revert WrongPayment();", "if (msg.value != earlyPrice * quantity) revert WrongPayment();"),
+ ("pub:wallet count dropped", P, "_countMint(msg.sender, quantity);\n\n        livePublic", "livePublic"),
+ ("pub:livePublic not advanced", P, "        livePublic += quantity;\n", ""),
+ ("pub:proceeds enter the escrow", P, "publicProceeds += msg.value;", "held += msg.value;"),
+ ("pub:guard removed", P, "function mintPublic(uint256 quantity) external payable nonReentrant returns", "function mintPublic(uint256 quantity) external payable returns"),
+ # art, notes, roles
+ ("art:setRenderer not artist only", P, "function setRenderer(address renderer_) external onlyArtist {", "function setRenderer(address renderer_) external {"),
+ ("art:frozen check removed", P, "if (frozen) revert IsFrozen();\n        renderer = renderer_;", "renderer = renderer_;"),
+ ("art:freeze not artist only", P, "function freeze() external onlyArtist {", "function freeze() external {"),
+ ("art:freeze twice", P, "if (frozen) revert IsFrozen();\n        if (renderer == address(0))", "if (renderer == address(0))"),
+ ("art:freeze without renderer", P, "if (renderer == address(0)) revert NoRenderer();", ""),
+ ("art:frozen not set", P, "        frozen = true;\n", ""),
+ ("art:notify open to all", P, "if (msg.sender != artist && msg.sender != renderer) revert NotArtistOrRenderer();", ""),
+ ("art:notify artist only", P, "msg.sender != artist && msg.sender != renderer", "msg.sender != artist"),
+ ("art:notify renderer only", P, "msg.sender != artist && msg.sender != renderer", "msg.sender != renderer"),
+ ("art:tokenURI skips existence", P, "_requireOwned(tokenId);\n        address r = renderer;", "address r = renderer;"),
+ ("art:tokenURI ignores renderer", P, "if (r != address(0)) return IPremintRenderer(r).tokenURI(tokenId);", ""),
+ ("art:contractURI ignores renderer", P, "if (r != address(0)) return IPremintRenderer(r).contractURI();", ""),
+ ("art:fallback name not escaped", P, "LibString.escapeJSON(name()),\n            \" #\",", "name(),\n            \" #\","),
+ ("art:fallback contract name not escaped", P, "'data:application/json;utf8,{\"name\":\"', LibString.escapeJSON(name()), '\"}'", "'data:application/json;utf8,{\"name\":\"', name(), '\"}'"),
+ ("note:not artist only", P, "function note(string calldata text, string calldata mediaURI) external onlyArtist {", "function note(string calldata text, string calldata mediaURI) external {"),
+ ("note:count not advanced", P, "        noteCount = index + 1;\n", ""),
+ ("note:timestamp not set", P, "        lastNoteAt = uint64(block.timestamp);\n", ""),
+ ("role:setPayout not artist only", P, "function setPayout(address payout_) external onlyArtist {", "function setPayout(address payout_) external {"),
+ ("role:zero payout allowed", P, "if (payout_ == address(0)) revert ZeroAddress();", ""),
+ ("role:payout not stored", P, "        payout = payout_;\n", ""),
+ ("role:transfer not artist only", P, "function transferArtist(address newArtist) external onlyArtist {", "function transferArtist(address newArtist) external {"),
+ ("role:transfer is one step", P, "        pendingArtist = newArtist;\n", "        artist = newArtist;\n"),
+ ("role:accept open to all", P, "if (msg.sender != pendingArtist) revert NotPendingArtist();", ""),
+ ("role:accept does not set artist", P, "        artist = msg.sender;\n", ""),
+ ("role:pending not cleared", P, "        pendingArtist = address(0);\n", ""),
+ ("role:onlyArtist removed", P, "        if (msg.sender != artist) revert NotArtist();\n", ""),
+ # views and math
+ ("view:pending < -> <=", P, "if (block.timestamp < windowStart) return State.Pending;", "if (block.timestamp <= windowStart) return State.Pending;"),
+ ("view:open <= -> <", P, "if (block.timestamp <= windowEnd && !soldOut) return State.Open;", "if (block.timestamp < windowEnd && !soldOut) return State.Open;"),
+ ("view:open ignores sellout", P, "if (block.timestamp <= windowEnd && !soldOut) return State.Open;", "if (block.timestamp <= windowEnd) return State.Open;"),
+ ("view:failed state dropped", P, "if (failed) return State.Failed;", ""),
+ ("view:ended < -> <=", P, "return block.timestamp < streamEnd ? State.Streaming : State.Ended;", "return block.timestamp <= streamEnd ? State.Streaming : State.Ended;"),
+ ("math:exit open at the end second", P, "if (!finalized || failed || block.timestamp >= streamEnd) return 0;\n        uint256 locked", "if (!finalized || failed || block.timestamp > streamEnd) return 0;\n        uint256 locked"),
+ ("math:exit before finalize", P, "if (!finalized || failed || block.timestamp >= streamEnd) return 0;\n        uint256 locked", "if (failed || block.timestamp >= streamEnd) return 0;\n        uint256 locked"),
+ ("math:streamed part rounds up", P, "return locked - (locked * (block.timestamp - streamStart)) / streamLength;", "return locked - (locked * (block.timestamp - streamStart) + streamLength - 1) / streamLength;"),
+ ("math:stream measured from the window", P, "(locked * (block.timestamp - streamStart)) / streamLength", "(locked * (block.timestamp - windowEnd)) / streamLength"),
+ ("math:stream uses the early price", P, "uint256 locked = lockedPerToken;\n        return locked", "uint256 locked = earlyPrice;\n        return locked"),
+ ("view:valueOf failed pays locked", P, "if (failed) return earlyPrice;", "if (failed) return lockedPerToken;"),
+ ("view:valueOf failed branch dropped", P, "if (failed) return earlyPrice;", ""),
+ ("view:valueOf public nonzero", P, "return _isEarlyId(tokenId) ? exitValue() : 0;", "return exitValue();"),
+ ("view:valueOf skips existence", P, "_requireOwned(tokenId);\n        if (failed)", "if (failed)"),
+ ("view:claimable ignores public", P, "return _escrowClaimable() + publicProceeds;", "return _escrowClaimable();"),
+ ("view:isEarly ignores existence", P, "return _ownerOf(tokenId) != address(0) && _isEarlyId(tokenId);", "return _isEarlyId(tokenId);"),
+ ("view:openSpots after last call", P, "publicOpen || lastCalled || block.timestamp >= streamEnd) return 0;\n        return earlyMinted", "publicOpen || block.timestamp >= streamEnd) return 0;\n        return earlyMinted"),
+ ("view:openSpots after public sale", P, "failed || publicOpen || lastCalled || block.timestamp >= streamEnd) return 0;\n        return earlyMinted", "failed || lastCalled || block.timestamp >= streamEnd) return 0;\n        return earlyMinted"),
+ ("view:openSpots after the stream", P, "lastCalled || block.timestamp >= streamEnd) return 0;\n        return earlyMinted", "lastCalled) return 0;\n        return earlyMinted"),
+ ("view:openSpots when failed", P, "if (!finalized || failed || publicOpen || lastCalled", "if (!finalized || publicOpen || lastCalled"),
+ ("view:capacity ignores early", P, "return cap - liveEarly - livePublic;", "return cap - livePublic;"),
+ ("view:capacity when failed", P, "if (!finalized || failed) return 0;\n        return cap", "if (!finalized) return 0;\n        return cap"),
+ ("view:totalSupply ignores public", P, "return liveEarly + livePublic;", "return liveEarly;"),
+ ("view:owner is payout", P, "    function owner() external view returns (address) {\n        return artist;", "    function owner() external view returns (address) {\n        return payout;"),
+ ("view:royalty to artist", P, "return (payout, (salePrice * royaltyBps) / BPS);", "return (artist, (salePrice * royaltyBps) / BPS);"),
+ ("view:royalty uses fee bps", P, "return (payout, (salePrice * royaltyBps) / BPS);", "return (payout, (salePrice * feeBps) / BPS);"),
+ ("view:2981 not advertised", P, "interfaceId == type(IERC2981).interfaceId || interfaceId == ERC4906_INTERFACE_ID", "interfaceId == ERC4906_INTERFACE_ID"),
+ ("view:4906 not advertised", P, "interfaceId == type(IERC2981).interfaceId || interfaceId == ERC4906_INTERFACE_ID", "interfaceId == type(IERC2981).interfaceId"),
+ ("view:721 not advertised", P, "|| super.supportsInterface(interfaceId);", ";"),
+ ("ledger:artist can claim holder money", P, "return held - liveEarly * exitValue();", "return held;"),
+ ("ledger:artist owed one copy less", P, "return held - liveEarly * exitValue();", "return held - (liveEarly + 1) * exitValue();"),
+ ("ledger:claimable after failure", P, "if (!finalized || failed) return 0;\n        return held - liveEarly", "if (!finalized) return 0;\n        return held - liveEarly"),
+ ("ledger:claimable before finalize", P, "if (!finalized || failed) return 0;\n        return held - liveEarly", "if (failed) return 0;\n        return held - liveEarly"),
+ ("early:id < -> <=", P, "return !publicOpen || tokenId < firstPublicId;", "return !publicOpen || tokenId <= firstPublicId;"),
+ ("early:ignores sale state", P, "return !publicOpen || tokenId < firstPublicId;", "return tokenId < firstPublicId;"),
+ ("early:always true", P, "return !publicOpen || tokenId < firstPublicId;", "return true;"),
+ ("wallet:limit > -> >=", P, "count > maxPerAddress", "count >= maxPerAddress"),
+ ("wallet:limit removed", P, "if (maxPerAddress != 0 && count > maxPerAddress) revert WalletLimitReached();", ""),
+ ("wallet:count not stored", P, "        mintedBy[account] = count;\n", ""),
+ ("ids:nextId advances by one", P, "nextId = firstId + quantity;", "nextId = firstId + 1;"),
+ ("ids:start at zero", P, "uint256 public nextId = 1;", "uint256 public nextId = 0;"),
+ # stock renderer
+ ("rend:zero token allowed", R, "if (token_ == address(0)) revert ZeroToken();", ""),
+ ("rend:artist check removed", R, "if (msg.sender != token.artist()) revert NotArtist();", ""),
+ ("rend:lock check removed", R, "        if (locked) revert IsLocked();\n", ""),
+ ("rend:lock not set", R, "        locked = true;\n", ""),
+ ("rend:published ignores animation", R, "return bytes(image).length != 0 || bytes(animationUrl).length != 0;", "return bytes(image).length != 0;"),
+ ("rend:published ignores image", R, "return bytes(image).length != 0 || bytes(animationUrl).length != 0;", "return bytes(animationUrl).length != 0;"),
+ ("rend:existence check dropped", R, "token.ownerOf(tokenId); // reverts for a token that does not exist", ""),
+ ("rend:early and public swapped", R, 'token.isEarly(tokenId) ? "Early" : "Public"', 'token.isEarly(tokenId) ? "Public" : "Early"'),
+ ("rend:published and pending swapped", R, 'isPublished ? "Published" : "Pending"', 'isPublished ? "Pending" : "Published"'),
+ ("rend:image choice flipped", R, "isPublished ? image : pendingImage", "isPublished ? pendingImage : image"),
+ ("rend:artwork not stored", R, "        image = image_;\n", ""),
+ ("rend:animation not stored", R, "        animationUrl = animationUrl_;\n", ""),
+ ("rend:description not stored", R, "        description = description_;\n", ""),
+ ("rend:pending image not stored", R, "        pendingImage = pendingImage_;\n", ""),
+ ("rend:artwork set does not ping", R, "emit ArtworkSet(image_, animationUrl_);\n        _notify();", "emit ArtworkSet(image_, animationUrl_);"),
+ ("rend:project set does not ping", R, "emit ProjectSet(description_, pendingImage_);\n        _notify();", "emit ProjectSet(description_, pendingImage_);"),
+ ("rend:ping failure not swallowed", R, "try token.notifyMetadataUpdate() {} catch {}", "token.notifyMetadataUpdate();"),
+ ("rend:description not escaped", R, "LibString.escapeJSON(description)", "description"),
+ ("rend:image not escaped", R, "LibString.escapeJSON(img)", "img"),
+ ("rend:token name not escaped", R, "'{\"name\":\"',\n            LibString.escapeJSON(token.name()),", "'{\"name\":\"',\n            token.name(),"),
+]
+results = []
+for label, f, old, new in M:
+    if FILTER and FILTER not in label: continue
+    path = os.path.join(D, f)
+    src = open(path).read()
+    n = src.count(old)
+    if n != 1:
+        results.append((label, f"BAD-PATTERN({n})")); print(f"{label}: BAD PATTERN ({n})", flush=True); continue
+    open(path, "w").write(src.replace(old, new))
+    try:
+        p = subprocess.run(["forge", "test", "--match-path", "test/premint/**", "--fail-fast"], cwd=D,
+                           capture_output=True, text=True, timeout=900)
+        out = p.stdout + p.stderr
+        if "Compiler run failed" in out or "Compilation failed" in out: verdict = "NO-COMPILE"
+        elif p.returncode != 0: verdict = "killed"
+        else: verdict = "SURVIVED"
+    finally:
+        open(path, "w").write(src)
+    results.append((label, verdict)); print(f"{label}: {verdict}", flush=True)
+os.makedirs(os.path.join(D, "cache"), exist_ok=True)
+json.dump(results, open(os.path.join(D, "cache", "premint-mutation-results.json"), "w"), indent=1)
+k = sum(1 for _, v in results if v == "killed"); print(f"\nkilled {k}/{len(results)}")
+sys.exit(0 if k == len(results) else 1)

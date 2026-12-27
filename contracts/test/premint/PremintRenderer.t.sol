@@ -221,6 +221,22 @@ contract PremintRendererTest is PremintBase {
         );
     }
 
+    function test_renderer_escapesTheTokenName() public {
+        IPremint.Terms memory t = _terms(300);
+        t.name = 'the "work"';
+        Premint q = _deploy(t);
+        PremintRenderer r2 = new PremintRenderer(address(q));
+        _mintEach(q, 1);
+        assertEq(
+            r2.tokenURI(1),
+            _json(
+                '{"name":"the \\"work\\" #1","attributes":[{"trait_type":"Edition","value":"Early"},{"trait_type":"Artwork","value":"Pending"}]}'
+            )
+        );
+        assertEq(r2.contractURI(), _json('{"name":"the \\"work\\""}'));
+        assertEq(q.contractURI(), 'data:application/json;utf8,{"name":"the \\"work\\""}');
+    }
+
     function test_renderer_revertsForMissingToken() public {
         vm.expectRevert(abi.encodeWithSelector(IERC721Errors.ERC721NonexistentToken.selector, 1));
         r.tokenURI(1);

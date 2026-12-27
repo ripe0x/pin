@@ -105,6 +105,18 @@ contract PremintTest is PremintBase {
         _expectInvalid(t);
 
         t = _terms(300);
+        t.earlyPrice = uint256(type(uint128).max) + 1;
+        _expectInvalid(t);
+
+        t = _terms(300);
+        t.windowLength = 36_500 days + 1;
+        _expectInvalid(t);
+
+        t = _terms(300);
+        t.streamLength = 36_500 days + 1;
+        _expectInvalid(t);
+
+        t = _terms(300);
         t.advanceBps = 9700; // 97% + 3% leaves nothing to stream
         _expectInvalid(t);
 
@@ -133,6 +145,10 @@ contract PremintTest is PremintBase {
         IPremint.Terms memory t = _terms(300);
         t.advanceBps = 9699; // one bp left to stream
         t.royaltyBps = 5000;
+        t.earlyPrice = type(uint128).max;
+        t.windowLength = 36_500 days;
+        t.streamLength = 36_500 days;
+        t.noticeLength = type(uint64).max;
         t.minCopies = 20;
         t.cap = 20; // the edition can be entirely early
         Premint q = _deploy(t);
@@ -894,6 +910,31 @@ contract PremintTest is PremintBase {
         q.exit(1);
         q.claim();
         assertEq(payout.balance, 12 * (PRICE - 0.0015 ether));
+    }
+
+    function test_lastCall_hugeNoticeCannotOverflow() public {
+        IPremint.Terms memory t = _terms(300);
+        t.noticeLength = type(uint64).max;
+        Premint q = _deploy(t);
+        uint256 t0 = _fund(q, 12);
+        vm.prank(artist);
+        q.lastCall();
+        assertEq(q.streamEnd(), t0 + STREAM);
+        assertGt(q.exitValue(), 0);
+    }
+
+    function test_finalize_longestTermsStillFinalizeAndStream() public {
+        IPremint.Terms memory t = _terms(300);
+        t.windowLength = 36_500 days;
+        t.streamLength = 36_500 days;
+        Premint q = _deploy(t);
+        uint256 t0 = _fund(q, 12);
+        assertEq(q.streamEnd(), t0 + 36_500 days);
+        vm.warp(t0 + 36_500 days - 1);
+        assertGt(_exit(q, 1), 0);
+        vm.warp(t0 + 36_500 days);
+        q.claim();
+        assertEq(q.held(), 0);
     }
 
     function test_lastCall_neverExtendsTheStream() public {

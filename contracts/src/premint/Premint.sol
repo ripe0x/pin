@@ -38,6 +38,9 @@ contract Premint is ERC721, ReentrancyGuard, IERC2981, IPremint {
     uint256 internal constant BPS = 10_000;
     /// @notice Upper bound on `royaltyBps`, matching Surface.
     uint16 public constant MAX_ROYALTY_BPS = 5_000;
+    /// @notice Upper bound on the window and stream lengths. Keeps every
+    ///         timestamp far inside uint64, so `finalize` can never overflow.
+    uint64 public constant MAX_LENGTH = 36_500 days;
     /// @dev ERC4906 interface id. The events are declared below.
     bytes4 internal constant ERC4906_INTERFACE_ID = 0x49064906;
 
@@ -140,6 +143,9 @@ contract Premint is ERC721, ReentrancyGuard, IERC2981, IPremint {
     constructor(Terms memory t) ERC721(t.name, t.symbol) {
         if (t.artist == address(0)) revert ZeroAddress();
         if (t.earlyPrice == 0 || t.minCopies == 0 || t.windowLength == 0 || t.streamLength == 0) revert InvalidTerms();
+        // Bounds that keep the stream math and every timestamp overflow free.
+        if (t.earlyPrice > type(uint128).max) revert InvalidTerms();
+        if (t.windowLength > MAX_LENGTH || t.streamLength > MAX_LENGTH) revert InvalidTerms();
         if (t.royaltyBps > MAX_ROYALTY_BPS) revert InvalidTerms();
         if (uint256(t.advanceBps) + uint256(t.feeBps) >= BPS) revert InvalidTerms();
         if (t.feeBps != 0 && t.feeRecipient == address(0)) revert InvalidTerms();
@@ -344,8 +350,8 @@ contract Premint is ERC721, ReentrancyGuard, IERC2981, IPremint {
         if (lastCalled) revert AlreadyCalled();
         if (block.timestamp >= streamEnd) revert StreamOver();
         lastCalled = true;
-        uint64 end = uint64(block.timestamp) + noticeLength;
-        if (end < streamEnd) streamEnd = end;
+        uint256 end = block.timestamp + noticeLength;
+        if (end < streamEnd) streamEnd = uint64(end);
         emit LastCall(streamEnd);
     }
 

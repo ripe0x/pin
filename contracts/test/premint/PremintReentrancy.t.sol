@@ -64,7 +64,7 @@ contract PremintReentrancyTest is PremintBase {
         assertEq(p.liveEarly(), 11);
     }
 
-    function test_exit_cannotReenterClaimRemintOrPublicMint() public {
+    function test_exit_cannotReenterClaimOrRemint() public {
         uint256 t0 = _fundWithAttacker();
         vm.prank(artist);
         p.setPayout(address(bad));
@@ -78,6 +78,33 @@ contract PremintReentrancyTest is PremintBase {
         bad.run(abi.encodeCall(Premint.exit, (2)));
         _assertBlocked();
         assertEq(p.liveEarly(), 10, "no remint slipped through");
+    }
+
+    function test_exit_cannotReenterPublicMint() public {
+        uint256 t0 = _fundWithAttacker();
+        vm.prank(artist);
+        p.openPublic(FLOOR);
+        vm.warp(t0 + 30 days);
+        bad.arm(abi.encodeCall(Premint.mintPublic, (1)), FLOOR);
+        bad.run(abi.encodeCall(Premint.exit, (1)));
+        _assertBlocked();
+        assertEq(p.livePublic(), 0, "no public mint slipped through");
+    }
+
+    function test_refund_cannotReenterRefundBatch() public {
+        bad.run{value: 2 * PRICE}(abi.encodeCall(Premint.mint, (2)));
+        vm.warp(uint256(p.windowEnd()) + 1);
+        p.finalize();
+        uint256 balBefore = address(bad).balance;
+
+        uint256[] memory ids = new uint256[](1);
+        ids[0] = 2;
+        bad.arm(abi.encodeCall(Premint.refundBatch, (ids)), 0);
+        bad.run(abi.encodeCall(Premint.refund, (1)));
+
+        _assertBlocked();
+        assertEq(address(bad).balance - balBefore, PRICE, "one refund, not two");
+        assertEq(p.ownerOf(2), address(bad));
     }
 
     function test_refundBatch_cannotReenterRefund() public {

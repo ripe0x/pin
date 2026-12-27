@@ -117,7 +117,8 @@ contract PremintRenderer is IPremintRenderer {
         if (bytes(img).length != 0) {
             out = string.concat(out, ',"image":"', LibString.escapeJSON(img), '"');
         }
-        if (isPublished && bytes(animationUrl).length != 0) {
+        // A set animation always means published, so no extra check is needed.
+        if (bytes(animationUrl).length != 0) {
             out = string.concat(out, ',"animation_url":"', LibString.escapeJSON(animationUrl), '"');
         }
     }
