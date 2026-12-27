@@ -139,6 +139,12 @@ contract PremintTest is PremintBase {
         t = _terms(300);
         t.earlyLimit = 0; // uncapped mode takes no cap
         _expectInvalid(t);
+
+        t = _terms(300);
+        t.earlyLimit = 0;
+        t.cap = 0;
+        t.publicAllotment = uint256(type(uint128).max) + 1; // could overflow the cap at finalize
+        _expectInvalid(t);
     }
 
     function test_constructor_acceptsBoundaryTerms() public {
@@ -1105,6 +1111,16 @@ contract PremintTest is PremintBase {
         _fund(q, 15);
         assertEq(q.cap(), 15);
         assertEq(q.publicCapacity(), 0);
+    }
+
+    function test_uncapped_largestAllotmentStillFinalizes() public {
+        Premint q = _deploy(_uncapped(type(uint128).max));
+        _fund(q, 12);
+        assertFalse(q.failed());
+        assertEq(q.cap(), uint256(type(uint128).max) + 12);
+        vm.prank(artist);
+        q.openPublic(FLOOR);
+        assertEq(q.publicCapacity(), type(uint128).max);
     }
 
     function test_uncapped_failedRaiseLeavesCapUnset() public {

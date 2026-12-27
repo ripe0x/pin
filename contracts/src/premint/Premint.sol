@@ -150,8 +150,11 @@ contract Premint is ERC721, ReentrancyGuard, IERC2981, IPremint {
         if (uint256(t.advanceBps) + uint256(t.feeBps) >= BPS) revert InvalidTerms();
         if (t.feeBps != 0 && t.feeRecipient == address(0)) revert InvalidTerms();
         if (t.earlyLimit == 0) {
-            // Uncapped window: the cap is fixed at finalize.
-            if (t.cap != 0) revert InvalidTerms();
+            // Uncapped window: the cap is fixed at finalize as copies sold
+            // plus the allotment, so the allotment is bounded to keep that
+            // sum from ever overflowing. A raise that cannot finalize could
+            // never refund.
+            if (t.cap != 0 || t.publicAllotment > type(uint128).max) revert InvalidTerms();
         } else {
             if (t.publicAllotment != 0) revert InvalidTerms();
             if (t.minCopies > t.earlyLimit || t.earlyLimit > t.cap) revert InvalidTerms();
