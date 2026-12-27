@@ -11,7 +11,7 @@ contract RejectingReceiver {
 /// @dev Holds tokens and, the first time it receives ETH, calls back into
 ///      the target with a prepared payload. Records what happened.
 contract Reenterer {
-    address public immutable target;
+    address public target;
     bytes public payload;
     uint256 public payloadValue;
     bool public tried;
@@ -19,6 +19,11 @@ contract Reenterer {
     bytes4 public innerError;
 
     constructor(address target_) {
+        target = target_;
+    }
+
+    /// @dev For a reenterer that must exist before the contract it attacks.
+    function retarget(address target_) external {
         target = target_;
     }
 

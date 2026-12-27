@@ -1229,6 +1229,25 @@ contract PremintTest is PremintBase {
         assertFalse(p.supportsInterface(0xffffffff));
     }
 
+    function test_views_areZeroBeforeFinalizeAndAfterFailure() public {
+        _mintEach(p, 9);
+        assertEq(p.exitValue(), 0);
+        assertEq(p.openSpots(), 0);
+        assertEq(p.publicCapacity(), 0);
+        assertEq(p.claimable(), 0);
+        vm.warp(uint256(p.windowEnd()) + 1);
+        assertEq(p.exitValue(), 0, "closed but not finalized");
+        assertEq(p.openSpots(), 0);
+        p.finalize();
+        assertTrue(p.failed());
+        vm.prank(_holder(1));
+        p.refund(1);
+        assertEq(p.exitValue(), 0, "failed");
+        assertEq(p.openSpots(), 0, "a refunded copy is not a remint spot");
+        assertEq(p.publicCapacity(), 0);
+        assertEq(p.streamEnd(), 0);
+    }
+
     function test_valueOf_revertsForMissingToken() public {
         vm.expectRevert(abi.encodeWithSelector(IERC721Errors.ERC721NonexistentToken.selector, 1));
         p.valueOf(1);

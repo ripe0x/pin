@@ -147,14 +147,12 @@ contract PremintReentrancyTest is PremintBase {
     }
 
     function test_claimFee_cannotReenter() public {
-        // the fee recipient must know the token it will call back into, so
-        // predict the token address: the reenterer deploys first, the token next
-        address predicted = vm.computeCreateAddress(address(this), vm.getNonce(address(this)) + 1);
-        Reenterer r = new Reenterer(predicted);
+        // the fee recipient is fixed at deploy, so it exists before the token
+        Reenterer r = new Reenterer(address(0));
         IPremint.Terms memory t = _terms(300);
         t.feeRecipient = address(r);
         Premint q = _deploy(t);
-        assertEq(address(q), predicted);
+        r.retarget(address(q));
         _fund(q, 12);
 
         r.arm(abi.encodeCall(Premint.claimFee, ()), 0);

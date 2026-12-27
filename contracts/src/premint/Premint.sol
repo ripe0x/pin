@@ -455,7 +455,9 @@ contract Premint is ERC721, ReentrancyGuard, IERC2981, IPremint {
     /// @notice What one early copy pays on `exit` right now. The same for
     ///         every early copy. Never rises. Zero outside the stream.
     function exitValue() public view returns (uint256) {
-        if (!finalized || failed || block.timestamp >= streamEnd) return 0;
+        // `streamEnd` is zero until a successful finalize, so this one check
+        // also covers an unfinalized and a failed raise.
+        if (block.timestamp >= streamEnd) return 0;
         uint256 locked = lockedPerToken;
         return locked - (locked * (block.timestamp - streamStart)) / streamLength;
     }
@@ -480,7 +482,8 @@ contract Premint is ERC721, ReentrancyGuard, IERC2981, IPremint {
 
     /// @notice Early spots that `remint` can fill right now.
     function openSpots() external view returns (uint256) {
-        if (!finalized || failed || publicOpen || lastCalled || block.timestamp >= streamEnd) return 0;
+        // `streamEnd` is zero until a successful finalize.
+        if (publicOpen || lastCalled || block.timestamp >= streamEnd) return 0;
         return earlyMinted - liveEarly;
     }
 

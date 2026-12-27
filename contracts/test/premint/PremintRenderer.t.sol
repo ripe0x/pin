@@ -178,6 +178,19 @@ contract PremintRendererTest is PremintBase {
         );
     }
 
+    function test_renderer_imageOnlyCountsAsPublished() public {
+        _mintEach(p, 1);
+        vm.prank(artist);
+        r.setArtwork("ipfs://art", "");
+        assertTrue(r.published());
+        assertEq(
+            p.tokenURI(1),
+            _json(
+                '{"name":"Future Work #1","image":"ipfs://art","attributes":[{"trait_type":"Edition","value":"Early"},{"trait_type":"Artwork","value":"Published"}]}'
+            )
+        );
+    }
+
     function test_renderer_animationOnlyCountsAsPublished() public {
         _mintEach(p, 1);
         vm.prank(artist);
