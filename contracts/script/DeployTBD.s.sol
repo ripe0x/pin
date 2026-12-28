@@ -3,12 +3,12 @@ pragma solidity ^0.8.24;
 
 import {Script, console2} from "forge-std/Script.sol";
 
-import {Premint} from "../src/premint/Premint.sol";
-import {PremintFactory} from "../src/premint/PremintFactory.sol";
-import {PremintRenderer} from "../src/premint/PremintRenderer.sol";
-import {IPremint} from "../src/premint/interfaces/IPremint.sol";
+import {TBD} from "../src/tbd/TBD.sol";
+import {TBDFactory} from "../src/tbd/TBDFactory.sol";
+import {TBDRenderer} from "../src/tbd/TBDRenderer.sol";
+import {ITBD} from "../src/tbd/interfaces/ITBD.sol";
 
-/// @notice Creates one Premint project through the factory: the token and
+/// @notice Creates one TBD project through the factory: the token and
 ///         its stock renderer, already wired together.
 ///
 ///         This script never activates the project. Nothing can be minted
@@ -24,16 +24,16 @@ import {IPremint} from "../src/premint/interfaces/IPremint.sol";
 ///         and passed back to it, so the project carries exactly the fee
 ///         shown on screen or the call reverts.
 ///
-///         Required: PREMINT_FACTORY, PREMINT_NAME, PREMINT_SYMBOL,
-///         PREMINT_ARTIST, PREMINT_EARLY_PRICE, PREMINT_MIN_PUBLIC_PRICE,
-///         PREMINT_MIN_COPIES, PREMINT_WINDOW_LENGTH, PREMINT_STREAM_LENGTH,
-///         PREMINT_NOTICE_LENGTH, PREMINT_ADVANCE_BPS.
+///         Required: TBD_FACTORY, TBD_NAME, TBD_SYMBOL,
+///         TBD_ARTIST, TBD_EARLY_PRICE, TBD_MIN_PUBLIC_PRICE,
+///         TBD_MIN_COPIES, TBD_WINDOW_LENGTH, TBD_STREAM_LENGTH,
+///         TBD_NOTICE_LENGTH, TBD_ADVANCE_BPS.
 ///
-///         Optional, default 0 or the zero address: PREMINT_PAYOUT (artist),
-///         PREMINT_EARLY_LIMIT (0 = uncapped window), PREMINT_CAP,
-///         PREMINT_PUBLIC_ALLOTMENT, PREMINT_MAX_PER_ADDRESS,
-///         PREMINT_WINDOW_START (0 = at activation), PREMINT_ROYALTY_BPS.
-contract DeployPremint is Script {
+///         Optional, default 0 or the zero address: TBD_PAYOUT (artist),
+///         TBD_EARLY_LIMIT (0 = uncapped window), TBD_CAP,
+///         TBD_PUBLIC_ALLOTMENT, TBD_MAX_PER_ADDRESS,
+///         TBD_WINDOW_START (0 = at activation), TBD_ROYALTY_BPS.
+contract DeployTBD is Script {
     /// @dev A value read from the environment does not fit the term's type.
     error ValueOutOfRange(string name, uint256 value, uint256 max);
     /// @dev The deployed contract does not hold the term that was asked for.
@@ -41,28 +41,28 @@ contract DeployPremint is Script {
 
     /// @dev CLI entrypoint: broadcasts as the sender forge supplies
     ///      (--account, --ledger or --private-key).
-    function run() external returns (Premint token, PremintRenderer renderer) {
-        PremintFactory factory = PremintFactory(vm.envAddress("PREMINT_FACTORY"));
-        return runWith(termsFromEnv("PREMINT_", factory), factory, msg.sender);
+    function run() external returns (TBD token, TBDRenderer renderer) {
+        TBDFactory factory = TBDFactory(vm.envAddress("TBD_FACTORY"));
+        return runWith(termsFromEnv("TBD_", factory), factory, msg.sender);
     }
 
-    function runWith(IPremint.Terms memory t, PremintFactory factory, address broadcaster)
+    function runWith(ITBD.Terms memory t, TBDFactory factory, address broadcaster)
         public
-        returns (Premint token, PremintRenderer renderer)
+        returns (TBD token, TBDRenderer renderer)
     {
         logTerms(t, factory, broadcaster);
 
         vm.startBroadcast(broadcaster);
         (address token_, address renderer_) = factory.create(t);
         vm.stopBroadcast();
-        token = Premint(token_);
-        renderer = PremintRenderer(renderer_);
+        token = TBD(token_);
+        renderer = TBDRenderer(renderer_);
 
         verifyDeployed(token, renderer, t, factory);
 
         console2.log("== created, terms verified against chain state");
-        console2.log("Premint:", address(token));
-        console2.log("PremintRenderer:", address(renderer));
+        console2.log("TBD:", address(token));
+        console2.log("TBDRenderer:", address(renderer));
         console2.log("implementation:", factory.implementationOf(address(token)));
         console2.log("locked per copy (wei):", token.lockedPerToken());
         console2.log("NOT ACTIVE. Minting opens only after the artist calls activate() on the token.");
@@ -70,8 +70,8 @@ contract DeployPremint is Script {
 
     /// @notice Read every term from the environment under `prefix`.
     /// @dev    The prefix exists so tests can exercise this exact path with
-    ///         their own variable names. The CLI always uses `PREMINT_`.
-    function termsFromEnv(string memory prefix, PremintFactory factory) public view returns (IPremint.Terms memory t) {
+    ///         their own variable names. The CLI always uses `TBD_`.
+    function termsFromEnv(string memory prefix, TBDFactory factory) public view returns (ITBD.Terms memory t) {
         t.name = vm.envString(_k(prefix, "NAME"));
         t.symbol = vm.envString(_k(prefix, "SYMBOL"));
         t.artist = vm.envAddress(_k(prefix, "ARTIST"));
@@ -97,8 +97,8 @@ contract DeployPremint is Script {
 
     /// @notice Print the resolved terms and recipients. Runs before any
     ///         transaction is sent, so a wrong value can be caught on screen.
-    function logTerms(IPremint.Terms memory t, PremintFactory factory, address broadcaster) public view {
-        console2.log("== Premint terms, final once created");
+    function logTerms(ITBD.Terms memory t, TBDFactory factory, address broadcaster) public view {
+        console2.log("== TBD terms, final once created");
         console2.log("factory:", address(factory));
         console2.log("implementation:", factory.implementation());
         console2.log("name:", t.name);
@@ -125,10 +125,7 @@ contract DeployPremint is Script {
 
     /// @notice Read the deployed contracts back and compare every term and
     ///         recipient with what was asked for. Reverts on any difference.
-    function verifyDeployed(Premint token, PremintRenderer renderer, IPremint.Terms memory t, PremintFactory factory)
-        public
-        view
-    {
+    function verifyDeployed(TBD token, TBDRenderer renderer, ITBD.Terms memory t, TBDFactory factory) public view {
         _same("factory project", factory.isProject(address(token)));
         _same("name", keccak256(bytes(token.name())) == keccak256(bytes(t.name)));
         _same("symbol", keccak256(bytes(token.symbol())) == keccak256(bytes(t.symbol)));

@@ -10,10 +10,10 @@ import {IERC2981} from "openzeppelin-contracts/contracts/interfaces/IERC2981.sol
 import {SafeTransferLib} from "solady/utils/SafeTransferLib.sol";
 import {LibString} from "solady/utils/LibString.sol";
 
-import {IPremint} from "./interfaces/IPremint.sol";
-import {IPremintRenderer} from "./interfaces/IPremintRenderer.sol";
+import {ITBD} from "./interfaces/ITBD.sol";
+import {ITBDRenderer} from "./interfaces/ITBDRenderer.sol";
 
-/// @title Premint
+/// @title TBD
 /// @notice Early copies of an artwork that does not exist yet. If a minimum
 ///         is met the artist can claim an advance at once and the rest of
 ///         the money streams to them. Until it has streamed, the holder of
@@ -47,7 +47,7 @@ import {IPremintRenderer} from "./interfaces/IPremintRenderer.sol";
 ///      FundingWorks v1 by TokenWorks as deployed in ripe's Founding Patron
 ///      campaign (MIT, github.com/ripe0x/funding-works-ripe). The holder
 ///      side math is identical. The artist side is rewritten as a residual.
-contract Premint is ERC721Upgradeable, ReentrancyGuardUpgradeable, IERC2981, IPremint {
+contract TBD is ERC721Upgradeable, ReentrancyGuardUpgradeable, IERC2981, ITBD {
     uint256 internal constant BPS = 10_000;
     /// @notice Upper bound on `royaltyBps`, matching Surface.
     uint16 public constant MAX_ROYALTY_BPS = 5_000;
@@ -607,7 +607,7 @@ contract Premint is ERC721Upgradeable, ReentrancyGuardUpgradeable, IERC2981, IPr
     function tokenURI(uint256 tokenId) public view override returns (string memory) {
         _requireOwned(tokenId);
         address r = renderer;
-        if (r != address(0)) return IPremintRenderer(r).tokenURI(tokenId);
+        if (r != address(0)) return ITBDRenderer(r).tokenURI(tokenId);
         return string.concat(
             'data:application/json;utf8,{"name":"',
             LibString.escapeJSON(name()),
@@ -619,7 +619,7 @@ contract Premint is ERC721Upgradeable, ReentrancyGuardUpgradeable, IERC2981, IPr
 
     function contractURI() external view returns (string memory) {
         address r = renderer;
-        if (r != address(0)) return IPremintRenderer(r).contractURI();
+        if (r != address(0)) return ITBDRenderer(r).contractURI();
         return string.concat('data:application/json;utf8,{"name":"', LibString.escapeJSON(name()), '"}');
     }
 

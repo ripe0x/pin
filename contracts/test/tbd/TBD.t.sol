@@ -8,13 +8,13 @@ import {SafeTransferLib} from "solady/utils/SafeTransferLib.sol";
 
 import {Initializable} from "openzeppelin-contracts/contracts/proxy/utils/Initializable.sol";
 
-import {Premint} from "../../src/premint/Premint.sol";
-import {IPremint} from "../../src/premint/interfaces/IPremint.sol";
-import {PremintBase} from "./PremintBase.sol";
-import {RejectingReceiver} from "./mocks/PremintMocks.sol";
+import {TBD} from "../../src/tbd/TBD.sol";
+import {ITBD} from "../../src/tbd/interfaces/ITBD.sol";
+import {TBDBase} from "./TBDBase.sol";
+import {RejectingReceiver} from "./mocks/TBDMocks.sol";
 
-contract PremintTest is PremintBase {
-    Premint internal p;
+contract TBDTest is TBDBase {
+    TBD internal p;
 
     function setUp() public {
         p = _deploy(_terms(300));
@@ -48,45 +48,45 @@ contract PremintTest is PremintBase {
         assertEq(p.feeBps(), 300);
         assertEq(p.royaltyBps(), 500);
         assertEq(p.nextId(), 1);
-        assertEq(uint8(p.state()), uint8(IPremint.State.Open));
+        assertEq(uint8(p.state()), uint8(ITBD.State.Open));
     }
 
     function test_constructor_payoutDefaultsToArtist() public {
-        IPremint.Terms memory t = _terms(300);
+        ITBD.Terms memory t = _terms(300);
         t.payout = address(0);
         assertEq(_deploy(t).payout(), artist);
     }
 
     function test_constructor_futureWindowStartIsKept() public {
-        IPremint.Terms memory t = _terms(300);
+        ITBD.Terms memory t = _terms(300);
         t.windowStart = uint64(block.timestamp + 3 days);
-        Premint q = _deploy(t);
+        TBD q = _deploy(t);
         assertEq(q.windowStart(), block.timestamp + 3 days);
         assertEq(q.windowEnd(), block.timestamp + 3 days + WINDOW);
-        assertEq(uint8(q.state()), uint8(IPremint.State.Pending));
+        assertEq(uint8(q.state()), uint8(ITBD.State.Pending));
     }
 
     function test_constructor_pastWindowStartClampsToNow() public {
         vm.warp(1_000_000);
-        IPremint.Terms memory t = _terms(300);
+        ITBD.Terms memory t = _terms(300);
         t.windowStart = 5;
         assertEq(_deploy(t).windowStart(), 1_000_000);
     }
 
     function test_constructor_perTokenPartsRoundDown() public {
-        IPremint.Terms memory t = _terms(250);
+        ITBD.Terms memory t = _terms(250);
         t.earlyPrice = 10_001;
-        Premint q = _deploy(t);
+        TBD q = _deploy(t);
         assertEq(q.advancePerToken(), 4000);
         assertEq(q.feePerToken(), 250);
         assertEq(q.lockedPerToken(), 5751);
     }
 
     function test_constructor_rejectsBadTerms() public {
-        IPremint.Terms memory t = _terms(300);
+        ITBD.Terms memory t = _terms(300);
         t.artist = address(0);
-        Premint fresh = _clone();
-        vm.expectRevert(IPremint.ZeroAddress.selector);
+        TBD fresh = _clone();
+        vm.expectRevert(ITBD.ZeroAddress.selector);
         fresh.initialize(t, address(0));
 
         t = _terms(300);
@@ -154,7 +154,7 @@ contract PremintTest is PremintBase {
     }
 
     function test_constructor_acceptsBoundaryTerms() public {
-        IPremint.Terms memory t = _terms(300);
+        ITBD.Terms memory t = _terms(300);
         t.advanceBps = 9699; // one bp left to stream
         t.royaltyBps = 5000;
         t.earlyPrice = type(uint128).max;
@@ -164,20 +164,20 @@ contract PremintTest is PremintBase {
         t.noticeLength = type(uint64).max;
         t.minCopies = 20;
         t.cap = 20; // the edition can be entirely early
-        Premint q = _deploy(t);
+        TBD q = _deploy(t);
         assertGt(q.lockedPerToken(), 0);
         assertEq(q.cap(), 20);
     }
 
     function test_initialize_setsTheStartingRenderer() public {
-        Premint q = _clone();
+        TBD q = _clone();
         address start = makeAddr("starting renderer");
         vm.expectEmit();
-        emit IPremint.ArtistTransferred(address(0), artist);
+        emit ITBD.ArtistTransferred(address(0), artist);
         vm.expectEmit();
-        emit IPremint.PayoutSet(payout);
+        emit ITBD.PayoutSet(payout);
         vm.expectEmit();
-        emit IPremint.RendererSet(start);
+        emit ITBD.RendererSet(start);
         q.initialize(_terms(300), start);
         assertEq(q.renderer(), start);
         assertEq(q.nextId(), 1, "ids start at 1");
@@ -189,9 +189,9 @@ contract PremintTest is PremintBase {
     }
 
     function test_initialize_onceOnly() public {
-        Premint q = _clone();
+        TBD q = _clone();
         q.initialize(_terms(300), address(0));
-        IPremint.Terms memory other = _terms(300);
+        ITBD.Terms memory other = _terms(300);
         other.artist = stranger;
         vm.expectRevert(Initializable.InvalidInitialization.selector);
         q.initialize(other, address(0));
@@ -204,9 +204,9 @@ contract PremintTest is PremintBase {
         tokenImpl.initialize(_terms(300), address(0));
     }
 
-    function _expectInvalid(IPremint.Terms memory t) internal {
-        Premint fresh = _clone();
-        vm.expectRevert(IPremint.InvalidTerms.selector);
+    function _expectInvalid(ITBD.Terms memory t) internal {
+        TBD fresh = _clone();
+        vm.expectRevert(ITBD.InvalidTerms.selector);
         fresh.initialize(t, address(0));
     }
 
@@ -216,7 +216,7 @@ contract PremintTest is PremintBase {
         address a = _holder(1);
         vm.deal(a, 1 ether);
         vm.expectEmit();
-        emit IPremint.EarlyMinted(a, 1, 3);
+        emit ITBD.EarlyMinted(a, 1, 3);
         vm.prank(a);
         assertEq(p.mint{value: 3 * PRICE}(3), 1);
         assertEq(p.ownerOf(1), a);
@@ -238,13 +238,13 @@ contract PremintTest is PremintBase {
     function test_mint_rejectsWrongPaymentAndZeroQuantity() public {
         vm.deal(stranger, 1 ether);
         vm.startPrank(stranger);
-        vm.expectRevert(IPremint.WrongPayment.selector);
+        vm.expectRevert(ITBD.WrongPayment.selector);
         p.mint{value: PRICE - 1}(1);
-        vm.expectRevert(IPremint.WrongPayment.selector);
+        vm.expectRevert(ITBD.WrongPayment.selector);
         p.mint{value: PRICE + 1}(1);
-        vm.expectRevert(IPremint.WrongPayment.selector);
+        vm.expectRevert(ITBD.WrongPayment.selector);
         p.mint{value: PRICE}(2);
-        vm.expectRevert(IPremint.ZeroQuantity.selector);
+        vm.expectRevert(ITBD.ZeroQuantity.selector);
         p.mint{value: 0}(0);
         vm.stopPrank();
     }
@@ -253,36 +253,36 @@ contract PremintTest is PremintBase {
         _mintEach(p, 19);
         vm.deal(stranger, 1 ether);
         vm.startPrank(stranger);
-        vm.expectRevert(IPremint.EarlyLimitReached.selector);
+        vm.expectRevert(ITBD.EarlyLimitReached.selector);
         p.mint{value: 2 * PRICE}(2);
         p.mint{value: PRICE}(1);
-        vm.expectRevert(IPremint.EarlyLimitReached.selector);
+        vm.expectRevert(ITBD.EarlyLimitReached.selector);
         p.mint{value: PRICE}(1);
         vm.stopPrank();
-        assertEq(uint8(p.state()), uint8(IPremint.State.Closed), "sold out closes the window");
+        assertEq(uint8(p.state()), uint8(ITBD.State.Closed), "sold out closes the window");
     }
 
     function test_mint_windowEdges() public {
-        IPremint.Terms memory t = _terms(300);
+        ITBD.Terms memory t = _terms(300);
         t.windowStart = uint64(block.timestamp + 100);
-        Premint q = _deploy(t);
+        TBD q = _deploy(t);
         vm.deal(stranger, 1 ether);
         vm.startPrank(stranger);
 
         vm.warp(q.windowStart() - 1);
-        vm.expectRevert(IPremint.WindowNotOpen.selector);
+        vm.expectRevert(ITBD.WindowNotOpen.selector);
         q.mint{value: PRICE}(1);
 
         vm.warp(q.windowStart());
         q.mint{value: PRICE}(1);
 
         vm.warp(q.windowEnd());
-        assertEq(uint8(q.state()), uint8(IPremint.State.Open));
+        assertEq(uint8(q.state()), uint8(ITBD.State.Open));
         q.mint{value: PRICE}(1);
 
         vm.warp(uint256(q.windowEnd()) + 1);
-        assertEq(uint8(q.state()), uint8(IPremint.State.Closed));
-        vm.expectRevert(IPremint.WindowNotOpen.selector);
+        assertEq(uint8(q.state()), uint8(ITBD.State.Closed));
+        vm.expectRevert(ITBD.WindowNotOpen.selector);
         q.mint{value: PRICE}(1);
         vm.stopPrank();
     }
@@ -293,21 +293,21 @@ contract PremintTest is PremintBase {
         assertLe(block.timestamp, p.windowEnd());
         vm.deal(stranger, 1 ether);
         vm.prank(stranger);
-        vm.expectRevert(IPremint.WindowNotOpen.selector);
+        vm.expectRevert(ITBD.WindowNotOpen.selector);
         p.mint{value: PRICE}(1);
     }
 
     // ── wallet limit ────────────────────────────────────────────────────────
 
     function test_walletLimit_countsAcrossAllThreeMintPaths() public {
-        IPremint.Terms memory t = _terms(300);
+        ITBD.Terms memory t = _terms(300);
         t.maxPerAddress = 3;
-        Premint q = _deploy(t);
+        TBD q = _deploy(t);
         address a = _holder(1);
         vm.deal(a, 10 ether);
 
         vm.startPrank(a);
-        vm.expectRevert(IPremint.WalletLimitReached.selector);
+        vm.expectRevert(ITBD.WalletLimitReached.selector);
         q.mint{value: 4 * PRICE}(4);
         q.mint{value: PRICE}(1); // id 1
         vm.stopPrank();
@@ -328,25 +328,25 @@ contract PremintTest is PremintBase {
         vm.prank(artist);
         q.openPublic(FLOOR);
         vm.startPrank(a);
-        vm.expectRevert(IPremint.WalletLimitReached.selector);
+        vm.expectRevert(ITBD.WalletLimitReached.selector);
         q.mintPublic{value: 2 * FLOOR}(2);
         q.mintPublic{value: FLOOR}(1); // third
-        vm.expectRevert(IPremint.WalletLimitReached.selector);
+        vm.expectRevert(ITBD.WalletLimitReached.selector);
         q.mintPublic{value: FLOOR}(1);
         vm.stopPrank();
         assertEq(q.mintedBy(a), 3);
     }
 
     function test_walletLimit_remintBlockedAtLimit() public {
-        IPremint.Terms memory t = _terms(300);
+        ITBD.Terms memory t = _terms(300);
         t.maxPerAddress = 1;
-        Premint q = _deploy(t);
+        TBD q = _deploy(t);
         _fund(q, 10);
         _exit(q, 2);
         address a = _holder(1);
         vm.deal(a, PRICE);
         vm.prank(a);
-        vm.expectRevert(IPremint.WalletLimitReached.selector);
+        vm.expectRevert(ITBD.WalletLimitReached.selector);
         q.remint{value: PRICE}();
     }
 
@@ -354,10 +354,10 @@ contract PremintTest is PremintBase {
 
     function test_finalize_revertsWhileWindowOpen() public {
         _mintEach(p, 12);
-        vm.expectRevert(IPremint.WindowStillOpen.selector);
+        vm.expectRevert(ITBD.WindowStillOpen.selector);
         p.finalize();
         vm.warp(p.windowEnd());
-        vm.expectRevert(IPremint.WindowStillOpen.selector);
+        vm.expectRevert(ITBD.WindowStillOpen.selector);
         p.finalize();
     }
 
@@ -366,7 +366,7 @@ contract PremintTest is PremintBase {
         vm.warp(uint256(p.windowEnd()) + 1);
         uint64 nowTs = uint64(block.timestamp);
         vm.expectEmit();
-        emit IPremint.Finalized(true, 12, 30, nowTs, nowTs + STREAM);
+        emit ITBD.Finalized(true, 12, 30, nowTs, nowTs + STREAM);
         vm.prank(stranger);
         p.finalize();
 
@@ -380,7 +380,7 @@ contract PremintTest is PremintBase {
         assertEq(p.claimable(), 12 * 0.02 ether, "the advance is claimable at once");
         assertEq(payout.balance, 0, "nothing is pushed");
         assertEq(feeTo.balance, 0);
-        assertEq(uint8(p.state()), uint8(IPremint.State.Streaming));
+        assertEq(uint8(p.state()), uint8(ITBD.State.Streaming));
         assertEq(p.cap(), 30);
     }
 
@@ -393,10 +393,10 @@ contract PremintTest is PremintBase {
         _mintEach(p, 9);
         vm.warp(uint256(p.windowEnd()) + 1);
         vm.expectEmit();
-        emit IPremint.Finalized(false, 9, 30, 0, 0);
+        emit ITBD.Finalized(false, 9, 30, 0, 0);
         p.finalize();
         assertTrue(p.failed());
-        assertEq(uint8(p.state()), uint8(IPremint.State.Failed));
+        assertEq(uint8(p.state()), uint8(ITBD.State.Failed));
         assertEq(p.held(), 9 * PRICE);
         assertEq(p.feeOwed(), 0);
         assertEq(p.streamStart(), 0);
@@ -410,7 +410,7 @@ contract PremintTest is PremintBase {
 
     function test_finalize_onlyOnce() public {
         _fund(p, 12);
-        vm.expectRevert(IPremint.AlreadyFinalized.selector);
+        vm.expectRevert(ITBD.AlreadyFinalized.selector);
         p.finalize();
     }
 
@@ -428,7 +428,7 @@ contract PremintTest is PremintBase {
         address h = _holder(4);
         assertEq(p.valueOf(4), PRICE);
         vm.expectEmit();
-        emit IPremint.Refunded(4, h, PRICE);
+        emit ITBD.Refunded(4, h, PRICE);
         vm.prank(h);
         p.refund(4);
         assertEq(h.balance, PRICE);
@@ -445,22 +445,22 @@ contract PremintTest is PremintBase {
         _mintEach(p, 9);
         address h = _holder(1);
         vm.prank(h);
-        vm.expectRevert(IPremint.NotFailed.selector);
+        vm.expectRevert(ITBD.NotFailed.selector);
         p.refund(1);
-        vm.expectRevert(IPremint.NotFailed.selector);
+        vm.expectRevert(ITBD.NotFailed.selector);
         p.refundBatch(new uint256[](0));
 
         vm.warp(uint256(p.windowEnd()) + 1);
         p.finalize();
         vm.prank(stranger);
-        vm.expectRevert(IPremint.NotTokenOwner.selector);
+        vm.expectRevert(ITBD.NotTokenOwner.selector);
         p.refund(1);
     }
 
     function test_refund_notAvailableAfterSuccess() public {
         _fund(p, 12);
         vm.prank(_holder(1));
-        vm.expectRevert(IPremint.NotFailed.selector);
+        vm.expectRevert(ITBD.NotFailed.selector);
         p.refund(1);
     }
 
@@ -472,7 +472,7 @@ contract PremintTest is PremintBase {
         vm.warp(uint256(p.windowEnd()) + 1);
         p.finalize();
         vm.prank(h);
-        vm.expectRevert(IPremint.NotTokenOwner.selector);
+        vm.expectRevert(ITBD.NotTokenOwner.selector);
         p.refund(1);
         vm.prank(stranger);
         p.refund(1);
@@ -501,13 +501,13 @@ contract PremintTest is PremintBase {
 
     function test_failedRaise_paysArtistAndFeeNothingEver() public {
         _fund(p, 9);
-        vm.expectRevert(IPremint.NothingToClaim.selector);
+        vm.expectRevert(ITBD.NothingToClaim.selector);
         p.claim();
-        vm.expectRevert(IPremint.NothingToClaim.selector);
+        vm.expectRevert(ITBD.NothingToClaim.selector);
         p.claimFee();
         vm.warp(block.timestamp + 10 * STREAM);
         assertEq(p.claimable(), 0);
-        vm.expectRevert(IPremint.NothingToClaim.selector);
+        vm.expectRevert(ITBD.NothingToClaim.selector);
         p.claim();
 
         uint256[] memory ids = new uint256[](9);
@@ -524,16 +524,16 @@ contract PremintTest is PremintBase {
     function test_failedRaise_blocksEverythingElse() public {
         _fund(p, 9);
         vm.prank(_holder(1));
-        vm.expectRevert(IPremint.NotFunded.selector);
+        vm.expectRevert(ITBD.NotFunded.selector);
         p.exit(1);
         vm.deal(stranger, 1 ether);
         vm.prank(stranger);
-        vm.expectRevert(IPremint.NotFunded.selector);
+        vm.expectRevert(ITBD.NotFunded.selector);
         p.remint{value: PRICE}();
         vm.startPrank(artist);
-        vm.expectRevert(IPremint.NotFunded.selector);
+        vm.expectRevert(ITBD.NotFunded.selector);
         p.lastCall();
-        vm.expectRevert(IPremint.NotFunded.selector);
+        vm.expectRevert(ITBD.NotFunded.selector);
         p.openPublic(FLOOR);
         vm.stopPrank();
         assertEq(p.openSpots(), 0);
@@ -559,7 +559,7 @@ contract PremintTest is PremintBase {
     function test_exit_notBeforeFinalize() public {
         _mintEach(p, 12);
         vm.prank(_holder(1));
-        vm.expectRevert(IPremint.NotFunded.selector);
+        vm.expectRevert(ITBD.NotFunded.selector);
         p.exit(1);
     }
 
@@ -567,12 +567,12 @@ contract PremintTest is PremintBase {
         _fund(p, 12);
         address h = _holder(1);
         vm.prank(stranger);
-        vm.expectRevert(IPremint.NotTokenOwner.selector);
+        vm.expectRevert(ITBD.NotTokenOwner.selector);
         p.exit(1);
         vm.prank(h);
         p.approve(stranger, 1);
         vm.prank(stranger);
-        vm.expectRevert(IPremint.NotTokenOwner.selector);
+        vm.expectRevert(ITBD.NotTokenOwner.selector);
         p.exit(1);
     }
 
@@ -581,7 +581,7 @@ contract PremintTest is PremintBase {
         vm.warp(t0 + STREAM / 2);
         address h = _holder(5);
         vm.expectEmit();
-        emit IPremint.Exited(5, h, 0.01425 ether);
+        emit ITBD.Exited(5, h, 0.01425 ether);
         vm.prank(h);
         assertEq(p.exit(5), 0.01425 ether);
         assertEq(h.balance, 0.01425 ether);
@@ -609,9 +609,9 @@ contract PremintTest is PremintBase {
         assertEq(p.exitValue(), 0);
         assertEq(p.valueOf(3), 0);
         vm.prank(_holder(3));
-        vm.expectRevert(IPremint.NothingToExit.selector);
+        vm.expectRevert(ITBD.NothingToExit.selector);
         p.exit(3);
-        assertEq(uint8(p.state()), uint8(IPremint.State.Ended));
+        assertEq(uint8(p.state()), uint8(ITBD.State.Ended));
     }
 
     function test_exit_valueFollowsTheToken() public {
@@ -621,7 +621,7 @@ contract PremintTest is PremintBase {
         p.safeTransferFrom(h, stranger, 1);
         vm.warp(t0 + STREAM / 4);
         vm.prank(h);
-        vm.expectRevert(IPremint.NotTokenOwner.selector);
+        vm.expectRevert(ITBD.NotTokenOwner.selector);
         p.exit(1);
         uint256 heldBefore = p.held();
         vm.prank(stranger);
@@ -639,7 +639,7 @@ contract PremintTest is PremintBase {
         assertEq(p.valueOf(id), 0);
         assertGt(p.exitValue(), 0);
         vm.prank(stranger);
-        vm.expectRevert(IPremint.NotEarly.selector);
+        vm.expectRevert(ITBD.NotEarly.selector);
         p.exit(id);
         assertTrue(p.isEarly(1), "early copies stay early after the sale opens");
         assertEq(p.valueOf(1), p.exitValue());
@@ -678,7 +678,7 @@ contract PremintTest is PremintBase {
         assertEq(p.openSpots(), 0);
         vm.deal(stranger, 1 ether);
         vm.prank(stranger);
-        vm.expectRevert(IPremint.NoOpenSpot.selector);
+        vm.expectRevert(ITBD.NoOpenSpot.selector);
         p.remint{value: PRICE}();
     }
 
@@ -691,7 +691,7 @@ contract PremintTest is PremintBase {
         _remint(p, stranger);
         vm.deal(stranger, PRICE);
         vm.prank(stranger);
-        vm.expectRevert(IPremint.NoOpenSpot.selector);
+        vm.expectRevert(ITBD.NoOpenSpot.selector);
         p.remint{value: PRICE}();
     }
 
@@ -707,7 +707,7 @@ contract PremintTest is PremintBase {
 
         vm.deal(stranger, PRICE);
         vm.expectEmit();
-        emit IPremint.Reminted(13, stranger, 0.01425 ether);
+        emit ITBD.Reminted(13, stranger, 0.01425 ether);
         vm.prank(stranger);
         assertEq(p.remint{value: PRICE}(), 13);
 
@@ -728,9 +728,9 @@ contract PremintTest is PremintBase {
         _exit(p, 1);
         vm.deal(stranger, 1 ether);
         vm.startPrank(stranger);
-        vm.expectRevert(IPremint.WrongPayment.selector);
+        vm.expectRevert(ITBD.WrongPayment.selector);
         p.remint{value: PRICE - 1}();
-        vm.expectRevert(IPremint.WrongPayment.selector);
+        vm.expectRevert(ITBD.WrongPayment.selector);
         p.remint{value: PRICE + 1}();
         vm.stopPrank();
     }
@@ -739,7 +739,7 @@ contract PremintTest is PremintBase {
         _mintEach(p, 12);
         vm.deal(stranger, PRICE);
         vm.prank(stranger);
-        vm.expectRevert(IPremint.NotFunded.selector);
+        vm.expectRevert(ITBD.NotFunded.selector);
         p.remint{value: PRICE}();
     }
 
@@ -751,7 +751,7 @@ contract PremintTest is PremintBase {
         assertEq(p.openSpots(), 0);
         vm.deal(stranger, PRICE);
         vm.prank(stranger);
-        vm.expectRevert(IPremint.RemintClosed.selector);
+        vm.expectRevert(ITBD.RemintClosed.selector);
         p.remint{value: PRICE}();
     }
 
@@ -764,7 +764,7 @@ contract PremintTest is PremintBase {
         assertEq(p.openSpots(), 0);
         vm.deal(stranger, PRICE);
         vm.prank(stranger);
-        vm.expectRevert(IPremint.RemintClosed.selector);
+        vm.expectRevert(ITBD.RemintClosed.selector);
         p.remint{value: PRICE}();
     }
 
@@ -779,7 +779,7 @@ contract PremintTest is PremintBase {
         assertEq(p.openSpots(), 0);
         vm.deal(stranger, PRICE);
         vm.prank(stranger);
-        vm.expectRevert(IPremint.RemintClosed.selector);
+        vm.expectRevert(ITBD.RemintClosed.selector);
         p.remint{value: PRICE}();
     }
 
@@ -791,20 +791,20 @@ contract PremintTest is PremintBase {
         uint256 expected = 12 * 0.02 ether + 12 * 0.01425 ether;
         assertEq(p.claimable(), expected);
         vm.expectEmit();
-        emit IPremint.Claimed(payout, expected, 0);
+        emit ITBD.Claimed(payout, expected, 0);
         vm.prank(stranger);
         assertEq(p.claim(), expected);
         assertEq(payout.balance, expected);
         assertEq(stranger.balance, 0);
         assertEq(p.claimable(), 0);
-        vm.expectRevert(IPremint.NothingToClaim.selector);
+        vm.expectRevert(ITBD.NothingToClaim.selector);
         p.claim();
     }
 
     function test_claim_noEthBeforeFinalize() public {
         _mintEach(p, 12);
         assertEq(p.claimable(), 0);
-        vm.expectRevert(IPremint.NothingToClaim.selector);
+        vm.expectRevert(ITBD.NothingToClaim.selector);
         p.claim();
     }
 
@@ -849,20 +849,20 @@ contract PremintTest is PremintBase {
     function test_claimFee_anyoneCanCallFundsGoToRecipient() public {
         _fund(p, 12);
         vm.expectEmit();
-        emit IPremint.FeeClaimed(feeTo, 12 * 0.0015 ether);
+        emit ITBD.FeeClaimed(feeTo, 12 * 0.0015 ether);
         vm.prank(stranger);
         assertEq(p.claimFee(), 12 * 0.0015 ether);
         assertEq(feeTo.balance, 12 * 0.0015 ether);
         assertEq(p.feeOwed(), 0);
-        vm.expectRevert(IPremint.NothingToClaim.selector);
+        vm.expectRevert(ITBD.NothingToClaim.selector);
         p.claimFee();
     }
 
     function test_claimFee_brokenRecipientCannotBlockAnything() public {
         RejectingReceiver r = new RejectingReceiver();
-        IPremint.Terms memory t = _terms(300);
+        ITBD.Terms memory t = _terms(300);
         t.feeRecipient = address(r);
-        Premint q = _deploy(t);
+        TBD q = _deploy(t);
         _fund(q, 12); // finalize makes no external call
         _exit(q, 1);
         _remint(q, stranger); // nor does remint
@@ -871,12 +871,12 @@ contract PremintTest is PremintBase {
     }
 
     function test_feeZero_booksNothing() public {
-        Premint q = _deploy(_terms(0));
+        TBD q = _deploy(_terms(0));
         _fund(q, 12);
         assertEq(q.feePerToken(), 0);
         assertEq(q.feeOwed(), 0);
         assertEq(q.lockedPerToken(), 0.03 ether);
-        vm.expectRevert(IPremint.NothingToClaim.selector);
+        vm.expectRevert(ITBD.NothingToClaim.selector);
         q.claimFee();
     }
 
@@ -885,19 +885,19 @@ contract PremintTest is PremintBase {
     function test_lastCall_onlyArtistOnceWhileStreaming() public {
         _mintEach(p, 12);
         vm.prank(artist);
-        vm.expectRevert(IPremint.NotFunded.selector);
+        vm.expectRevert(ITBD.NotFunded.selector);
         p.lastCall();
 
         vm.warp(uint256(p.windowEnd()) + 1);
         p.finalize();
         vm.prank(stranger);
-        vm.expectRevert(IPremint.NotArtist.selector);
+        vm.expectRevert(ITBD.NotArtist.selector);
         p.lastCall();
 
         vm.startPrank(artist);
         p.lastCall();
         assertTrue(p.lastCalled());
-        vm.expectRevert(IPremint.AlreadyCalled.selector);
+        vm.expectRevert(ITBD.AlreadyCalled.selector);
         p.lastCall();
         vm.stopPrank();
     }
@@ -906,7 +906,7 @@ contract PremintTest is PremintBase {
         uint256 t0 = _fund(p, 12);
         vm.warp(t0 + STREAM);
         vm.prank(artist);
-        vm.expectRevert(IPremint.StreamOver.selector);
+        vm.expectRevert(ITBD.StreamOver.selector);
         p.lastCall();
     }
 
@@ -915,7 +915,7 @@ contract PremintTest is PremintBase {
         p.claim();
         vm.warp(t0 + 100 days);
         vm.expectEmit();
-        emit IPremint.LastCall(uint64(t0 + 100 days + NOTICE));
+        emit ITBD.LastCall(uint64(t0 + 100 days + NOTICE));
         vm.prank(artist);
         p.lastCall();
         assertEq(p.streamEnd(), t0 + 100 days + NOTICE);
@@ -935,7 +935,7 @@ contract PremintTest is PremintBase {
         vm.warp(t0 + 100 days + NOTICE);
         assertEq(p.exitValue(), 0);
         vm.prank(_holder(3));
-        vm.expectRevert(IPremint.NothingToExit.selector);
+        vm.expectRevert(ITBD.NothingToExit.selector);
         p.exit(3);
         assertEq(p.claimable(), p.held());
         p.claim();
@@ -945,7 +945,7 @@ contract PremintTest is PremintBase {
 
     function test_constructor_noticeHasAFloor() public {
         assertEq(p.MIN_NOTICE(), 7 days);
-        IPremint.Terms memory t = _terms(300);
+        ITBD.Terms memory t = _terms(300);
         t.noticeLength = 0;
         _expectInvalid(t);
         t.noticeLength = 7 days - 1;
@@ -957,9 +957,9 @@ contract PremintTest is PremintBase {
     /// @dev The worst case for holders: last call in the very block the
     ///      raise is funded, with the shortest notice the contract allows.
     function test_lastCall_atOnceStillLeavesTheFullNotice() public {
-        IPremint.Terms memory t = _terms(300);
+        ITBD.Terms memory t = _terms(300);
         t.noticeLength = 7 days;
-        Premint q = _deploy(t);
+        TBD q = _deploy(t);
         uint256 t0 = _fund(q, 12);
         uint256 locked = q.lockedPerToken();
 
@@ -967,7 +967,7 @@ contract PremintTest is PremintBase {
         q.lastCall();
         assertEq(q.streamEnd(), t0 + 7 days, "exits stay open the full notice");
         assertEq(q.earliestEnd(), t0 + 7 days);
-        assertEq(uint8(q.state()), uint8(IPremint.State.Streaming));
+        assertEq(uint8(q.state()), uint8(ITBD.State.Streaming));
         // Nothing jumped to the artist: still only the advance.
         assertEq(q.claimable(), 12 * 0.02 ether);
         assertEq(q.exitValue(), locked);
@@ -981,19 +981,19 @@ contract PremintTest is PremintBase {
         // At the cutoff exits are closed and the rest is the artist's.
         vm.warp(t0 + 7 days);
         assertEq(q.exitValue(), 0);
-        assertEq(uint8(q.state()), uint8(IPremint.State.Ended));
+        assertEq(uint8(q.state()), uint8(ITBD.State.Ended));
         vm.prank(_holder(2));
-        vm.expectRevert(IPremint.NothingToExit.selector);
+        vm.expectRevert(ITBD.NothingToExit.selector);
         q.exit(2);
         q.claim();
         assertEq(payout.balance, 12 * (PRICE - 0.0015 ether) - value);
     }
 
     function test_lastCall_streamShorterThanTheNoticeJustRunsOut() public {
-        IPremint.Terms memory t = _terms(300);
+        ITBD.Terms memory t = _terms(300);
         t.streamLength = 3 days;
         t.noticeLength = 7 days;
-        Premint q = _deploy(t);
+        TBD q = _deploy(t);
         uint256 t0 = _fund(q, 12);
         assertEq(q.earliestEnd(), t0 + 3 days);
         vm.prank(artist);
@@ -1003,7 +1003,7 @@ contract PremintTest is PremintBase {
         assertGt(_exit(q, 1), 0);
         vm.warp(t0 + 3 days);
         vm.prank(_holder(2));
-        vm.expectRevert(IPremint.NothingToExit.selector);
+        vm.expectRevert(ITBD.NothingToExit.selector);
         q.exit(2);
     }
 
@@ -1049,17 +1049,17 @@ contract PremintTest is PremintBase {
     }
 
     function test_constructor_publicFloorCannotUndercutTheEarlyPrice() public {
-        IPremint.Terms memory t = _terms(300);
+        ITBD.Terms memory t = _terms(300);
         t.minPublicPrice = PRICE - 1;
         _expectInvalid(t);
         t.minPublicPrice = 0;
         _expectInvalid(t);
         t.minPublicPrice = PRICE;
-        Premint q = _deploy(t);
+        TBD q = _deploy(t);
         assertEq(q.minPublicPrice(), PRICE, "equal is allowed");
         _fund(q, 12);
         vm.startPrank(artist);
-        vm.expectRevert(IPremint.BelowFloor.selector);
+        vm.expectRevert(ITBD.BelowFloor.selector);
         q.openPublic(PRICE - 1);
         q.openPublic(PRICE);
         vm.stopPrank();
@@ -1069,18 +1069,18 @@ contract PremintTest is PremintBase {
     }
 
     function test_constructor_scheduledStartIsBounded() public {
-        IPremint.Terms memory t = _terms(300);
+        ITBD.Terms memory t = _terms(300);
         t.windowStart = uint64(block.timestamp + 36_500 days + 1);
         _expectInvalid(t);
         t.windowStart = uint64(block.timestamp + 36_500 days);
-        Premint q = _deploy(t);
+        TBD q = _deploy(t);
         assertEq(q.windowStart(), block.timestamp + 36_500 days);
     }
 
     function test_lastCall_hugeNoticeCannotOverflow() public {
-        IPremint.Terms memory t = _terms(300);
+        ITBD.Terms memory t = _terms(300);
         t.noticeLength = type(uint64).max;
-        Premint q = _deploy(t);
+        TBD q = _deploy(t);
         uint256 t0 = _fund(q, 12);
         vm.prank(artist);
         q.lastCall();
@@ -1089,10 +1089,10 @@ contract PremintTest is PremintBase {
     }
 
     function test_finalize_longestTermsStillFinalizeAndStream() public {
-        IPremint.Terms memory t = _terms(300);
+        ITBD.Terms memory t = _terms(300);
         t.windowLength = 36_500 days;
         t.streamLength = 36_500 days;
-        Premint q = _deploy(t);
+        TBD q = _deploy(t);
         uint256 t0 = _fund(q, 12);
         assertEq(q.streamEnd(), t0 + 36_500 days);
         vm.warp(t0 + 36_500 days - 1);
@@ -1117,25 +1117,25 @@ contract PremintTest is PremintBase {
     function test_openPublic_onlyArtistOnceAtOrAboveFloor() public {
         _mintEach(p, 12);
         vm.prank(artist);
-        vm.expectRevert(IPremint.NotFunded.selector);
+        vm.expectRevert(ITBD.NotFunded.selector);
         p.openPublic(FLOOR);
 
         vm.warp(uint256(p.windowEnd()) + 1);
         p.finalize();
         vm.prank(stranger);
-        vm.expectRevert(IPremint.NotArtist.selector);
+        vm.expectRevert(ITBD.NotArtist.selector);
         p.openPublic(FLOOR);
 
         vm.startPrank(artist);
-        vm.expectRevert(IPremint.BelowFloor.selector);
+        vm.expectRevert(ITBD.BelowFloor.selector);
         p.openPublic(FLOOR - 1);
         vm.expectEmit();
-        emit IPremint.PublicOpened(FLOOR, 13);
+        emit ITBD.PublicOpened(FLOOR, 13);
         p.openPublic(FLOOR);
         assertTrue(p.publicOpen());
         assertEq(p.publicPrice(), FLOOR);
         assertEq(p.firstPublicId(), 13);
-        vm.expectRevert(IPremint.PublicAlreadyOpen.selector);
+        vm.expectRevert(ITBD.PublicAlreadyOpen.selector);
         p.openPublic(FLOOR + 1);
         vm.stopPrank();
     }
@@ -1149,7 +1149,7 @@ contract PremintTest is PremintBase {
         assertEq(p.held(), held);
         assertEq(p.exitValue(), value);
 
-        Premint q = _deploy(_terms(300));
+        TBD q = _deploy(_terms(300));
         t0 = _fund(q, 12);
         vm.warp(t0 + 2 * STREAM);
         vm.prank(artist);
@@ -1162,26 +1162,26 @@ contract PremintTest is PremintBase {
         _fund(p, 12);
         vm.deal(stranger, 100 ether);
         vm.prank(stranger);
-        vm.expectRevert(IPremint.PublicNotOpen.selector);
+        vm.expectRevert(ITBD.PublicNotOpen.selector);
         p.mintPublic{value: FLOOR}(1);
 
         vm.prank(artist);
         p.openPublic(0.12 ether);
         assertEq(p.publicCapacity(), 18);
         vm.startPrank(stranger);
-        vm.expectRevert(IPremint.ZeroQuantity.selector);
+        vm.expectRevert(ITBD.ZeroQuantity.selector);
         p.mintPublic{value: 0}(0);
-        vm.expectRevert(IPremint.WrongPayment.selector);
+        vm.expectRevert(ITBD.WrongPayment.selector);
         p.mintPublic{value: 0.12 ether - 1}(1);
-        vm.expectRevert(IPremint.WrongPayment.selector);
+        vm.expectRevert(ITBD.WrongPayment.selector);
         p.mintPublic{value: FLOOR}(1);
-        vm.expectRevert(IPremint.CapReached.selector);
+        vm.expectRevert(ITBD.CapReached.selector);
         p.mintPublic{value: 19 * 0.12 ether}(19);
 
         vm.expectEmit();
-        emit IPremint.PublicMinted(stranger, 13, 18);
+        emit ITBD.PublicMinted(stranger, 13, 18);
         assertEq(p.mintPublic{value: 18 * 0.12 ether}(18), 13);
-        vm.expectRevert(IPremint.CapReached.selector);
+        vm.expectRevert(ITBD.CapReached.selector);
         p.mintPublic{value: 0.12 ether}(1);
         vm.stopPrank();
 
@@ -1208,7 +1208,7 @@ contract PremintTest is PremintBase {
         assertEq(p.claimable(), net);
         assertEq(address(p).balance, p.held() + p.publicProceeds() + p.feeOwed(), "every wei is accounted for");
         vm.expectEmit();
-        emit IPremint.Claimed(payout, 0, net);
+        emit ITBD.Claimed(payout, 0, net);
         p.claim();
         assertEq(p.publicProceeds(), 0);
         assertEq(p.held(), held);
@@ -1218,10 +1218,10 @@ contract PremintTest is PremintBase {
 
     function test_constructor_feeHasACap() public {
         assertEq(p.MAX_FEE_BPS(), 1000);
-        IPremint.Terms memory t = _terms(1001);
+        ITBD.Terms memory t = _terms(1001);
         _expectInvalid(t);
         t = _terms(1000);
-        Premint q = _deploy(t);
+        TBD q = _deploy(t);
         assertEq(q.feeBps(), 1000);
         assertEq(q.feePerToken(), PRICE / 10);
     }
@@ -1263,7 +1263,7 @@ contract PremintTest is PremintBase {
     }
 
     function test_publicFee_isZeroWhenTheProjectHasNoFee() public {
-        Premint q = _deploy(_terms(0));
+        TBD q = _deploy(_terms(0));
         _fund(q, 12);
         vm.prank(artist);
         q.openPublic(0.12 ether);
@@ -1271,7 +1271,7 @@ contract PremintTest is PremintBase {
         _mintPublic(q, stranger, 5);
         assertEq(q.publicProceeds(), 5 * 0.12 ether, "the whole price is the artist's");
         assertEq(q.feeOwed(), 0);
-        vm.expectRevert(IPremint.NothingToClaim.selector);
+        vm.expectRevert(ITBD.NothingToClaim.selector);
         q.claimFee();
     }
 
@@ -1289,10 +1289,10 @@ contract PremintTest is PremintBase {
     }
 
     function test_publicFee_atTheCapOnATinyPrice() public {
-        IPremint.Terms memory t = _terms(1000);
+        ITBD.Terms memory t = _terms(1000);
         t.earlyPrice = 19;
         t.minPublicPrice = 19;
-        Premint q = _deploy(t);
+        TBD q = _deploy(t);
         _fund(q, 12);
         vm.prank(artist);
         q.openPublic(19);
@@ -1318,9 +1318,9 @@ contract PremintTest is PremintBase {
     }
 
     function test_edition_canBeEntirelyEarly() public {
-        IPremint.Terms memory t = _terms(300);
+        ITBD.Terms memory t = _terms(300);
         t.cap = 20;
-        Premint q = _deploy(t);
+        TBD q = _deploy(t);
         _mintEach(q, 20);
         q.finalize();
         vm.prank(artist);
@@ -1328,13 +1328,13 @@ contract PremintTest is PremintBase {
         assertEq(q.publicCapacity(), 0);
         vm.deal(stranger, FLOOR);
         vm.prank(stranger);
-        vm.expectRevert(IPremint.CapReached.selector);
+        vm.expectRevert(ITBD.CapReached.selector);
         q.mintPublic{value: FLOOR}(1);
     }
 
     // ── uncapped window ─────────────────────────────────────────────────────
 
-    function _uncapped(uint256 allotment) internal view returns (IPremint.Terms memory t) {
+    function _uncapped(uint256 allotment) internal view returns (ITBD.Terms memory t) {
         t = _terms(300);
         t.earlyLimit = 0;
         t.cap = 0;
@@ -1342,11 +1342,11 @@ contract PremintTest is PremintBase {
     }
 
     function test_uncapped_capIsFixedAtFinalize() public {
-        Premint q = _deploy(_uncapped(5));
+        TBD q = _deploy(_uncapped(5));
         assertEq(q.cap(), 0);
         _mintEach(q, 37);
-        assertEq(uint8(q.state()), uint8(IPremint.State.Open), "an uncapped window cannot sell out");
-        vm.expectRevert(IPremint.WindowStillOpen.selector);
+        assertEq(uint8(q.state()), uint8(ITBD.State.Open), "an uncapped window cannot sell out");
+        vm.expectRevert(ITBD.WindowStillOpen.selector);
         q.finalize();
         vm.warp(uint256(q.windowEnd()) + 1);
         q.finalize();
@@ -1357,19 +1357,19 @@ contract PremintTest is PremintBase {
         _mintPublic(q, stranger, 5);
         vm.deal(stranger, FLOOR);
         vm.prank(stranger);
-        vm.expectRevert(IPremint.CapReached.selector);
+        vm.expectRevert(ITBD.CapReached.selector);
         q.mintPublic{value: FLOOR}(1);
     }
 
     function test_uncapped_noAllotmentMeansTheEditionIsWhoeverFundedIt() public {
-        Premint q = _deploy(_uncapped(0));
+        TBD q = _deploy(_uncapped(0));
         _fund(q, 15);
         assertEq(q.cap(), 15);
         assertEq(q.publicCapacity(), 0);
     }
 
     function test_uncapped_largestAllotmentStillFinalizes() public {
-        Premint q = _deploy(_uncapped(type(uint128).max));
+        TBD q = _deploy(_uncapped(type(uint128).max));
         _fund(q, 12);
         assertFalse(q.failed());
         assertEq(q.cap(), uint256(type(uint128).max) + 12);
@@ -1379,7 +1379,7 @@ contract PremintTest is PremintBase {
     }
 
     function test_uncapped_failedRaiseLeavesCapUnset() public {
-        Premint q = _deploy(_uncapped(5));
+        TBD q = _deploy(_uncapped(5));
         _fund(q, 9);
         assertTrue(q.failed());
         assertEq(q.cap(), 0);
@@ -1396,21 +1396,21 @@ contract PremintTest is PremintBase {
     }
 
     function test_tokenURI_fallbackEscapesTheName() public {
-        IPremint.Terms memory t = _terms(300);
+        ITBD.Terms memory t = _terms(300);
         t.name = 'a "quoted" \\ name';
-        Premint q = _deploy(t);
+        TBD q = _deploy(t);
         _mintEach(q, 1);
         assertEq(q.tokenURI(1), 'data:application/json;utf8,{"name":"a \\"quoted\\" \\\\ name #1"}');
     }
 
     function test_note_onlyArtistCountsAndTimestamps() public {
         vm.prank(stranger);
-        vm.expectRevert(IPremint.NotArtist.selector);
+        vm.expectRevert(ITBD.NotArtist.selector);
         p.note("hi", "");
 
         vm.warp(block.timestamp + 5 days);
         vm.expectEmit();
-        emit IPremint.Note(0, artist, "still drawing", "ipfs://cid");
+        emit ITBD.Note(0, artist, "still drawing", "ipfs://cid");
         vm.prank(artist);
         p.note("still drawing", "ipfs://cid");
         assertEq(p.noteCount(), 1);
@@ -1418,7 +1418,7 @@ contract PremintTest is PremintBase {
 
         vm.warp(block.timestamp + 1 days);
         vm.expectEmit();
-        emit IPremint.Note(1, artist, "", "");
+        emit ITBD.Note(1, artist, "", "");
         vm.prank(artist);
         p.note("", "");
         assertEq(p.noteCount(), 2);
@@ -1427,13 +1427,13 @@ contract PremintTest is PremintBase {
 
     function test_setPayout_onlyArtistNonZero() public {
         vm.prank(stranger);
-        vm.expectRevert(IPremint.NotArtist.selector);
+        vm.expectRevert(ITBD.NotArtist.selector);
         p.setPayout(stranger);
         vm.startPrank(artist);
-        vm.expectRevert(IPremint.ZeroAddress.selector);
+        vm.expectRevert(ITBD.ZeroAddress.selector);
         p.setPayout(address(0));
         vm.expectEmit();
-        emit IPremint.PayoutSet(stranger);
+        emit ITBD.PayoutSet(stranger);
         p.setPayout(stranger);
         vm.stopPrank();
         assertEq(p.payout(), stranger);
@@ -1442,22 +1442,22 @@ contract PremintTest is PremintBase {
     function test_artistTransfer_isTwoStep() public {
         address next = makeAddr("next");
         vm.prank(stranger);
-        vm.expectRevert(IPremint.NotArtist.selector);
+        vm.expectRevert(ITBD.NotArtist.selector);
         p.transferArtist(next);
 
         vm.expectEmit();
-        emit IPremint.ArtistTransferStarted(artist, next);
+        emit ITBD.ArtistTransferStarted(artist, next);
         vm.prank(artist);
         p.transferArtist(next);
         assertEq(p.pendingArtist(), next);
         assertEq(p.artist(), artist, "nothing changes until accepted");
 
         vm.prank(stranger);
-        vm.expectRevert(IPremint.NotPendingArtist.selector);
+        vm.expectRevert(ITBD.NotPendingArtist.selector);
         p.acceptArtist();
 
         vm.expectEmit();
-        emit IPremint.ArtistTransferred(artist, next);
+        emit ITBD.ArtistTransferred(artist, next);
         vm.prank(next);
         p.acceptArtist();
         assertEq(p.artist(), next);
@@ -1466,7 +1466,7 @@ contract PremintTest is PremintBase {
         assertEq(p.payout(), payout, "the payout address does not follow the role");
 
         vm.prank(artist);
-        vm.expectRevert(IPremint.NotArtist.selector);
+        vm.expectRevert(ITBD.NotArtist.selector);
         p.note("old artist", "");
     }
 
@@ -1477,7 +1477,7 @@ contract PremintTest is PremintBase {
         p.transferArtist(address(0));
         vm.stopPrank();
         vm.prank(next);
-        vm.expectRevert(IPremint.NotPendingArtist.selector);
+        vm.expectRevert(ITBD.NotPendingArtist.selector);
         p.acceptArtist();
     }
 
@@ -1555,11 +1555,11 @@ contract PremintTest is PremintBase {
     function testFuzz_exitsAndClaimsConserve(uint256 seed, uint8 exits, uint16 feeBps, uint256 price) public {
         feeBps = uint16(bound(feeBps, 0, 1000));
         price = bound(price, 1, 100 ether);
-        IPremint.Terms memory t = _terms(feeBps);
+        ITBD.Terms memory t = _terms(feeBps);
         t.feeRecipient = feeTo;
         t.earlyPrice = price;
         t.minPublicPrice = price;
-        Premint q = _deploy(t);
+        TBD q = _deploy(t);
         uint256 t0 = _fund(q, 12);
         uint256 n = bound(exits, 0, 12);
 

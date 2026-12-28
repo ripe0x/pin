@@ -1,13 +1,13 @@
-"""Curated mutation run for the Premint contracts.
+"""Curated mutation run for the TBD contracts.
 
-Each mutant is one targeted edit to contracts/src/premint or to a deploy
+Each mutant is one targeted edit to contracts/src/tbd or to a deploy
 script (a deleted or flipped check, a dropped ledger write, a wrong payee, a
 dropped modifier, a range check removed).
-For each, the premint suites run; a mutant must make at least one test fail.
+For each, the tbd suites run; a mutant must make at least one test fail.
 The source file is restored after every mutant, even on error. A mutant that
 does not compile is reported apart and does not count as killed.
 
-    cd contracts && python3 -I script/test/mutate-premint.py . [label-filter] [shard]
+    cd contracts && python3 -I script/test/mutate-tbd.py . [label-filter] [shard]
 
 `shard` is `i/n`: run only every n-th mutant starting at i, so n copies of
 the tree can split the work. Use an empty label-filter with it.
@@ -16,20 +16,20 @@ Each mutant first meets the unit suites, which kill almost all of them in
 about a second. Only a mutant that gets past those meets the invariant
 suites, so no mutant is called a survivor without both having run.
 
-Results: cache/premint-mutation-results.json. Exit 1 if any mutant survives.
+Results: cache/tbd-mutation-results.json. Exit 1 if any mutant survives.
 """
 import subprocess, sys, json, os
 D = sys.argv[1]
 FILTER = sys.argv[2] if len(sys.argv) > 2 else ""
 SHARD_I, SHARD_N = (int(x) for x in sys.argv[3].split("/")) if len(sys.argv) > 3 else (0, 1)
-INV = "test/premint/invariants/*"
-UNIT = ["forge", "test", "--match-path", "test/premint/**", "--no-match-path", INV, "--fail-fast"]
+INV = "test/tbd/invariants/*"
+UNIT = ["forge", "test", "--match-path", "test/tbd/**", "--no-match-path", INV, "--fail-fast"]
 DEEP = ["forge", "test", "--match-path", INV, "--fail-fast"]
-S = "src/premint/"
-P, R = S + "Premint.sol", S + "PremintRenderer.sol"
-F = S + "PremintFactory.sol"
-DS = "script/DeployPremint.s.sol"
-DF = "script/DeployPremintFactory.s.sol"
+S = "src/tbd/"
+P, R = S + "TBD.sol", S + "TBDRenderer.sol"
+F = S + "TBDFactory.sol"
+DS = "script/DeployTBD.s.sol"
+DF = "script/DeployTBDFactory.s.sol"
 NF = "if (!finalized || failed) revert NotFunded();\n"
 M = [
  # constructor
@@ -210,8 +210,8 @@ M = [
  ("art:notify artist only", P, "msg.sender != artist && msg.sender != renderer", "msg.sender != artist"),
  ("art:notify renderer only", P, "msg.sender != artist && msg.sender != renderer", "msg.sender != renderer"),
  ("art:tokenURI skips existence", P, "_requireOwned(tokenId);\n        address r = renderer;", "address r = renderer;"),
- ("art:tokenURI ignores renderer", P, "if (r != address(0)) return IPremintRenderer(r).tokenURI(tokenId);", ""),
- ("art:contractURI ignores renderer", P, "if (r != address(0)) return IPremintRenderer(r).contractURI();", ""),
+ ("art:tokenURI ignores renderer", P, "if (r != address(0)) return ITBDRenderer(r).tokenURI(tokenId);", ""),
+ ("art:contractURI ignores renderer", P, "if (r != address(0)) return ITBDRenderer(r).contractURI();", ""),
  ("art:fallback name not escaped", P, "LibString.escapeJSON(name()),\n            \" #\",", "name(),\n            \" #\","),
  ("art:fallback contract name not escaped", P, "'data:application/json;utf8,{\"name\":\"', LibString.escapeJSON(name()), '\"}'", "'data:application/json;utf8,{\"name\":\"', name(), '\"}'"),
  ("note:not artist only", P, "function note(string calldata text, string calldata mediaURI) external onlyArtist {", "function note(string calldata text, string calldata mediaURI) external {"),
@@ -318,7 +318,7 @@ M = [
  ("init:name and symbol swapped", P, "__ERC721_init(t.name, t.symbol);", "__ERC721_init(t.symbol, t.name);"),
  ("init:starting renderer not set", P, "        renderer = renderer_;\n        emit ArtistTransferred", "        emit ArtistTransferred"),
  ("init:starting renderer event dropped", P, "emit PayoutSet(payout);\n        emit RendererSet(renderer_);", "emit PayoutSet(payout);"),
- ("init:renderer token not bound", R, "        token = IPremintToken(token_);\n", ""),
+ ("init:renderer token not bound", R, "        token = ITBDToken(token_);\n", ""),
  # factory
  ("fac:pause check removed", F, "if (paused) revert FactoryPaused();", ""),
  ("fac:fee echo check removed", F, "if (t.feeRecipient != feeRecipient || t.feeBps != feeBps) revert FeeMismatch(feeRecipient, feeBps);", ""),
@@ -329,9 +329,9 @@ M = [
  ("fac:salt not namespaced by caller", F, "keccak256(abi.encode(msg.sender, createNonce[msg.sender]++))", "keccak256(abi.encode(createNonce[msg.sender]++))"),
  ("fac:implementation not recorded", F, "        implementationOf[project] = implementation_;\n", ""),
  ("fac:project count not bumped", F, "        projectCount += 1;\n", ""),
- ("fac:renderer not initialized", F, "        PremintRenderer(renderer).initialize(project);\n", ""),
- ("fac:renderer bound to itself", F, "PremintRenderer(renderer).initialize(project);", "PremintRenderer(renderer).initialize(renderer);"),
- ("fac:token created with no renderer", F, "Premint(project).initialize(t, renderer);", "Premint(project).initialize(t, address(0));"),
+ ("fac:renderer not initialized", F, "        TBDRenderer(renderer).initialize(project);\n", ""),
+ ("fac:renderer bound to itself", F, "TBDRenderer(renderer).initialize(project);", "TBDRenderer(renderer).initialize(renderer);"),
+ ("fac:token created with no renderer", F, "TBD(project).initialize(t, renderer);", "TBD(project).initialize(t, address(0));"),
  ("fac:event names the creator as artist", F, "emit ProjectCreated(project, t.artist, msg.sender, renderer, implementation_);", "emit ProjectCreated(project, msg.sender, msg.sender, renderer, implementation_);"),
  ("fac:event dropped", F, "        emit ProjectCreated(project, t.artist, msg.sender, renderer, implementation_);\n", ""),
  ("fac:isProject inverted", F, "return implementationOf[project] != address(0);", "return implementationOf[project] == address(0);"),
@@ -379,6 +379,6 @@ for index, (label, f, old, new) in enumerate(M):
         open(path, "w").write(src)
     results.append((label, verdict)); print(f"{label}: {verdict}", flush=True)
 os.makedirs(os.path.join(D, "cache"), exist_ok=True)
-json.dump(results, open(os.path.join(D, "cache", "premint-mutation-results.json"), "w"), indent=1)
+json.dump(results, open(os.path.join(D, "cache", "tbd-mutation-results.json"), "w"), indent=1)
 k = sum(1 for _, v in results if v.startswith("killed")); print(f"\nkilled {k}/{len(results)}")
 sys.exit(0 if k == len(results) else 1)

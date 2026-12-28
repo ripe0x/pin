@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0
 pragma solidity ^0.8.24;
 
-import {Premint} from "../../src/premint/Premint.sol";
-import {IPremint} from "../../src/premint/interfaces/IPremint.sol";
-import {PremintBase} from "./PremintBase.sol";
+import {TBD} from "../../src/tbd/TBD.sol";
+import {ITBD} from "../../src/tbd/interfaces/ITBD.sol";
+import {TBDBase} from "./TBDBase.sol";
 
 /// @notice The two worked examples from issue #448, checked to the wei.
 ///         Every expected number comes from the independent reference model
-///         in `reference/premint_model.py` (integer wei, no shared code).
-contract PremintFixturesTest is PremintBase {
+///         in `reference/tbd_model.py` (integer wei, no shared code).
+contract TBDFixturesTest is TBDBase {
     struct Expect {
         uint256 claim0;
         uint256 claim73;
@@ -70,7 +70,7 @@ contract PremintFixturesTest is PremintBase {
     }
 
     function _run(uint16 feeBps, Expect memory e) internal {
-        Premint p = _deploy(_terms(feeBps));
+        TBD p = _deploy(_terms(feeBps));
         uint256 fee = p.feePerToken();
         uint256 t0 = _fund(p, 12);
 
@@ -135,7 +135,7 @@ contract PremintFixturesTest is PremintBase {
         // day 269.5: notice over. everything left is the artist's
         vm.warp(t0 + 23284800);
         assertEq(p.exitValue(), 0, "exits closed");
-        assertEq(uint8(p.state()), uint8(IPremint.State.Ended));
+        assertEq(uint8(p.state()), uint8(ITBD.State.Ended));
         assertEq(p.claim(), e.claimEnd, "claim at end");
         assertEq(p.held(), 0, "escrow empty");
 

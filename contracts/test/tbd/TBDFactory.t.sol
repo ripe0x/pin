@@ -4,17 +4,17 @@ pragma solidity ^0.8.24;
 import {Ownable} from "openzeppelin-contracts/contracts/access/Ownable.sol";
 import {Initializable} from "openzeppelin-contracts/contracts/proxy/utils/Initializable.sol";
 
-import {Premint} from "../../src/premint/Premint.sol";
-import {PremintFactory} from "../../src/premint/PremintFactory.sol";
-import {PremintRenderer} from "../../src/premint/PremintRenderer.sol";
-import {IPremint} from "../../src/premint/interfaces/IPremint.sol";
+import {TBD} from "../../src/tbd/TBD.sol";
+import {TBDFactory} from "../../src/tbd/TBDFactory.sol";
+import {TBDRenderer} from "../../src/tbd/TBDRenderer.sol";
+import {ITBD} from "../../src/tbd/interfaces/ITBD.sol";
 import {Vm} from "forge-std/Vm.sol";
 
-import {PremintBase} from "./PremintBase.sol";
+import {TBDBase} from "./TBDBase.sol";
 
 /// @dev A stand in for a later token implementation: the same `initialize`
 ///      call, and one thing an old project must never pick up.
-contract PremintV2 is Premint {
+contract TBDV2 is TBD {
     function version() external pure returns (uint256) {
         return 2;
     }
@@ -22,25 +22,25 @@ contract PremintV2 is Premint {
 
 /// @dev The factory: creation, discovery, the fee, and above all that
 ///      nothing the owner can do reaches a project that already exists.
-contract PremintFactoryTest is PremintBase {
-    PremintFactory internal factory;
-    Premint internal impl;
-    PremintRenderer internal rImpl;
+contract TBDFactoryTest is TBDBase {
+    TBDFactory internal factory;
+    TBD internal impl;
+    TBDRenderer internal rImpl;
     address internal owner = makeAddr("factory owner");
     address internal creator = makeAddr("creator");
 
     function setUp() public {
         vm.warp(1_700_000_000);
-        impl = new Premint();
-        rImpl = new PremintRenderer();
-        factory = new PremintFactory(owner, address(impl), address(rImpl), feeTo, 300);
+        impl = new TBD();
+        rImpl = new TBDRenderer();
+        factory = new TBDFactory(owner, address(impl), address(rImpl), feeTo, 300);
     }
 
-    function _create(IPremint.Terms memory t) internal returns (Premint p, PremintRenderer r) {
+    function _create(ITBD.Terms memory t) internal returns (TBD p, TBDRenderer r) {
         vm.prank(creator);
         (address p_, address r_) = factory.create(t);
-        p = Premint(p_);
-        r = PremintRenderer(r_);
+        p = TBD(p_);
+        r = TBDRenderer(r_);
     }
 
     // ── construction ────────────────────────────────────────────────────────
@@ -58,46 +58,46 @@ contract PremintFactoryTest is PremintBase {
 
     function test_constructor_emitsItsSettings() public {
         vm.expectEmit();
-        emit PremintFactory.ImplementationSet(address(0), address(impl));
+        emit TBDFactory.ImplementationSet(address(0), address(impl));
         vm.expectEmit();
-        emit PremintFactory.RendererImplementationSet(address(0), address(rImpl));
+        emit TBDFactory.RendererImplementationSet(address(0), address(rImpl));
         vm.expectEmit();
-        emit PremintFactory.FeeSet(feeTo, 300);
-        new PremintFactory(owner, address(impl), address(rImpl), feeTo, 300);
+        emit TBDFactory.FeeSet(feeTo, 300);
+        new TBDFactory(owner, address(impl), address(rImpl), feeTo, 300);
     }
 
     function test_constructor_rejectsBadSettings() public {
         address eoa = makeAddr("not a contract");
-        vm.expectRevert(abi.encodeWithSelector(PremintFactory.NotAContract.selector, eoa));
-        new PremintFactory(owner, eoa, address(rImpl), feeTo, 300);
-        vm.expectRevert(abi.encodeWithSelector(PremintFactory.NotAContract.selector, eoa));
-        new PremintFactory(owner, address(impl), eoa, feeTo, 300);
-        vm.expectRevert(PremintFactory.InvalidFee.selector);
-        new PremintFactory(owner, address(impl), address(rImpl), feeTo, 1001);
-        vm.expectRevert(PremintFactory.InvalidFee.selector);
-        new PremintFactory(owner, address(impl), address(rImpl), address(0), 1);
+        vm.expectRevert(abi.encodeWithSelector(TBDFactory.NotAContract.selector, eoa));
+        new TBDFactory(owner, eoa, address(rImpl), feeTo, 300);
+        vm.expectRevert(abi.encodeWithSelector(TBDFactory.NotAContract.selector, eoa));
+        new TBDFactory(owner, address(impl), eoa, feeTo, 300);
+        vm.expectRevert(TBDFactory.InvalidFee.selector);
+        new TBDFactory(owner, address(impl), address(rImpl), feeTo, 1001);
+        vm.expectRevert(TBDFactory.InvalidFee.selector);
+        new TBDFactory(owner, address(impl), address(rImpl), address(0), 1);
         vm.expectRevert(abi.encodeWithSelector(Ownable.OwnableInvalidOwner.selector, address(0)));
-        new PremintFactory(address(0), address(impl), address(rImpl), feeTo, 300);
+        new TBDFactory(address(0), address(impl), address(rImpl), feeTo, 300);
     }
 
     function test_constructor_allowsNoFee() public {
-        PremintFactory free = new PremintFactory(owner, address(impl), address(rImpl), address(0), 0);
+        TBDFactory free = new TBDFactory(owner, address(impl), address(rImpl), address(0), 0);
         assertEq(free.feeBps(), 0);
         vm.prank(creator);
         (address p_,) = free.create(_terms(0));
-        assertEq(Premint(p_).feeBps(), 0);
-        assertEq(Premint(p_).feePerToken(), 0);
+        assertEq(TBD(p_).feeBps(), 0);
+        assertEq(TBD(p_).feePerToken(), 0);
     }
 
     // ── create ──────────────────────────────────────────────────────────────
 
     function test_create_makesAWiredInactiveProject() public {
-        IPremint.Terms memory t = _terms(300);
+        ITBD.Terms memory t = _terms(300);
         address predicted = factory.predict(creator);
 
         vm.expectEmit(true, true, true, false);
-        emit PremintFactory.ProjectCreated(predicted, artist, creator, address(0), address(impl));
-        (Premint p, PremintRenderer r) = _create(t);
+        emit TBDFactory.ProjectCreated(predicted, artist, creator, address(0), address(impl));
+        (TBD p, TBDRenderer r) = _create(t);
 
         assertEq(address(p), predicted, "the address was predictable");
         assertTrue(factory.isProject(address(p)));
@@ -116,13 +116,13 @@ contract PremintFactoryTest is PremintBase {
         assertEq(p.renderer(), address(r), "the stock renderer is wired");
         assertEq(address(r.token()), address(p), "and bound to this token");
         assertFalse(p.activated(), "the artist has not consented yet");
-        assertEq(uint8(p.state()), uint8(IPremint.State.Inactive));
+        assertEq(uint8(p.state()), uint8(ITBD.State.Inactive));
         assertFalse(factory.isProject(address(r)), "a renderer is not a project");
     }
 
     function test_create_eventCarriesEveryField() public {
         vm.recordLogs();
-        (Premint p, PremintRenderer r) = _create(_terms(300));
+        (TBD p, TBDRenderer r) = _create(_terms(300));
         Vm.Log[] memory logs = vm.getRecordedLogs();
         bytes32 sig = keccak256("ProjectCreated(address,address,address,address,address)");
         uint256 seen;
@@ -141,31 +141,31 @@ contract PremintFactoryTest is PremintBase {
 
     /// @dev The creator gets nothing: no role in the token, the renderer or the money.
     function test_create_givesTheCreatorNoRole() public {
-        IPremint.Terms memory t = _terms(300);
+        ITBD.Terms memory t = _terms(300);
         t.payout = creator; // the creator names themselves as payout
-        (Premint p, PremintRenderer r) = _create(t);
+        (TBD p, TBDRenderer r) = _create(t);
 
         vm.startPrank(creator);
-        vm.expectRevert(IPremint.NotArtist.selector);
+        vm.expectRevert(ITBD.NotArtist.selector);
         p.activate();
-        vm.expectRevert(IPremint.NotArtist.selector);
+        vm.expectRevert(ITBD.NotArtist.selector);
         p.setRenderer(address(0));
-        vm.expectRevert(IPremint.NotArtist.selector);
+        vm.expectRevert(ITBD.NotArtist.selector);
         p.setPayout(creator);
-        vm.expectRevert(PremintRenderer.NotArtist.selector);
+        vm.expectRevert(TBDRenderer.NotArtist.selector);
         r.setProject("mine", "mine");
         vm.stopPrank();
 
         vm.deal(stranger, PRICE);
         vm.prank(stranger);
-        vm.expectRevert(IPremint.NotActivated.selector);
+        vm.expectRevert(ITBD.NotActivated.selector);
         p.mint{value: PRICE}(1);
 
         // The artist reviews, fixes the payout, then consents.
         vm.startPrank(artist);
         p.setPayout(payout);
         vm.expectEmit();
-        emit IPremint.Activated(artist, payout, address(r), uint64(block.timestamp), uint64(block.timestamp) + WINDOW);
+        emit ITBD.Activated(artist, payout, address(r), uint64(block.timestamp), uint64(block.timestamp) + WINDOW);
         p.activate();
         r.setProject("a project", "ipfs://card");
         vm.stopPrank();
@@ -177,36 +177,36 @@ contract PremintFactoryTest is PremintBase {
     }
 
     function test_create_theFactoryHoldsNoRoleEither() public {
-        (Premint p, PremintRenderer r) = _create(_terms(300));
+        (TBD p, TBDRenderer r) = _create(_terms(300));
         vm.startPrank(address(factory));
-        vm.expectRevert(IPremint.NotArtist.selector);
+        vm.expectRevert(ITBD.NotArtist.selector);
         p.activate();
-        vm.expectRevert(IPremint.NotArtist.selector);
+        vm.expectRevert(ITBD.NotArtist.selector);
         p.setRenderer(address(0));
-        vm.expectRevert(PremintRenderer.NotArtist.selector);
+        vm.expectRevert(TBDRenderer.NotArtist.selector);
         r.setArtwork("x", "");
         vm.stopPrank();
         vm.startPrank(owner);
-        vm.expectRevert(IPremint.NotArtist.selector);
+        vm.expectRevert(ITBD.NotArtist.selector);
         p.activate();
-        vm.expectRevert(IPremint.NotArtist.selector);
+        vm.expectRevert(ITBD.NotArtist.selector);
         p.setPayout(owner);
         vm.stopPrank();
     }
 
     function test_create_requiresTheCurrentFeeInTheTerms() public {
-        IPremint.Terms memory t = _terms(300);
+        ITBD.Terms memory t = _terms(300);
         t.feeBps = 299;
-        vm.expectRevert(abi.encodeWithSelector(PremintFactory.FeeMismatch.selector, feeTo, uint16(300)));
+        vm.expectRevert(abi.encodeWithSelector(TBDFactory.FeeMismatch.selector, feeTo, uint16(300)));
         factory.create(t);
 
         t = _terms(300);
         t.feeRecipient = stranger;
-        vm.expectRevert(abi.encodeWithSelector(PremintFactory.FeeMismatch.selector, feeTo, uint16(300)));
+        vm.expectRevert(abi.encodeWithSelector(TBDFactory.FeeMismatch.selector, feeTo, uint16(300)));
         factory.create(t);
 
         // No fee at all is a mismatch too: the fee cannot be opted out of here.
-        vm.expectRevert(abi.encodeWithSelector(PremintFactory.FeeMismatch.selector, feeTo, uint16(300)));
+        vm.expectRevert(abi.encodeWithSelector(TBDFactory.FeeMismatch.selector, feeTo, uint16(300)));
         factory.create(_terms(0));
 
         assertEq(factory.projectCount(), 0);
@@ -215,20 +215,20 @@ contract PremintFactoryTest is PremintBase {
     /// @dev A fee change that lands before a pending create makes it revert.
     ///      It never goes through at a rate the creator did not see.
     function test_create_revertsWhenTheFeeChangedUnderneathIt() public {
-        IPremint.Terms memory t = _terms(300);
+        ITBD.Terms memory t = _terms(300);
         vm.prank(owner);
         factory.setFee(feeTo, 1000);
         vm.prank(creator);
-        vm.expectRevert(abi.encodeWithSelector(PremintFactory.FeeMismatch.selector, feeTo, uint16(1000)));
+        vm.expectRevert(abi.encodeWithSelector(TBDFactory.FeeMismatch.selector, feeTo, uint16(1000)));
         factory.create(t);
     }
 
     function test_create_invalidTermsRevertAndLeaveNothingBehind() public {
-        IPremint.Terms memory t = _terms(300);
+        ITBD.Terms memory t = _terms(300);
         t.noticeLength = 0;
         address predicted = factory.predict(creator);
         vm.prank(creator);
-        vm.expectRevert(IPremint.InvalidTerms.selector);
+        vm.expectRevert(ITBD.InvalidTerms.selector);
         factory.create(t);
         assertEq(predicted.code.length, 0, "no clone left behind");
         assertFalse(factory.isProject(predicted));
@@ -237,10 +237,10 @@ contract PremintFactoryTest is PremintBase {
     }
 
     function test_create_eachCallGetsItsOwnAddress() public {
-        IPremint.Terms memory t = _terms(300);
-        (Premint a,) = _create(t);
+        ITBD.Terms memory t = _terms(300);
+        (TBD a,) = _create(t);
         address next = factory.predict(creator);
-        (Premint b,) = _create(t);
+        (TBD b,) = _create(t);
         assertEq(address(b), next);
         assertTrue(address(a) != address(b));
         assertEq(factory.createNonce(creator), 2);
@@ -251,7 +251,7 @@ contract PremintFactoryTest is PremintBase {
         (address theirs,) = factory.create(t);
         assertTrue(theirs != mine);
         assertEq(factory.predict(creator), mine, "someone else's create does not move it");
-        (Premint c,) = _create(t);
+        (TBD c,) = _create(t);
         assertEq(address(c), mine);
         assertEq(factory.projectCount(), 4);
     }
@@ -261,7 +261,7 @@ contract PremintFactoryTest is PremintBase {
         assertFalse(factory.isProject(address(impl)), "the implementation is not a project");
         assertFalse(factory.isProject(address(factory)));
         // A clone made outside the factory, with any fee, is not one of its projects.
-        Premint outsider = _deployInactive(_terms(0));
+        TBD outsider = _deployInactive(_terms(0));
         assertFalse(factory.isProject(address(outsider)));
         assertEq(factory.implementationOf(address(outsider)), address(0));
     }
@@ -278,8 +278,8 @@ contract PremintFactoryTest is PremintBase {
     }
 
     function test_project_cannotBeInitializedTwice() public {
-        (Premint p, PremintRenderer r) = _create(_terms(300));
-        IPremint.Terms memory hijack = _terms(300);
+        (TBD p, TBDRenderer r) = _create(_terms(300));
+        ITBD.Terms memory hijack = _terms(300);
         hijack.artist = stranger;
         hijack.payout = stranger;
         vm.prank(stranger);
@@ -297,16 +297,16 @@ contract PremintFactoryTest is PremintBase {
     // ── a new implementation never reaches an existing project ──────────────
 
     function test_setImplementation_onlyAffectsLaterProjects() public {
-        (Premint old,) = _create(_terms(300));
+        (TBD old,) = _create(_terms(300));
         vm.prank(artist);
         old.activate();
         _fund(old, 12);
         bytes memory codeBefore = address(old).code;
         uint256 heldBefore = old.held();
 
-        PremintV2 v2 = new PremintV2();
+        TBDV2 v2 = new TBDV2();
         vm.expectEmit();
-        emit PremintFactory.ImplementationSet(address(impl), address(v2));
+        emit TBDFactory.ImplementationSet(address(impl), address(v2));
         vm.prank(owner);
         factory.setImplementation(address(v2));
         assertEq(factory.implementation(), address(v2));
@@ -317,22 +317,22 @@ contract PremintFactoryTest is PremintBase {
         assertEq(old.held(), heldBefore);
         assertEq(old.artist(), artist);
         vm.expectRevert();
-        PremintV2(address(old)).version();
+        TBDV2(address(old)).version();
         // And it still works.
         vm.warp(block.timestamp + 30 days);
         assertGt(_exit(old, 1), 0);
 
         // A new project runs the new code.
-        (Premint fresh,) = _create(_terms(300));
+        (TBD fresh,) = _create(_terms(300));
         assertEq(factory.implementationOf(address(fresh)), address(v2));
-        assertEq(PremintV2(address(fresh)).version(), 2);
+        assertEq(TBDV2(address(fresh)).version(), 2);
         assertEq(fresh.artist(), artist);
     }
 
     /// @dev A project is an EIP-1167 minimal proxy: 45 bytes that hard code
     ///      the implementation. There is no admin slot and no upgrade call.
     function test_project_isAMinimalProxyOfItsImplementation() public {
-        (Premint p, PremintRenderer r) = _create(_terms(300));
+        (TBD p, TBDRenderer r) = _create(_terms(300));
         assertEq(
             address(p).code,
             abi.encodePacked(hex"363d3d373d3d3d363d73", address(impl), hex"5af43d82803e903d91602b57fd5bf3")
@@ -346,11 +346,11 @@ contract PremintFactoryTest is PremintBase {
     function test_setImplementation_rejectsAnAddressWithNoCode() public {
         address eoa = makeAddr("not a contract");
         vm.startPrank(owner);
-        vm.expectRevert(abi.encodeWithSelector(PremintFactory.NotAContract.selector, eoa));
+        vm.expectRevert(abi.encodeWithSelector(TBDFactory.NotAContract.selector, eoa));
         factory.setImplementation(eoa);
-        vm.expectRevert(abi.encodeWithSelector(PremintFactory.NotAContract.selector, address(0)));
+        vm.expectRevert(abi.encodeWithSelector(TBDFactory.NotAContract.selector, address(0)));
         factory.setImplementation(address(0));
-        vm.expectRevert(abi.encodeWithSelector(PremintFactory.NotAContract.selector, eoa));
+        vm.expectRevert(abi.encodeWithSelector(TBDFactory.NotAContract.selector, eoa));
         factory.setRendererImplementation(eoa);
         vm.stopPrank();
         assertEq(factory.implementation(), address(impl));
@@ -358,16 +358,16 @@ contract PremintFactoryTest is PremintBase {
     }
 
     function test_setRendererImplementation_onlyAffectsLaterProjects() public {
-        (Premint old, PremintRenderer oldR) = _create(_terms(300));
-        PremintRenderer r2 = new PremintRenderer();
+        (TBD old, TBDRenderer oldR) = _create(_terms(300));
+        TBDRenderer r2 = new TBDRenderer();
         vm.expectEmit();
-        emit PremintFactory.RendererImplementationSet(address(rImpl), address(r2));
+        emit TBDFactory.RendererImplementationSet(address(rImpl), address(r2));
         vm.prank(owner);
         factory.setRendererImplementation(address(r2));
         assertEq(factory.rendererImplementation(), address(r2));
 
         assertEq(old.renderer(), address(oldR), "the old project keeps its renderer");
-        (, PremintRenderer freshR) = _create(_terms(300));
+        (, TBDRenderer freshR) = _create(_terms(300));
         assertEq(
             address(freshR).code,
             abi.encodePacked(hex"363d3d373d3d3d363d73", address(r2), hex"5af43d82803e903d91602b57fd5bf3")
@@ -377,29 +377,29 @@ contract PremintFactoryTest is PremintBase {
     // ── the fee ─────────────────────────────────────────────────────────────
 
     function test_setFee_onlyAffectsLaterProjects() public {
-        (Premint old,) = _create(_terms(300));
+        (TBD old,) = _create(_terms(300));
         address newRecipient = makeAddr("new fee recipient");
         vm.expectEmit();
-        emit PremintFactory.FeeSet(newRecipient, 500);
+        emit TBDFactory.FeeSet(newRecipient, 500);
         vm.prank(owner);
         factory.setFee(newRecipient, 500);
 
         assertEq(old.feeBps(), 300, "an existing project keeps its fee");
         assertEq(old.feeRecipient(), feeTo);
 
-        IPremint.Terms memory t = _terms(300);
+        ITBD.Terms memory t = _terms(300);
         t.feeBps = 500;
         t.feeRecipient = newRecipient;
-        (Premint fresh,) = _create(t);
+        (TBD fresh,) = _create(t);
         assertEq(fresh.feeBps(), 500);
         assertEq(fresh.feeRecipient(), newRecipient);
     }
 
     function test_setFee_isCappedAndNeedsARecipient() public {
         vm.startPrank(owner);
-        vm.expectRevert(PremintFactory.InvalidFee.selector);
+        vm.expectRevert(TBDFactory.InvalidFee.selector);
         factory.setFee(feeTo, 1001);
-        vm.expectRevert(PremintFactory.InvalidFee.selector);
+        vm.expectRevert(TBDFactory.InvalidFee.selector);
         factory.setFee(address(0), 1);
         factory.setFee(feeTo, 1000);
         assertEq(factory.feeBps(), 1000);
@@ -412,15 +412,15 @@ contract PremintFactoryTest is PremintBase {
     // ── pause ───────────────────────────────────────────────────────────────
 
     function test_pause_stopsCreationAndNothingElse() public {
-        (Premint old,) = _create(_terms(300));
+        (TBD old,) = _create(_terms(300));
         vm.expectEmit();
-        emit PremintFactory.PausedSet(true);
+        emit TBDFactory.PausedSet(true);
         vm.prank(owner);
         factory.setPaused(true);
         assertTrue(factory.paused());
 
         vm.prank(creator);
-        vm.expectRevert(PremintFactory.FactoryPaused.selector);
+        vm.expectRevert(TBDFactory.FactoryPaused.selector);
         factory.create(_terms(300));
 
         // An existing project does not notice.
@@ -472,7 +472,7 @@ contract PremintFactoryTest is PremintBase {
     // ── end to end through the factory ──────────────────────────────────────
 
     function test_lifecycle_throughTheFactory() public {
-        (Premint p, PremintRenderer r) = _create(_terms(300));
+        (TBD p, TBDRenderer r) = _create(_terms(300));
         vm.prank(artist);
         p.activate();
         uint256 t0 = _fund(p, 12);

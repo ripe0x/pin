@@ -1,6 +1,6 @@
-"""Print the exact wei values asserted in PremintFixtures.t.sol.
+"""Print the exact wei values asserted in TBDFixtures.t.sol.
 
-    python3 -I contracts/test/premint/reference/gen_fixtures.py
+    python3 -I contracts/test/tbd/reference/gen_fixtures.py
 
 Both fixtures share the issue #448 terms: early price 0.05, floor 0.10,
 minimum 10, early limit 20, cap 30, stream 365 days, advance 40%, notice 14
@@ -11,7 +11,7 @@ import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from premint_model import DAY, Premint  # noqa: E402
+from tbd_model import DAY, TBD  # noqa: E402
 
 YEAR = 365 * DAY
 HALF = 15768000  # day 182.5
@@ -20,7 +20,7 @@ NOTICE_END = 23284800  # day 269.5
 
 
 def run(name, fee_bps):
-    m = Premint(5 * 10**16, 4000, fee_bps, YEAR, 20, 30, 10, 10**17, 14 * DAY)
+    m = TBD(5 * 10**16, 4000, fee_bps, YEAR, 20, 30, 10, 10**17, 14 * DAY)
     m.mint(12)
     m.finalize(0)
     out = {}

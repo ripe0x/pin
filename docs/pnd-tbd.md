@@ -1,28 +1,30 @@
-# PND Premint
+# TBD
+
+TBD is the product's name, not a placeholder. It was called Premint while it was being built, and the branch and some history still use that word.
 
 Fund a future artwork. Collectors buy early copies of a work that does not exist yet. If a minimum is met, the artist can claim an advance at once and the rest of the money streams to them. Until it has streamed, the holder of an early copy can burn it and take back whatever has not. The same token becomes the finished artwork.
 
 Delivery is trust. Nothing in the contract can force the artist to make the work. What the contract does guarantee is the money: who can take what, and when.
 
-Status: built and tested on branch `premint-v1`. Not deployed. Not audited. Before mainnet it needs a Sepolia rehearsal with separate factory owner, creator, artist, recipient and collector wallets, an independent review of the release candidate, and the owner's confirmation of the factory owner, the fee recipient, the fee rate and the royalty. Spec and decision history are in issue #448. The reviewer brief is [pnd-premint-audit-brief.md](pnd-premint-audit-brief.md).
+Status: built and tested on branch `premint-v1`. Not deployed. Not audited. Before mainnet it needs a Sepolia rehearsal with separate factory owner, creator, artist, recipient and collector wallets, an independent review of the release candidate, and the owner's confirmation of the factory owner, the fee recipient, the fee rate and the royalty. Spec and decision history are in issue #448. The reviewer brief is [pnd-tbd-audit-brief.md](pnd-tbd-audit-brief.md).
 
 ## Where it lives
 
 | Path | What |
 | --- | --- |
-| `contracts/src/premint/Premint.sol` | The token and all of the money. The implementation every project is cloned from |
-| `contracts/src/premint/PremintRenderer.sol` | Stock renderer: project card before the artwork, the artwork after. Cloned per project |
-| `contracts/src/premint/PremintFactory.sol` | Creates projects, announces them, and holds the fee and the implementation pointer for new ones |
-| `contracts/src/premint/interfaces/` | `IPremint` (terms, events, errors) and `IPremintRenderer` |
-| `contracts/script/DeployPremintFactory.s.sol` | One time: deploys the two implementations and the factory |
-| `contracts/script/DeployPremint.s.sol` | Creates a project through the factory from environment values. Never activates it |
-| `contracts/script/premint-abi.sh` | Writes the ABIs and prints their hashes |
-| `contracts/test/premint/` | Unit, activation, factory, fixture, reentrancy, renderer, deploy and invariant tests |
-| `contracts/test/premint/reference/` | Independent integer model (`premint_model.py`) and the script that prints the fixture values (`gen_fixtures.py`) |
-| `contracts/script/test/e2e-premint-anvil.sh` | Full lifecycle against a local node through the factory and both deploy scripts, including an implementation swap |
-| `contracts/script/test/mutate-premint.py` | Curated mutation run |
+| `contracts/src/tbd/TBD.sol` | The token and all of the money. The implementation every project is cloned from |
+| `contracts/src/tbd/TBDRenderer.sol` | Stock renderer: project card before the artwork, the artwork after. Cloned per project |
+| `contracts/src/tbd/TBDFactory.sol` | Creates projects, announces them, and holds the fee and the implementation pointer for new ones |
+| `contracts/src/tbd/interfaces/` | `ITBD` (terms, events, errors) and `ITBDRenderer` |
+| `contracts/script/DeployTBDFactory.s.sol` | One time: deploys the two implementations and the factory |
+| `contracts/script/DeployTBD.s.sol` | Creates a project through the factory from environment values. Never activates it |
+| `contracts/script/tbd-abi.sh` | Writes the ABIs and prints their hashes |
+| `contracts/test/tbd/` | Unit, activation, factory, fixture, reentrancy, renderer, deploy and invariant tests |
+| `contracts/test/tbd/reference/` | Independent integer model (`tbd_model.py`) and the script that prints the fixture values (`gen_fixtures.py`) |
+| `contracts/script/test/e2e-tbd-anvil.sh` | Full lifecycle against a local node through the factory and both deploy scripts, including an implementation swap |
+| `contracts/script/test/mutate-tbd.py` | Curated mutation run |
 
-Premint does not depend on Surface. It is a standalone ERC721 with no proxy, no factory and no admin besides the artist.
+TBD does not depend on Surface. It is a standalone ERC721 with no proxy, no factory and no admin besides the artist.
 
 ## The deal, from each side
 
@@ -216,7 +218,7 @@ Notes keep working after both locks.
 
 ## The factory
 
-`PremintFactory` is one shared contract. It does three jobs.
+`TBDFactory` is one shared contract. It does three jobs.
 
 1. **Creates projects.** `create(terms)` clones the token and its stock renderer, sets every term, wires the two together, and emits `ProjectCreated(project, artist, creator, renderer, implementation)`. Anyone can call it for any artist. The caller gets no role. The project stays inactive until the artist calls `activate()`
 2. **Says which projects are PND's.** `isProject(address)` and `implementationOf(address)` answer for any address. The event is how the indexer finds new projects
@@ -245,8 +247,8 @@ No deployment has been made. Rehearse on Sepolia first, with a factory owner, a 
 
 ```bash
 cd contracts
-PREMINT_FACTORY_OWNER="$FACTORY_OWNER" PREMINT_FEE_RECIPIENT="$FEE_RECIPIENT" PREMINT_FEE_BPS="$FEE_BPS" \
-forge script script/DeployPremintFactory.s.sol --rpc-url https://sepolia.gateway.tenderly.co --account "$DEPLOYER_KEYSTORE" --broadcast
+TBD_FACTORY_OWNER="$FACTORY_OWNER" TBD_FEE_RECIPIENT="$FEE_RECIPIENT" TBD_FEE_BPS="$FEE_BPS" \
+forge script script/DeployTBDFactory.s.sol --rpc-url https://sepolia.gateway.tenderly.co --account "$DEPLOYER_KEYSTORE" --broadcast
 ```
 
 All three values are owner decisions and none has a default. A fee of zero must be written out as `0`. The script deploys the token implementation, the renderer implementation and the factory, prints the three addresses, and reads the factory back to check every setting.
@@ -255,19 +257,19 @@ All three values are owner decisions and none has a default. A fee of zero must 
 
 ```bash
 cd contracts
-PREMINT_FACTORY="$FACTORY" \
-PREMINT_NAME="Future Work" PREMINT_SYMBOL=FUTURE \
-PREMINT_ARTIST="$ARTIST" PREMINT_PAYOUT="$PAYOUT" \
-PREMINT_EARLY_PRICE=50000000000000000 PREMINT_MIN_PUBLIC_PRICE=100000000000000000 \
-PREMINT_MIN_COPIES=10 PREMINT_EARLY_LIMIT=20 PREMINT_CAP=30 \
-PREMINT_WINDOW_LENGTH=604800 PREMINT_STREAM_LENGTH=31536000 PREMINT_NOTICE_LENGTH=1209600 \
-PREMINT_ADVANCE_BPS=4000 PREMINT_ROYALTY_BPS="$ROYALTY_BPS" \
-forge script script/DeployPremint.s.sol --rpc-url https://sepolia.gateway.tenderly.co --account "$DEPLOYER_KEYSTORE" --broadcast
+TBD_FACTORY="$FACTORY" \
+TBD_NAME="Future Work" TBD_SYMBOL=FUTURE \
+TBD_ARTIST="$ARTIST" TBD_PAYOUT="$PAYOUT" \
+TBD_EARLY_PRICE=50000000000000000 TBD_MIN_PUBLIC_PRICE=100000000000000000 \
+TBD_MIN_COPIES=10 TBD_EARLY_LIMIT=20 TBD_CAP=30 \
+TBD_WINDOW_LENGTH=604800 TBD_STREAM_LENGTH=31536000 TBD_NOTICE_LENGTH=1209600 \
+TBD_ADVANCE_BPS=4000 TBD_ROYALTY_BPS="$ROYALTY_BPS" \
+forge script script/DeployTBD.s.sol --rpc-url https://sepolia.gateway.tenderly.co --account "$DEPLOYER_KEYSTORE" --broadcast
 ```
 
 What the script does:
 
-1. Reads every term from the environment, and the fee from the factory. A value that does not fit its type stops the script. It is never cut down to a different valid term. `PREMINT_NOTICE_LENGTH` is required. A fee in the environment is ignored
+1. Reads every term from the environment, and the fee from the factory. A value that does not fit its type stops the script. It is never cut down to a different valid term. `TBD_NOTICE_LENGTH` is required. A fee in the environment is ignored
 2. Prints the resolved terms, the fee and the recipients before sending anything
 3. Calls `create` on the factory: one transaction for the token and its renderer, already wired
 4. Reads the project back and compares every term and recipient with what was asked for, and checks the factory knows it
@@ -291,9 +293,9 @@ Compiler settings are pinned in `contracts/foundry.toml`: solc 0.8.24, optimizer
 
 ```bash
 cd contracts
-forge verify-contract "$IMPLEMENTATION" src/premint/Premint.sol:Premint --chain sepolia --watch
-forge verify-contract "$RENDERER_IMPLEMENTATION" src/premint/PremintRenderer.sol:PremintRenderer --chain sepolia --watch
-forge verify-contract "$FACTORY" src/premint/PremintFactory.sol:PremintFactory \
+forge verify-contract "$IMPLEMENTATION" src/tbd/TBD.sol:TBD --chain sepolia --watch
+forge verify-contract "$RENDERER_IMPLEMENTATION" src/tbd/TBDRenderer.sol:TBDRenderer --chain sepolia --watch
+forge verify-contract "$FACTORY" src/tbd/TBDFactory.sol:TBDFactory \
   --chain sepolia --rpc-url https://sepolia.gateway.tenderly.co --guess-constructor-args --watch
 ```
 
@@ -303,20 +305,20 @@ The two implementations take no constructor arguments. Projects need no verifica
 
 ```bash
 cd contracts
-bash script/premint-abi.sh
+bash script/tbd-abi.sh
 ```
 
-Writes `Premint.abi.json`, `PremintRenderer.abi.json` and `PremintFactory.abi.json` to `out/premint-abi` with sorted keys and prints their sha256. The hashes depend only on the sources and the pinned compiler settings, so the same commit gives the same hashes on any machine. The frontend and `packages/abi` are not wired to these yet.
+Writes `TBD.abi.json`, `TBDRenderer.abi.json` and `TBDFactory.abi.json` to `out/tbd-abi` with sorted keys and prints their sha256. The hashes depend only on the sources and the pinned compiler settings, so the same commit gives the same hashes on any machine. The frontend and `packages/abi` are not wired to these yet.
 
 ## Test
 
 ```bash
 cd contracts
-forge test --match-path 'test/premint/**'
-FOUNDRY_PROFILE=invariant FOUNDRY_INVARIANT_FAIL_ON_REVERT=true forge test --match-path 'test/premint/invariants/*'
-bash script/test/e2e-premint-anvil.sh
-python3 -I script/test/mutate-premint.py .
-python3 -I test/premint/reference/gen_fixtures.py
+forge test --match-path 'test/tbd/**'
+FOUNDRY_PROFILE=invariant FOUNDRY_INVARIANT_FAIL_ON_REVERT=true forge test --match-path 'test/tbd/invariants/*'
+bash script/test/e2e-tbd-anvil.sh
+python3 -I script/test/mutate-tbd.py .
+python3 -I test/tbd/reference/gen_fixtures.py
 ```
 
-Results for the current commit are in the [reviewer brief](pnd-premint-audit-brief.md).
+Results for the current commit are in the [reviewer brief](pnd-tbd-audit-brief.md).

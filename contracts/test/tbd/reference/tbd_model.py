@@ -1,16 +1,16 @@
-"""Premint reference model. Integer wei, no shared code with the contract.
+"""TBD reference model. Integer wei, no shared code with the contract.
 
-Mirrors the ledger rules of contracts/src/premint/Premint.sol as locked in
+Mirrors the ledger rules of contracts/src/tbd/TBD.sol as locked in
 issue #448: early mint, minimum, linear stream, exit, remint, last call with
 a notice, public sale, a fee on every primary sale, and exited spots
 returning to the pool. Time is passed
 in explicitly as seconds.
 
-`gen_fixtures.py` prints the values PremintFixtures.t.sol asserts. The
+`gen_fixtures.py` prints the values TBDFixtures.t.sol asserts. The
 invariant handler in ../invariants keeps its own port of this ledger.
 """
 ETH=10**18; DAY=86400
-class Premint:
+class TBD:
     def __init__(s,P,adv_bps,fee_bps,D,E,N,M,minPP,W,A=0):
         s.P=P; s.fee_bps=fee_bps; s.pfee=0; s.fee=P*fee_bps//10000; s.adv=P*adv_bps//10000; s.L=P-s.adv-s.fee
         s.D=D; s.E=E; s.N=N; s.M=M; s.minPP=minPP; s.W=W; s.A=A

@@ -1,6 +1,8 @@
-# PND Premint: reviewer brief
+# TBD: reviewer brief
 
-For an outside reviewer picking this up cold. What it is and why it is built this way is in [pnd-premint.md](pnd-premint.md). This file is scope, trust boundaries, what has been checked, and what has not.
+TBD is the product's name, not a placeholder. Earlier revisions, the branch and the pull request history call it Premint. The rename changed names only: the compiled runtime code of all three contracts is the same before and after, apart from the metadata hash.
+
+For an outside reviewer picking this up cold. What it is and why it is built this way is in [pnd-tbd.md](pnd-tbd.md). This file is scope, trust boundaries, what has been checked, and what has not.
 
 The design had one outside read, the contract review on pull request #449, which found five issues in what the artist and collector can rely on. All five are fixed in this revision and listed under "Found in review" below. That review reproduced the fixture arithmetic and did not rerun the tests or audit the code. No one outside the session that wrote the code has audited it. Treat every claim below as the author's, to be verified.
 
@@ -10,19 +12,19 @@ The target is a production v1 that artists use with real funds. It is not there 
 
 | File | Lines | nSLOC |
 | --- | --- | --- |
-| `contracts/src/premint/Premint.sol` | 667 | 389 |
-| `contracts/src/premint/PremintFactory.sol` | 171 | 93 |
-| `contracts/src/premint/PremintRenderer.sol` | 160 | 99 |
-| `contracts/src/premint/interfaces/IPremint.sol` | 114 | 80 |
-| `contracts/src/premint/interfaces/IPremintRenderer.sol` | 11 | 5 |
-| `contracts/script/DeployPremint.s.sol` | 174 | 120 |
-| `contracts/script/DeployPremintFactory.s.sol` | 87 | 60 |
+| `contracts/src/tbd/TBD.sol` | 667 | 389 |
+| `contracts/src/tbd/TBDFactory.sol` | 171 | 93 |
+| `contracts/src/tbd/TBDRenderer.sol` | 160 | 99 |
+| `contracts/src/tbd/interfaces/ITBD.sol` | 114 | 80 |
+| `contracts/src/tbd/interfaces/ITBDRenderer.sol` | 11 | 5 |
+| `contracts/script/DeployTBD.s.sol` | 174 | 120 |
+| `contracts/script/DeployTBDFactory.s.sol` | 87 | 60 |
 
-The two deploy scripts are in scope for input handling only: they turn environment values into terms and settings that cannot be changed afterwards, so a parsing mistake becomes permanent. Out of scope: tests and everything else in the repository. Premint imports nothing from Surface.
+The two deploy scripts are in scope for input handling only: they turn environment values into terms and settings that cannot be changed afterwards, so a parsing mistake becomes permanent. Out of scope: tests and everything else in the repository. TBD imports nothing from Surface.
 
-Build: solc 0.8.24, optimizer 200 runs, no via IR (the repository default profile). Dependencies: OpenZeppelin Contracts 5.1.0 (`Clones`, `Initializable`, `Ownable2Step`, `IERC2981`), OpenZeppelin Contracts Upgradeable 5.1.0 (`ERC721Upgradeable`, `ReentrancyGuardUpgradeable`, used for the initializer pattern only), Solady 0.1.26 (`SafeTransferLib`, `LibString`, `Base64`). Runtime size: Premint 18,269 bytes, renderer 5,887 bytes, factory 3,875 bytes, against the 24,576 byte limit.
+Build: solc 0.8.24, optimizer 200 runs, no via IR (the repository default profile). Dependencies: OpenZeppelin Contracts 5.1.0 (`Clones`, `Initializable`, `Ownable2Step`, `IERC2981`), OpenZeppelin Contracts Upgradeable 5.1.0 (`ERC721Upgradeable`, `ReentrancyGuardUpgradeable`, used for the initializer pattern only), Solady 0.1.26 (`SafeTransferLib`, `LibString`, `Base64`). Runtime size: TBD 18,269 bytes, renderer 5,887 bytes, factory 3,875 bytes, against the 24,576 byte limit.
 
-Deployment model: one shared `Premint` implementation, one shared `PremintRenderer` implementation, and one `PremintFactory`. Each project is a pair of EIP-1167 minimal proxy clones, created and initialized in one `create` call. A clone hard codes its implementation, so a project has no upgrade path. The factory owner can point the factory at a new implementation, which only projects created afterwards use.
+Deployment model: one shared `TBD` implementation, one shared `TBDRenderer` implementation, and one `TBDFactory`. Each project is a pair of EIP-1167 minimal proxy clones, created and initialized in one `create` call. A clone hard codes its implementation, so a project has no upgrade path. The factory owner can point the factory at a new implementation, which only projects created afterwards use.
 
 What changed from the earlier revision and deserves a fresh look: terms used to be `immutable` and set in a constructor. They are now storage, written once in `initialize`. Nothing else writes them, and an invariant checks that after every call.
 
@@ -52,7 +54,7 @@ A project has no owner beyond the artist, no pause, no rescue and no upgrade. Th
 
 The trust this adds: the factory owner chooses the code that future projects run, and an artist or collector cannot realistically review bytecode. They rely on `implementationOf` pointing at a reviewed implementation. The owner should be a multisig. A timelock on `setImplementation` was considered and not built.
 
-Storage layout: OpenZeppelin's upgradeable bases keep their state in ERC-7201 namespaced slots, so Premint's own variables start at slot 0 and nothing overlaps. Because clones are never upgraded in place, layout compatibility between implementation versions does not matter.
+Storage layout: OpenZeppelin's upgradeable bases keep their state in ERC-7201 namespaced slots, so TBD's own variables start at slot 0 and nothing overlaps. Because clones are never upgraded in place, layout compatibility between implementation versions does not matter.
 
 ## What each side can rely on
 
@@ -114,40 +116,43 @@ Each is checked after every step of random action sequences, against an independ
 
 ## What was run
 
-All numbers are from the session that built this, on the revision that answers the review. Commands run from `contracts/`. Two toolchains: Foundry 1.11.0, which CI uses, and 1.3.5 locally. They count invariant tests differently: 1.3.5 runs one campaign per invariant, 1.11.0 runs one campaign per suite and checks every invariant after each call.
+All numbers are from the session that built this. Commands run from `contracts/`. Two toolchains: Foundry 1.11.0, which CI uses, and 1.3.5 locally. They count invariant tests differently: 1.3.5 runs one campaign per invariant, 1.11.0 runs one campaign per suite and checks every invariant after each call.
 
 | Check | Command | Result |
 | --- | --- | --- |
-| Unit, activation, fixture, reentrancy, renderer and deploy tests | `forge test --match-path 'test/premint/**'` | 162 tests, all pass |
-| Fixtures A and B from issue #448 | same, plus `python3 -I test/premint/reference/gen_fixtures.py` | Every row matches the independent Python model to the wei |
-| Invariant suites, default profile | same | 6 suites, 11 invariants each, all pass |
-| Invariant suites, deep profile (512 runs, depth 100, fail on revert) | `FOUNDRY_PROFILE=invariant FOUNDRY_INVARIANT_FAIL_ON_REVERT=true forge test --match-path 'test/premint/invariants/*'` | 3.38 million handler calls locally under 1.3.5 (66 campaigns), zero reverts, zero failures. 307,200 calls under 1.11.0 in CI, zero reverts |
-| Coverage of `Premint.sol` and `PremintRenderer.sol`, unit tests only | `forge coverage --match-path 'test/premint/*.t.sol' --report summary` | 100% lines, statements, branches and functions. Deploy script: 97% lines, the untested part is the CLI entry `run()`, which the node lifecycle exercises |
-| Mutation run | `python3 -I script/test/mutate-premint.py .` | 260 targeted mutants, 260 killed, none failed to compile. 252 edit the contracts and 8 edit the deploy script |
-| Real node lifecycle through the deploy script (Anvil) | `bash script/test/e2e-premint-anvil.sh` | Pass under both toolchains. Deploys as a third party, proves bad input sends nothing, then the artist activates |
-| ABI export | `bash script/premint-abi.sh` | Same sha256 under both toolchains |
-| Slither 0.11.5 | `slither src/premint --filter-paths lib/` | No high findings. 5 medium, all reviewed below |
-| The repository's full `forge test` | `forge test` | 830 pass, 0 fail, 5 fork tests skipped, under Foundry 1.11.0 in CI |
-| CI on the draft pull request | | Green on the pull request head, including the Premint node lifecycle and deep invariant steps |
+| Unit, activation, factory, fixture, reentrancy, renderer and deploy tests | `forge test --match-path 'test/tbd/**'` | 199 tests, all pass |
+| Fixtures A and B from issue #448 | same, plus `python3 -I test/tbd/reference/gen_fixtures.py` | Every row matches the independent Python model to the wei |
+| Invariant suites, default profile | same | 6 suites, 12 invariants each, all pass |
+| Invariant suites, deep profile (512 runs, depth 100, fail on revert) | `FOUNDRY_PROFILE=invariant FOUNDRY_INVARIANT_FAIL_ON_REVERT=true forge test --match-path 'test/tbd/invariants/*'` | 3.69 million handler calls locally under 1.3.5 (72 campaigns), zero reverts, zero failures. Also green under 1.11.0 in CI |
+| Coverage of `TBD.sol`, `TBDFactory.sol` and `TBDRenderer.sol`, unit tests only | `forge coverage --match-path 'test/tbd/*.t.sol' --report summary` | 100% lines, statements, branches and functions on all three. Deploy scripts: 96% and 94% lines. The untested parts are the CLI entries `run()`, which the node lifecycle exercises |
+| Mutation run | `python3 -I script/test/mutate-tbd.py .` | 308 targeted mutants, 308 killed, none failed to compile. 260 edit the token and renderer, 36 the factory, 12 the deploy scripts. See the note on the rename below |
+| Real node lifecycle through the factory and both deploy scripts (Anvil) | `bash script/test/e2e-tbd-anvil.sh` | Pass under both toolchains. Bad input sends nothing, a third party creates, the artist activates, the owner swaps the implementation and the fee, and the first project is untouched |
+| ABI export | `bash script/tbd-abi.sh` | Same sha256 under both toolchains |
+| Slither 0.11.5 | `slither src/tbd --filter-paths lib/` | No high findings. 5 medium, all reviewed below. Nothing above low on the factory or the initializers |
+| The repository's full `forge test` | `forge test` | Passes with 0 failures under Foundry 1.11.0 in CI |
+| CI on the draft pull request | | Green on the pull request head, including the node lifecycle and deep invariant steps |
 
-The six invariant suites differ in terms: the issue fixture already funded; the same fixture from an open window; a project that starts before the artist has activated, with a scheduled start two days out; an uncapped window with no fee, the shortest notice allowed, an odd stream length and an awkward price; an edition that is entirely early with a wallet limit, a 2.5% fee on a 10,001 wei price and a notice longer than the stream; and a raise that fails.
+The rename and the mutation run. The full 308 mutant run was done on the commit just before the product was renamed from Premint to TBD (`9d69512`). The rename changed identifiers, file names and environment variable names only. The runtime bytecode of all three contracts, with the metadata hash stripped, is byte for byte the same before and after. After the rename the 36 factory mutants were run again with the renamed script, all killed, and every other check in this table was rerun on the renamed code.
+
+The six invariant suites differ in terms: the issue fixture already funded; the same fixture from an open window; a project created through a real factory that starts before the artist has activated, with a scheduled start two days out; an uncapped window with no fee, the shortest notice allowed, an odd stream length and an awkward price; an edition that is entirely early with a wallet limit, a 2.5% fee on a 10,001 wei price and a notice longer than the stream; and a raise that fails.
 
 Skipped or weaker than it sounds:
 
 * The mutants are a hand written list, not the output of a general mutation tool. They cover the checks and ledger writes the author thought of
 * The mutation run was done locally in two halves on copies of the tree. CI runs it only in the scheduled job, which has not fired on this branch
 * No symbolic proofs
-* Slither was run by hand. It is not wired into CI for Premint
-* The author of the contract also wrote every test, the reference model and the mutant list
+* Slither was run by hand. It is not wired into CI for TBD
+* The author of the contracts also wrote every test, the reference model and the mutant list
+* The clone and factory design is new in this revision and has had no outside read at all. The earlier contract review looked at the constructor based version
 
-Under Foundry 1.3.5 one unrelated suite, `test/surface/reference/PooledBacked.t.sol`, fails in `setUp` on an address prediction. It fails the same way on `main` with that version and passes under 1.11.0. Premint does not touch it.
+Under Foundry 1.3.5 one unrelated suite, `test/surface/reference/PooledBacked.t.sol`, fails in `setUp` on an address prediction. It fails the same way on `main` with that version and passes under 1.11.0. TBD does not touch it.
 
 ### Gas, for orientation
 
 | Call | Gas |
 | --- | --- |
-| Deploy the `Premint` implementation, once | about 4.03 million |
-| Deploy the `PremintRenderer` implementation, once | about 1.35 million |
+| Deploy the `TBD` implementation, once | about 4.03 million |
+| Deploy the `TBDRenderer` implementation, once | about 1.35 million |
 | Deploy the factory, once | about 1.01 million |
 | `create`, per project: token and renderer | about 650k |
 | `activate` | about 47k |
@@ -168,15 +173,15 @@ These are call costs read from test traces plus the 21,000 base. Inside a test m
 | Medium, strict equality | `finalize` and `state`: `windowEnd == 0` | Intended. It is the "not activated" signal. `windowEnd` is written once, by `activate`, to a start plus a nonzero length |
 | Medium, unused return | Renderer `tokenURI` calls `token.ownerOf(id)` | Intended. The call is an existence check that reverts for a missing token |
 | Low, timestamp | Window, stream and notice comparisons | By design. A validator's few seconds of drift move an exit value by a few seconds of stream |
-| Low, missing zero check | `setRenderer`, `transferArtist` | Intended. Zero means the onchain fallback, and cancel the handover |
+| Low, missing zero check | `setRenderer`, `transferArtist`, the starting renderer in `initialize` | Intended. Zero means the onchain fallback, and cancel the handover |
 
 ### What was not done
 
 * No independent audit
 * No testnet or mainnet deployment
 * No symbolic proofs. The repository has a Halmos job for Surface V2 and nothing equivalent was written here
-* No frontend or indexer work. `packages/abi` and the generated docs do not know about Premint. `script/premint-abi.sh` exports the ABIs reproducibly for whoever wires that up
-* Slither is not wired into CI for Premint. The repository's static job filters to Surface V2 and pins its accepted findings by id. The run above was manual
+* No frontend or indexer work. `packages/abi` and the generated docs do not know about TBD. `script/tbd-abi.sh` exports the ABIs reproducibly for whoever wires that up
+* Slither is not wired into CI for TBD. The repository's static job filters to Surface V2 and pins its accepted findings by id. The run above was manual
 
 ## Found in review
 
@@ -190,7 +195,7 @@ The contract review on pull request #449, at commit `ebe50f9`. Each was a real g
 | Permanence was ambiguous | `freeze` fixed a pointer and `lock` fixed the stock renderer's inputs, under names that suggested either was final. The pointer could be frozen onto an address with no code. Clearing the artwork erased any sign it had been published | `freezeRenderer` and `lockArtwork`, with `rendererFrozen` and `artworkLocked`. `freezeRenderer` needs code at the renderer. `lockArtwork` needs an artwork. `firstPublishedAt` is set once and never cleared |
 | Deploy input could wrap | The script cast environment values to uint64 and uint16 before validation. An advance of 69536 bps deployed as 4000 | Checked casts that revert. Tests run the real environment parsing. The script prints the resolved terms before sending and verifies the deployed state after |
 
-Also fixed: a compiled Python file was tracked under `test/premint/reference/__pycache__`. It is removed and ignored.
+Also fixed: a compiled Python file was tracked under `test/tbd/reference/__pycache__`. It is removed and ignored.
 
 ## Changed after the review, at the owner's request
 
@@ -200,7 +205,7 @@ Not a finding. A product decision, made after the review.
 | --- | --- | --- |
 | The fee now applies to the public sale too | A fee on early copies only was easy to avoid: an early limit of one copy and a large cap paid a fee on one copy. It also meant the fee recipient earned on the raise and not on the project | `openPublic` fixes `publicFeePerToken` at the project's rate. `mintPublic` books it in `feeOwed` and credits the rest to `publicProceeds`. Holder escrow is untouched |
 | The fee rate is capped | The fee is set outside the artist's hands | `initialize` rejects `feeBps` above `MAX_FEE_BPS`, 10%. The factory enforces the same cap on its own setting |
-| A factory, with a replaceable implementation | Nothing onchain announced a new project, so PND could neither discover one nor tell its own from a copy with another fee recipient. The owner also wanted a way to ship a fixed or improved implementation without touching live projects | `PremintFactory`. Projects became minimal proxy clones, terms moved from `immutable` to storage written once in `initialize`. The owner can repoint the factory. Live projects cannot be changed by anyone |
+| A factory, with a replaceable implementation | Nothing onchain announced a new project, so PND could neither discover one nor tell its own from a copy with another fee recipient. The owner also wanted a way to ship a fixed or improved implementation without touching live projects | `TBDFactory`. Projects became minimal proxy clones, terms moved from `immutable` to storage written once in `initialize`. The owner can repoint the factory. Live projects cannot be changed by anyone |
 
 ## Found and fixed while building
 
@@ -260,7 +265,7 @@ These are properties of the design, not bugs. Each is a decision recorded in iss
 
 The mechanism follows FundingWorks v1 by TokenWorks as deployed in the Founding Patron campaign (`ripe0x/funding-works-ripe`, MIT). No code was copied. The holder side math is the same: the same refund formula, the same threshold and failed raise behaviour, the same remint split.
 
-| Founding Patron | Premint |
+| Founding Patron | TBD |
 | --- | --- |
 | Transfers locked behind an operator allowlist with epochs | Transfers free from mint |
 | Stream pushed to the creator inside every burn and remint, tracked by a checkpoint | Artist pulls a residual. No checkpoint and no settle ordering |

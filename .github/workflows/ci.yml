@@ -106,14 +106,14 @@ jobs:
           FOUNDRY_PROFILE: invariant
         run: forge test --match-path 'test/surface/v2/invariants/*'
 
-      - name: Premint lifecycle on a local node
-        run: bash script/test/e2e-premint-anvil.sh
+      - name: TBD lifecycle on a local node
+        run: bash script/test/e2e-tbd-anvil.sh
 
-      - name: Deep Premint invariants
+      - name: Deep TBD invariants
         env:
           FOUNDRY_PROFILE: invariant
           FOUNDRY_INVARIANT_FAIL_ON_REVERT: 'true'
-        run: forge test --match-path 'test/premint/invariants/*'
+        run: forge test --match-path 'test/tbd/invariants/*'
 
   contracts-static:
     runs-on: ubuntu-latest
@@ -208,8 +208,8 @@ jobs:
       - name: Mutate Surface v2 in an isolated copy
         run: python3 script/test/mutate-surface-v2.py --output /tmp/surface-v2-mutations.json
 
-      - name: Mutate Premint
-        run: python3 -I script/test/mutate-premint.py .
+      - name: Mutate TBD
+        run: python3 -I script/test/mutate-tbd.py .
 
   deployment-drift:
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'

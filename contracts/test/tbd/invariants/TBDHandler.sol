@@ -3,13 +3,13 @@ pragma solidity ^0.8.24;
 
 import {Test} from "forge-std/Test.sol";
 
-import {Premint} from "../../../src/premint/Premint.sol";
+import {TBD} from "../../../src/tbd/TBD.sol";
 
-/// @dev Drives a Premint through random sequences of every action and keeps
+/// @dev Drives a TBD through random sequences of every action and keeps
 ///      an independent copy of the ledger (the ghost model, a port of
-///      `reference/premint_model.py`). The invariant suite compares the two.
-contract PremintHandler is Test {
-    Premint public immutable p;
+///      `reference/tbd_model.py`). The invariant suite compares the two.
+contract TBDHandler is Test {
+    TBD public immutable p;
     address public immutable artist;
     address public immutable payout;
     address public immutable feeTo;
@@ -72,7 +72,7 @@ contract PremintHandler is Test {
     /// @dev Set if anything got into, or closed, a project the artist had not activated.
     bool public inactiveBreach;
 
-    constructor(Premint p_, address feeTo_) {
+    constructor(TBD p_, address feeTo_) {
         p = p_;
         deployer = msg.sender;
         artist = p_.artist();

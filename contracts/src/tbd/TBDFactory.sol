@@ -4,12 +4,12 @@ pragma solidity ^0.8.24;
 import {Ownable, Ownable2Step} from "openzeppelin-contracts/contracts/access/Ownable2Step.sol";
 import {Clones} from "openzeppelin-contracts/contracts/proxy/Clones.sol";
 
-import {Premint} from "./Premint.sol";
-import {PremintRenderer} from "./PremintRenderer.sol";
-import {IPremint} from "./interfaces/IPremint.sol";
+import {TBD} from "./TBD.sol";
+import {TBDRenderer} from "./TBDRenderer.sol";
+import {ITBD} from "./interfaces/ITBD.sol";
 
-/// @title PremintFactory
-/// @notice Creates Premint projects and is the one place that says which
+/// @title TBDFactory
+/// @notice Creates TBD projects and is the one place that says which
 ///         projects are PND's. One call clones the token and its stock
 ///         renderer, sets every term, wires the two together and announces
 ///         the project. Nothing can be minted until the named artist
@@ -25,7 +25,7 @@ import {IPremint} from "./interfaces/IPremint.sol";
 /// @dev    Trust: the owner picks the code that future projects run. A
 ///         collector can check any project with `implementationOf`, which is
 ///         recorded at creation and never changes.
-contract PremintFactory is Ownable2Step {
+contract TBDFactory is Ownable2Step {
     /// @notice Mirrors the cap the token enforces, so a fee the token would
     ///         refuse can never be set here.
     uint16 public constant MAX_FEE_BPS = 1_000;
@@ -88,7 +88,7 @@ contract PremintFactory is Ownable2Step {
     ///         current fee. Passing them is the caller's acknowledgement of
     ///         the fee, and means a fee change that lands first makes this
     ///         call revert, not go through at a rate the caller never saw.
-    function create(IPremint.Terms calldata t) external returns (address project, address renderer) {
+    function create(ITBD.Terms calldata t) external returns (address project, address renderer) {
         if (paused) revert FactoryPaused();
         if (t.feeRecipient != feeRecipient || t.feeBps != feeBps) revert FeeMismatch(feeRecipient, feeBps);
 
@@ -105,8 +105,8 @@ contract PremintFactory is Ownable2Step {
 
         // Both calls are to clones made above. Each either initializes fully
         // or reverts, which undoes everything here.
-        PremintRenderer(renderer).initialize(project);
-        Premint(project).initialize(t, renderer);
+        TBDRenderer(renderer).initialize(project);
+        TBD(project).initialize(t, renderer);
     }
 
     /// @notice True for a project this factory created.

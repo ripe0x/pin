@@ -4,14 +4,14 @@ pragma solidity ^0.8.24;
 import {IERC721Errors} from "openzeppelin-contracts/contracts/interfaces/draft-IERC6093.sol";
 import {Base64} from "solady/utils/Base64.sol";
 
-import {Premint} from "../../src/premint/Premint.sol";
-import {PremintRenderer} from "../../src/premint/PremintRenderer.sol";
-import {IPremint} from "../../src/premint/interfaces/IPremint.sol";
-import {PremintBase} from "./PremintBase.sol";
+import {TBD} from "../../src/tbd/TBD.sol";
+import {TBDRenderer} from "../../src/tbd/TBDRenderer.sol";
+import {ITBD} from "../../src/tbd/interfaces/ITBD.sol";
+import {TBDBase} from "./TBDBase.sol";
 
-contract PremintRendererTest is PremintBase {
-    Premint internal p;
-    PremintRenderer internal r;
+contract TBDRendererTest is TBDBase {
+    TBD internal p;
+    TBDRenderer internal r;
 
     event BatchMetadataUpdate(uint256 _fromTokenId, uint256 _toTokenId);
 
@@ -29,14 +29,14 @@ contract PremintRendererTest is PremintBase {
     // ── the token's pointer ─────────────────────────────────────────────────
 
     function test_setRenderer_onlyArtistEmitsAndDelegates() public {
-        Premint q = _deploy(_terms(300));
-        PremintRenderer r2 = _renderer(address(q));
+        TBD q = _deploy(_terms(300));
+        TBDRenderer r2 = _renderer(address(q));
         vm.prank(stranger);
-        vm.expectRevert(IPremint.NotArtist.selector);
+        vm.expectRevert(ITBD.NotArtist.selector);
         q.setRenderer(address(r2));
 
         vm.expectEmit();
-        emit IPremint.RendererSet(address(r2));
+        emit ITBD.RendererSet(address(r2));
         vm.expectEmit();
         emit BatchMetadataUpdate(0, type(uint256).max);
         vm.prank(artist);
@@ -50,7 +50,7 @@ contract PremintRendererTest is PremintBase {
 
     function test_setRenderer_canBeSwappedAndClearedUntilFrozen() public {
         _mintEach(p, 1);
-        PremintRenderer r2 = _renderer(address(p));
+        TBDRenderer r2 = _renderer(address(p));
         vm.startPrank(artist);
         r2.setArtwork("ipfs://two", "");
         p.setRenderer(address(r2));
@@ -62,19 +62,19 @@ contract PremintRendererTest is PremintBase {
 
     function test_freeze_locksThePointerForGood() public {
         vm.prank(stranger);
-        vm.expectRevert(IPremint.NotArtist.selector);
+        vm.expectRevert(ITBD.NotArtist.selector);
         p.freezeRenderer();
 
         vm.expectEmit();
-        emit IPremint.RendererFrozen(address(r));
+        emit ITBD.RendererFrozen(address(r));
         vm.prank(artist);
         p.freezeRenderer();
         assertTrue(p.rendererFrozen());
 
         vm.startPrank(artist);
-        vm.expectRevert(IPremint.RendererIsFrozen.selector);
+        vm.expectRevert(ITBD.RendererIsFrozen.selector);
         p.setRenderer(address(0));
-        vm.expectRevert(IPremint.RendererIsFrozen.selector);
+        vm.expectRevert(ITBD.RendererIsFrozen.selector);
         p.freezeRenderer();
         p.note("notes still work after freeze", "");
         vm.stopPrank();
@@ -82,9 +82,9 @@ contract PremintRendererTest is PremintBase {
     }
 
     function test_freeze_needsARenderer() public {
-        Premint q = _deploy(_terms(300));
+        TBD q = _deploy(_terms(300));
         vm.prank(artist);
-        vm.expectRevert(IPremint.NoRenderer.selector);
+        vm.expectRevert(ITBD.NoRenderer.selector);
         q.freezeRenderer();
     }
 
@@ -106,7 +106,7 @@ contract PremintRendererTest is PremintBase {
 
     function test_notifyMetadataUpdate_artistOrRendererOnly() public {
         vm.prank(stranger);
-        vm.expectRevert(IPremint.NotArtistOrRenderer.selector);
+        vm.expectRevert(ITBD.NotArtistOrRenderer.selector);
         p.notifyMetadataUpdate();
 
         vm.expectEmit(address(p));
@@ -123,8 +123,8 @@ contract PremintRendererTest is PremintBase {
     // ── the stock renderer ──────────────────────────────────────────────────
 
     function test_renderer_rejectsZeroToken() public {
-        PremintRenderer fresh = _rendererClone();
-        vm.expectRevert(PremintRenderer.ZeroToken.selector);
+        TBDRenderer fresh = _rendererClone();
+        vm.expectRevert(TBDRenderer.ZeroToken.selector);
         fresh.initialize(address(0));
     }
 
@@ -236,10 +236,10 @@ contract PremintRendererTest is PremintBase {
     }
 
     function test_renderer_escapesTheTokenName() public {
-        IPremint.Terms memory t = _terms(300);
+        ITBD.Terms memory t = _terms(300);
         t.name = 'the "work"';
-        Premint q = _deploy(t);
-        PremintRenderer r2 = _renderer(address(q));
+        TBD q = _deploy(t);
+        TBDRenderer r2 = _renderer(address(q));
         _mintEach(q, 1);
         assertEq(
             r2.tokenURI(1),
@@ -260,11 +260,11 @@ contract PremintRendererTest is PremintBase {
 
     function test_renderer_onlyTheTokensCurrentArtistCanEdit() public {
         vm.startPrank(stranger);
-        vm.expectRevert(PremintRenderer.NotArtist.selector);
+        vm.expectRevert(TBDRenderer.NotArtist.selector);
         r.setProject("x", "y");
-        vm.expectRevert(PremintRenderer.NotArtist.selector);
+        vm.expectRevert(TBDRenderer.NotArtist.selector);
         r.setArtwork("x", "y");
-        vm.expectRevert(PremintRenderer.NotArtist.selector);
+        vm.expectRevert(TBDRenderer.NotArtist.selector);
         r.lockArtwork();
         vm.stopPrank();
 
@@ -274,7 +274,7 @@ contract PremintRendererTest is PremintBase {
         vm.prank(next);
         p.acceptArtist();
         vm.prank(artist);
-        vm.expectRevert(PremintRenderer.NotArtist.selector);
+        vm.expectRevert(TBDRenderer.NotArtist.selector);
         r.setArtwork("x", "y");
         vm.prank(next);
         r.setArtwork("ipfs://by-next", "");
@@ -285,14 +285,14 @@ contract PremintRendererTest is PremintBase {
         vm.startPrank(artist);
         r.setArtwork("ipfs://final", "");
         vm.expectEmit();
-        emit PremintRenderer.ArtworkLocked("ipfs://final", "");
+        emit TBDRenderer.ArtworkLocked("ipfs://final", "");
         r.lockArtwork();
         assertTrue(r.artworkLocked());
-        vm.expectRevert(PremintRenderer.ArtworkIsLocked.selector);
+        vm.expectRevert(TBDRenderer.ArtworkIsLocked.selector);
         r.setArtwork("ipfs://other", "");
-        vm.expectRevert(PremintRenderer.ArtworkIsLocked.selector);
+        vm.expectRevert(TBDRenderer.ArtworkIsLocked.selector);
         r.setProject("x", "y");
-        vm.expectRevert(PremintRenderer.ArtworkIsLocked.selector);
+        vm.expectRevert(TBDRenderer.ArtworkIsLocked.selector);
         r.lockArtwork();
         vm.stopPrank();
         assertEq(r.image(), "ipfs://final");
@@ -300,14 +300,14 @@ contract PremintRendererTest is PremintBase {
 
     function test_renderer_settersPingTheTokenWhenCurrent() public {
         vm.expectEmit(address(r));
-        emit PremintRenderer.ArtworkSet("ipfs://art", "");
+        emit TBDRenderer.ArtworkSet("ipfs://art", "");
         vm.expectEmit(address(p));
         emit BatchMetadataUpdate(0, type(uint256).max);
         vm.prank(artist);
         r.setArtwork("ipfs://art", "");
 
         vm.expectEmit(address(r));
-        emit PremintRenderer.ProjectSet("d", "i");
+        emit TBDRenderer.ProjectSet("d", "i");
         vm.expectEmit(address(p));
         emit BatchMetadataUpdate(0, type(uint256).max);
         vm.prank(artist);
@@ -315,7 +315,7 @@ contract PremintRendererTest is PremintBase {
     }
 
     function test_renderer_settersStillWorkWhenNotCurrent() public {
-        PremintRenderer spare = _renderer(address(p));
+        TBDRenderer spare = _renderer(address(p));
         vm.recordLogs();
         vm.prank(artist);
         spare.setArtwork("ipfs://spare", ""); // the token rejects the ping, the setter must not revert
@@ -325,13 +325,13 @@ contract PremintRendererTest is PremintBase {
     // ── permanence: two separate locks ──────────────────────────────────────
 
     function test_freezeRenderer_needsCodeAtTheRenderer() public {
-        Premint q = _deploy(_terms(300));
+        TBD q = _deploy(_terms(300));
         vm.startPrank(artist);
-        vm.expectRevert(IPremint.NoRenderer.selector);
+        vm.expectRevert(ITBD.NoRenderer.selector);
         q.freezeRenderer();
         // An address with no code would break tokenURI forever once frozen.
         q.setRenderer(makeAddr("not a contract"));
-        vm.expectRevert(IPremint.NoRenderer.selector);
+        vm.expectRevert(ITBD.NoRenderer.selector);
         q.freezeRenderer();
         assertFalse(q.rendererFrozen());
         q.setRenderer(address(_renderer(address(q))));
@@ -351,7 +351,7 @@ contract PremintRendererTest is PremintBase {
         assertTrue(r.artworkLocked());
         assertFalse(p.rendererFrozen());
 
-        PremintRenderer other = _renderer(address(p));
+        TBDRenderer other = _renderer(address(p));
         other.setArtwork("ipfs://something-else", "");
         p.setRenderer(address(other));
         vm.stopPrank();
@@ -385,11 +385,11 @@ contract PremintRendererTest is PremintBase {
         string memory before = p.tokenURI(1);
         string memory collection = p.contractURI();
 
-        vm.expectRevert(PremintRenderer.ArtworkIsLocked.selector);
+        vm.expectRevert(TBDRenderer.ArtworkIsLocked.selector);
         r.setArtwork("ipfs://other", "");
-        vm.expectRevert(PremintRenderer.ArtworkIsLocked.selector);
+        vm.expectRevert(TBDRenderer.ArtworkIsLocked.selector);
         r.setProject("other", "other");
-        vm.expectRevert(IPremint.RendererIsFrozen.selector);
+        vm.expectRevert(ITBD.RendererIsFrozen.selector);
         p.setRenderer(address(0));
 
         uint64 notes = p.noteCount();
@@ -413,14 +413,14 @@ contract PremintRendererTest is PremintBase {
     function test_lockArtwork_needsAnArtwork() public {
         vm.startPrank(artist);
         r.setProject("a project", "ipfs://card");
-        vm.expectRevert(PremintRenderer.NotPublished.selector);
+        vm.expectRevert(TBDRenderer.NotPublished.selector);
         r.lockArtwork();
         assertFalse(r.artworkLocked());
 
         // Published then cleared is pending again, so it cannot be locked.
         r.setArtwork("ipfs://art", "");
         r.setArtwork("", "");
-        vm.expectRevert(PremintRenderer.NotPublished.selector);
+        vm.expectRevert(TBDRenderer.NotPublished.selector);
         r.lockArtwork();
 
         // An animation alone counts as an artwork.

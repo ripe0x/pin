@@ -4,21 +4,21 @@ pragma solidity ^0.8.24;
 import {StdInvariant} from "forge-std/StdInvariant.sol";
 import {console2} from "forge-std/console2.sol";
 
-import {Premint} from "../../../src/premint/Premint.sol";
-import {PremintFactory} from "../../../src/premint/PremintFactory.sol";
-import {PremintRenderer} from "../../../src/premint/PremintRenderer.sol";
-import {IPremint} from "../../../src/premint/interfaces/IPremint.sol";
-import {PremintBase} from "../PremintBase.sol";
-import {PremintHandler} from "./PremintHandler.sol";
+import {TBD} from "../../../src/tbd/TBD.sol";
+import {TBDFactory} from "../../../src/tbd/TBDFactory.sol";
+import {TBDRenderer} from "../../../src/tbd/TBDRenderer.sol";
+import {ITBD} from "../../../src/tbd/interfaces/ITBD.sol";
+import {TBDBase} from "../TBDBase.sol";
+import {TBDHandler} from "./TBDHandler.sol";
 
 /// @notice The invariants from issue #448, checked after every step of
 ///         random action sequences, against an independent ledger model.
 ///         Three concrete suites below run it under different terms.
-abstract contract PremintInvariantsBase is StdInvariant, PremintBase {
-    Premint internal p;
-    PremintHandler internal handler;
+abstract contract TBDInvariantsBase is StdInvariant, TBDBase {
+    TBD internal p;
+    TBDHandler internal handler;
 
-    function _config() internal view virtual returns (IPremint.Terms memory);
+    function _config() internal view virtual returns (ITBD.Terms memory);
 
     /// @dev Early mints to make before the random run starts. Zero leaves
     ///      the window open so the run explores the raise itself.
@@ -32,45 +32,44 @@ abstract contract PremintInvariantsBase is StdInvariant, PremintBase {
     }
 
     /// @dev The terms as created, to compare against after every call.
-    IPremint.Terms internal created;
+    ITBD.Terms internal created;
 
     function setUp() public {
         created = _config();
         if (_startInactive()) {
             // The inactive suite is created through a real factory, the way
             // a project reaches mainnet.
-            IPremint.Terms memory t = _config();
-            PremintFactory factory = new PremintFactory(
-                address(this), address(new Premint()), address(new PremintRenderer()), t.feeRecipient, t.feeBps
-            );
+            ITBD.Terms memory t = _config();
+            TBDFactory factory =
+                new TBDFactory(address(this), address(new TBD()), address(new TBDRenderer()), t.feeRecipient, t.feeBps);
             (address project,) = factory.create(t);
-            p = Premint(project);
+            p = TBD(project);
         } else {
             p = _deploy(_config());
         }
-        handler = new PremintHandler(p, feeTo);
+        handler = new TBDHandler(p, feeTo);
         uint256 n = _prefund();
         if (n != 0) handler.prefund(n);
 
         bytes4[] memory selectors = new bytes4[](18);
-        selectors[0] = PremintHandler.warp.selector;
-        selectors[1] = PremintHandler.warpWindow.selector;
-        selectors[2] = PremintHandler.warpToEnd.selector;
-        selectors[3] = PremintHandler.closeWindow.selector;
-        selectors[4] = PremintHandler.mint.selector;
-        selectors[5] = PremintHandler.finalize.selector;
-        selectors[6] = PremintHandler.refund.selector;
-        selectors[7] = PremintHandler.exit.selector;
-        selectors[8] = PremintHandler.remint.selector;
-        selectors[9] = PremintHandler.claim.selector;
-        selectors[10] = PremintHandler.claimFee.selector;
-        selectors[11] = PremintHandler.lastCall.selector;
-        selectors[12] = PremintHandler.openPublic.selector;
-        selectors[13] = PremintHandler.mintPublic.selector;
-        selectors[14] = PremintHandler.transfer.selector;
-        selectors[15] = PremintHandler.note.selector;
-        selectors[16] = PremintHandler.activate.selector;
-        selectors[17] = PremintHandler.probeInactive.selector;
+        selectors[0] = TBDHandler.warp.selector;
+        selectors[1] = TBDHandler.warpWindow.selector;
+        selectors[2] = TBDHandler.warpToEnd.selector;
+        selectors[3] = TBDHandler.closeWindow.selector;
+        selectors[4] = TBDHandler.mint.selector;
+        selectors[5] = TBDHandler.finalize.selector;
+        selectors[6] = TBDHandler.refund.selector;
+        selectors[7] = TBDHandler.exit.selector;
+        selectors[8] = TBDHandler.remint.selector;
+        selectors[9] = TBDHandler.claim.selector;
+        selectors[10] = TBDHandler.claimFee.selector;
+        selectors[11] = TBDHandler.lastCall.selector;
+        selectors[12] = TBDHandler.openPublic.selector;
+        selectors[13] = TBDHandler.mintPublic.selector;
+        selectors[14] = TBDHandler.transfer.selector;
+        selectors[15] = TBDHandler.note.selector;
+        selectors[16] = TBDHandler.activate.selector;
+        selectors[17] = TBDHandler.probeInactive.selector;
         targetContract(address(handler));
         targetSelector(StdInvariant.FuzzSelector({addr: address(handler), selectors: selectors}));
     }
@@ -94,7 +93,7 @@ abstract contract PremintInvariantsBase is StdInvariant, PremintBase {
     ///      sequence of calls changes one. Only `cap` moves, once, and only
     ///      in uncapped mode at a funded finalize.
     function invariant_termsNeverChange() public view {
-        IPremint.Terms memory t = created;
+        ITBD.Terms memory t = created;
         assertEq(p.name(), t.name, "name");
         assertEq(p.symbol(), t.symbol, "symbol");
         assertEq(p.feeRecipient(), t.feeRecipient, "feeRecipient");
@@ -273,8 +272,8 @@ abstract contract PremintInvariantsBase is StdInvariant, PremintBase {
 
 /// @dev The issue fixture, already funded with 12 early copies: capped 20
 ///      of 30, fee 3%, 14 day notice. Explores the stream and the sale.
-contract PremintInvariantsFixtureTest is PremintInvariantsBase {
-    function _config() internal view override returns (IPremint.Terms memory) {
+contract TBDInvariantsFixtureTest is TBDInvariantsBase {
+    function _config() internal view override returns (ITBD.Terms memory) {
         return _terms(300);
     }
 
@@ -285,8 +284,8 @@ contract PremintInvariantsFixtureTest is PremintInvariantsBase {
 
 /// @dev The same fixture from an open window: explores the raise itself,
 ///      sellout, and the handoff into the stream.
-contract PremintInvariantsFromWindowTest is PremintInvariantsBase {
-    function _config() internal view override returns (IPremint.Terms memory t) {
+contract TBDInvariantsFromWindowTest is TBDInvariantsBase {
+    function _config() internal view override returns (ITBD.Terms memory t) {
         t = _terms(300);
         t.minCopies = 2;
         t.windowLength = 1 hours;
@@ -297,8 +296,8 @@ contract PremintInvariantsFromWindowTest is PremintInvariantsBase {
 /// @dev Uncapped window, no fee, the shortest notice allowed, an odd
 ///      stream length and an ugly price, so rounding and a last call that
 ///      cuts the stream as hard as the contract permits get exercised.
-contract PremintInvariantsUncappedTest is PremintInvariantsBase {
-    function _config() internal view override returns (IPremint.Terms memory t) {
+contract TBDInvariantsUncappedTest is TBDInvariantsBase {
+    function _config() internal view override returns (ITBD.Terms memory t) {
         t = _terms(0);
         t.earlyPrice = 333333333333333340;
         t.minPublicPrice = 400000000000000001;
@@ -319,8 +318,8 @@ contract PremintInvariantsUncappedTest is PremintInvariantsBase {
 
 /// @dev Edition entirely early, a wallet limit, a 2.5% fee on a tiny price,
 ///      and a notice longer than the stream (last call cannot move the end).
-contract PremintInvariantsAllEarlyTest is PremintInvariantsBase {
-    function _config() internal view override returns (IPremint.Terms memory t) {
+contract TBDInvariantsAllEarlyTest is TBDInvariantsBase {
+    function _config() internal view override returns (ITBD.Terms memory t) {
         t = _terms(250);
         t.earlyPrice = 10_001;
         t.minPublicPrice = 10_001;
@@ -341,8 +340,8 @@ contract PremintInvariantsAllEarlyTest is PremintInvariantsBase {
 
 /// @dev Starts before the artist has activated, with a scheduled start in
 ///      the future. Explores consent, a late activation, and the raise.
-contract PremintInvariantsFromInactiveTest is PremintInvariantsBase {
-    function _config() internal view override returns (IPremint.Terms memory t) {
+contract TBDInvariantsFromInactiveTest is TBDInvariantsBase {
+    function _config() internal view override returns (ITBD.Terms memory t) {
         t = _terms(300);
         t.minCopies = 2;
         t.windowStart = uint64(block.timestamp + 2 days);
@@ -357,8 +356,8 @@ contract PremintInvariantsFromInactiveTest is PremintInvariantsBase {
 
 /// @dev A raise that fails: a minimum the window cannot reach. Explores
 ///      refunds, single and batched, with transfers in between.
-contract PremintInvariantsFailedRaiseTest is PremintInvariantsBase {
-    function _config() internal view override returns (IPremint.Terms memory t) {
+contract TBDInvariantsFailedRaiseTest is TBDInvariantsBase {
+    function _config() internal view override returns (ITBD.Terms memory t) {
         t = _terms(300);
         t.minCopies = 20;
         t.windowLength = 1 hours;

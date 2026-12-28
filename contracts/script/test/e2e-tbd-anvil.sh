@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# Premint lifecycle against a local Anvil node, through the real deploy
+# TBD lifecycle against a local Anvil node, through the real deploy
 # scripts, the real factory and real transactions. Never points at a public RPC and uses
 # Anvil's unlocked accounts, so no key enters argv.
 #
-#   bash script/test/e2e-premint-anvil.sh
+#   bash script/test/e2e-tbd-anvil.sh
 set -euo pipefail
 
 cd "$(dirname "$0")/../.."
@@ -33,10 +33,10 @@ TMP="$(mktemp -d)"
 ANVIL_PID=""
 cleanup() {
   if [ -n "$ANVIL_PID" ]; then kill "$ANVIL_PID" 2>/dev/null || true; fi
-  rm -rf "$TMP" broadcast/DeployPremint.s.sol/31337 broadcast/DeployPremintFactory.s.sol/31337
+  rm -rf "$TMP" broadcast/DeployTBD.s.sol/31337 broadcast/DeployTBDFactory.s.sol/31337
 }
 trap cleanup EXIT
-fail() { echo "e2e-premint: $*" >&2; exit 1; }
+fail() { echo "e2e-tbd: $*" >&2; exit 1; }
 eq() { [ "$1" = "$2" ] || fail "$3: got $1, expected $2"; }
 call() { cast call "$1" "$2" "${@:3}" --rpc-url "$RPC" | cut -d ' ' -f 1; }
 balance() { cast balance "$1" --rpc-url "$RPC"; }
@@ -74,22 +74,22 @@ eq "$(cast chain-id --rpc-url "$RPC")" 31337 "Anvil chain"
 
 # The factory first, through its own script: 3% fee, a separate owner.
 deploy_factory() {
-  env PREMINT_FACTORY_OWNER="$FACTORY_OWNER" PREMINT_FEE_RECIPIENT="$FEE_TO" PREMINT_FEE_BPS=300 "$@" \
-    forge script script/DeployPremintFactory.s.sol --rpc-url "$RPC" --broadcast --unlocked --sender "$PND_DEPLOYER"
+  env TBD_FACTORY_OWNER="$FACTORY_OWNER" TBD_FEE_RECIPIENT="$FEE_TO" TBD_FEE_BPS=300 "$@" \
+    forge script script/DeployTBDFactory.s.sol --rpc-url "$RPC" --broadcast --unlocked --sender "$PND_DEPLOYER"
 }
 PND_NONCE="$(cast nonce "$PND_DEPLOYER" --rpc-url "$RPC")"
 # 65836 bps would wrap to 300. A fee above the cap and a missing recipient are refused too.
-if deploy_factory PREMINT_FEE_BPS=65836 >"$TMP/fbad1.log" 2>&1; then fail "an oversized factory fee was accepted"; fi
+if deploy_factory TBD_FEE_BPS=65836 >"$TMP/fbad1.log" 2>&1; then fail "an oversized factory fee was accepted"; fi
 grep -q 'ValueOutOfRange' "$TMP/fbad1.log" || { cat "$TMP/fbad1.log" >&2; fail "oversized factory fee: wrong failure"; }
-if deploy_factory PREMINT_FEE_BPS=1001 >"$TMP/fbad2.log" 2>&1; then fail "a fee above the cap was accepted"; fi
-if deploy_factory -u PREMINT_FEE_RECIPIENT >"$TMP/fbad3.log" 2>&1; then fail "a missing fee recipient was accepted"; fi
+if deploy_factory TBD_FEE_BPS=1001 >"$TMP/fbad2.log" 2>&1; then fail "a fee above the cap was accepted"; fi
+if deploy_factory -u TBD_FEE_RECIPIENT >"$TMP/fbad3.log" 2>&1; then fail "a missing fee recipient was accepted"; fi
 eq "$(cast nonce "$PND_DEPLOYER" --rpc-url "$RPC")" "$PND_NONCE" "failed factory deploys sent nothing"
 
 deploy_factory >"$TMP/factory.log" 2>&1 || { cat "$TMP/factory.log" >&2; fail "factory deploy script failed"; }
 grep -q 'settings verified against chain state' "$TMP/factory.log" || fail "the factory script did not verify its settings"
 logged() { grep -E "^ *$2: 0x" "$1" | tail -1 | grep -oE '0x[0-9a-fA-F]{40}'; }
-FACTORY="$(cast to-check-sum-address "$(logged "$TMP/factory.log" 'PremintFactory')")"
-IMPL="$(cast to-check-sum-address "$(logged "$TMP/factory.log" 'Premint implementation')")"
+FACTORY="$(cast to-check-sum-address "$(logged "$TMP/factory.log" 'TBDFactory')")"
+IMPL="$(cast to-check-sum-address "$(logged "$TMP/factory.log" 'TBD implementation')")"
 eq "$(call "$FACTORY" 'owner()(address)')" "$FACTORY_OWNER" "factory owner"
 eq "$(call "$FACTORY" 'implementation()(address)')" "$IMPL" "factory implementation"
 eq "$(call "$FACTORY" 'feeRecipient()(address)')" "$FEE_TO" "factory fee recipient"
@@ -102,25 +102,25 @@ eq "$(call "$FACTORY" 'isProject(address)(bool)' "$IMPL")" false "the implementa
 # the factory. These are the terms used below: 5 early of cap 8, minimum 3,
 # one hour window, thirty day stream, seven day notice, advance 40%.
 deploy_env() {
-  env PREMINT_FACTORY="$FACTORY" PREMINT_NAME="Future Work" PREMINT_SYMBOL=FUTURE PREMINT_ARTIST="$ARTIST" \
-    PREMINT_PAYOUT="$PAYOUT" PREMINT_EARLY_PRICE="$PRICE" \
-    PREMINT_MIN_PUBLIC_PRICE=100000000000000000 PREMINT_MIN_COPIES=3 PREMINT_EARLY_LIMIT=5 PREMINT_CAP=8 \
-    PREMINT_WINDOW_LENGTH=3600 PREMINT_STREAM_LENGTH=2592000 PREMINT_NOTICE_LENGTH=604800 \
-    PREMINT_ADVANCE_BPS=4000 PREMINT_ROYALTY_BPS=500 "$@"
+  env TBD_FACTORY="$FACTORY" TBD_NAME="Future Work" TBD_SYMBOL=FUTURE TBD_ARTIST="$ARTIST" \
+    TBD_PAYOUT="$PAYOUT" TBD_EARLY_PRICE="$PRICE" \
+    TBD_MIN_PUBLIC_PRICE=100000000000000000 TBD_MIN_COPIES=3 TBD_EARLY_LIMIT=5 TBD_CAP=8 \
+    TBD_WINDOW_LENGTH=3600 TBD_STREAM_LENGTH=2592000 TBD_NOTICE_LENGTH=604800 \
+    TBD_ADVANCE_BPS=4000 TBD_ROYALTY_BPS=500 "$@"
 }
 deploy() {
-  deploy_env "$@" forge script script/DeployPremint.s.sol --rpc-url "$RPC" --broadcast --unlocked --sender "$DEPLOYER"
+  deploy_env "$@" forge script script/DeployTBD.s.sol --rpc-url "$RPC" --broadcast --unlocked --sender "$DEPLOYER"
 }
 NONCE="$(cast nonce "$DEPLOYER" --rpc-url "$RPC")"
 
 # Bad input fails closed: nothing is sent. 69536 bps would wrap to 4000 if
 # the script cut it down to sixteen bits. A notice under the floor, a public
 # floor under the early price and a missing notice are refused too.
-if deploy PREMINT_ADVANCE_BPS=69536 >"$TMP/bad1.log" 2>&1; then fail "an oversized advance was accepted"; fi
+if deploy TBD_ADVANCE_BPS=69536 >"$TMP/bad1.log" 2>&1; then fail "an oversized advance was accepted"; fi
 grep -q 'ValueOutOfRange' "$TMP/bad1.log" || { cat "$TMP/bad1.log" >&2; fail "oversized advance: wrong failure"; }
-if deploy PREMINT_NOTICE_LENGTH=0 >"$TMP/bad2.log" 2>&1; then fail "a zero notice was accepted"; fi
-if deploy PREMINT_MIN_PUBLIC_PRICE=49999999999999999 >"$TMP/bad3.log" 2>&1; then fail "a floor under the early price was accepted"; fi
-if deploy_env -u PREMINT_NOTICE_LENGTH forge script script/DeployPremint.s.sol --rpc-url "$RPC" --broadcast --unlocked \
+if deploy TBD_NOTICE_LENGTH=0 >"$TMP/bad2.log" 2>&1; then fail "a zero notice was accepted"; fi
+if deploy TBD_MIN_PUBLIC_PRICE=49999999999999999 >"$TMP/bad3.log" 2>&1; then fail "a floor under the early price was accepted"; fi
+if deploy_env -u TBD_NOTICE_LENGTH forge script script/DeployTBD.s.sol --rpc-url "$RPC" --broadcast --unlocked \
   --sender "$DEPLOYER" >"$TMP/bad4.log" 2>&1; then fail "a missing notice was accepted"; fi
 eq "$(cast nonce "$DEPLOYER" --rpc-url "$RPC")" "$NONCE" "failed creates sent nothing"
 eq "$(call "$FACTORY" 'projectCount()(uint256)')" 0 "failed creates made no project"
@@ -132,8 +132,8 @@ grep -q 'fee (bps, from the factory): 300' "$TMP/deploy.log" || fail "the script
 grep -q "payout (artist claims and royalties): $PAYOUT" "$TMP/deploy.log" || fail "the script did not print the payout"
 grep -q 'terms verified against chain state' "$TMP/deploy.log" || fail "the script did not verify the deployed terms"
 grep -q 'NOT ACTIVE' "$TMP/deploy.log" || fail "the script did not say the project is inactive"
-TOKEN="$(cast to-check-sum-address "$(logged "$TMP/deploy.log" 'Premint')")"
-RENDERER="$(cast to-check-sum-address "$(logged "$TMP/deploy.log" 'PremintRenderer')")"
+TOKEN="$(cast to-check-sum-address "$(logged "$TMP/deploy.log" 'TBD')")"
+RENDERER="$(cast to-check-sum-address "$(logged "$TMP/deploy.log" 'TBDRenderer')")"
 eq "$(call "$FACTORY" 'isProject(address)(bool)' "$TOKEN")" true "the factory knows the project"
 eq "$(call "$FACTORY" 'implementationOf(address)(address)' "$TOKEN")" "$IMPL" "recorded implementation"
 # A project is a 45 byte minimal proxy that hard codes its implementation.
@@ -270,7 +270,7 @@ eq "$(call "$TOKEN" 'noteCount()(uint64)')" 2 "notes still work"
 # changes the fee. Neither reaches the project above.
 reverts_as "$DEPLOYER" "$FACTORY" 'setImplementation(address)' "$RENDERER"
 reverts_as "$DEPLOYER" "$FACTORY" 'setFee(address,uint16)' "$DEPLOYER" 1000
-forge create src/premint/Premint.sol:Premint --rpc-url "$RPC" --unlocked --from "$PND_DEPLOYER" --broadcast >"$TMP/impl2.log" 2>&1 ||
+forge create src/tbd/TBD.sol:TBD --rpc-url "$RPC" --unlocked --from "$PND_DEPLOYER" --broadcast >"$TMP/impl2.log" 2>&1 ||
   { cat "$TMP/impl2.log" >&2; fail "second implementation deploy failed"; }
 IMPL2="$(cast to-check-sum-address "$(grep -E 'Deployed to:' "$TMP/impl2.log" | grep -oE '0x[0-9a-fA-F]{40}')")"
 send_as "$FACTORY_OWNER" "$FACTORY" 'setImplementation(address)' "$IMPL2"
@@ -281,7 +281,7 @@ eq "$(call "$FACTORY" 'implementationOf(address)(address)' "$TOKEN")" "$IMPL" "t
 eq "$(call "$TOKEN" 'feeBps()(uint16)')" 300 "the existing project keeps its fee"
 eq "$(call "$TOKEN" 'totalSupply()(uint256)')" 7 "the existing project still answers"
 deploy >"$TMP/deploy2.log" 2>&1 || { cat "$TMP/deploy2.log" >&2; fail "second create failed"; }
-TOKEN2="$(cast to-check-sum-address "$(logged "$TMP/deploy2.log" 'Premint')")"
+TOKEN2="$(cast to-check-sum-address "$(logged "$TMP/deploy2.log" 'TBD')")"
 eq "$(call "$FACTORY" 'implementationOf(address)(address)' "$TOKEN2")" "$IMPL2" "a new project uses the new implementation"
 eq "$(call "$TOKEN2" 'feeBps()(uint16)')" 500 "a new project carries the new fee"
 eq "$(call "$FACTORY" 'projectCount()(uint256)')" 2 "two projects"
@@ -290,4 +290,4 @@ send_as "$FACTORY_OWNER" "$FACTORY" 'setPaused(bool)' true
 if deploy >"$TMP/deploy3.log" 2>&1; then fail "a paused factory created a project"; fi
 eq "$(call "$FACTORY" 'projectCount()(uint256)')" 2 "still two projects"
 
-echo "e2e-premint: ok"
+echo "e2e-tbd: ok"

@@ -5,10 +5,10 @@ import {Initializable} from "openzeppelin-contracts/contracts/proxy/utils/Initia
 import {Base64} from "solady/utils/Base64.sol";
 import {LibString} from "solady/utils/LibString.sol";
 
-import {IPremintRenderer} from "./interfaces/IPremintRenderer.sol";
+import {ITBDRenderer} from "./interfaces/ITBDRenderer.sol";
 
-/// @dev The slice of Premint this renderer reads.
-interface IPremintToken {
+/// @dev The slice of TBD this renderer reads.
+interface ITBDToken {
     function artist() external view returns (address);
     function name() external view returns (string memory);
     function ownerOf(uint256 tokenId) external view returns (address);
@@ -16,8 +16,8 @@ interface IPremintToken {
     function notifyMetadataUpdate() external;
 }
 
-/// @title PremintRenderer
-/// @notice Stock renderer for one Premint token. Before the artwork is set
+/// @title TBDRenderer
+/// @notice Stock renderer for one TBD token. Before the artwork is set
 ///         every copy shows the project card. After, every live copy shows
 ///         the artwork. Name, id and early status are assembled onchain, so
 ///         copies are numbered without per token files.
@@ -31,9 +31,9 @@ interface IPremintToken {
 ///         the token keeps using this renderer. Only both together make the
 ///         output final, and then only as far as the media the URIs point
 ///         to is itself permanent.
-contract PremintRenderer is Initializable, IPremintRenderer {
+contract TBDRenderer is Initializable, ITBDRenderer {
     /// @notice The one token this renderer serves. Set once in `initialize`.
-    IPremintToken public token;
+    ITBDToken public token;
 
     /// @notice Shown on every copy and on the collection.
     string public description;
@@ -74,7 +74,7 @@ contract PremintRenderer is Initializable, IPremintRenderer {
     ///         transaction that creates the clone.
     function initialize(address token_) external initializer {
         if (token_ == address(0)) revert ZeroToken();
-        token = IPremintToken(token_);
+        token = ITBDToken(token_);
     }
 
     /// @notice Set what copies show while the artwork is pending.

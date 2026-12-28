@@ -1,16 +1,16 @@
 // SPDX-License-Identifier: GPL-3.0
 pragma solidity ^0.8.24;
 
-import {Premint} from "../../src/premint/Premint.sol";
-import {IPremint} from "../../src/premint/interfaces/IPremint.sol";
-import {PremintBase} from "./PremintBase.sol";
-import {Reenterer} from "./mocks/PremintMocks.sol";
+import {TBD} from "../../src/tbd/TBD.sol";
+import {ITBD} from "../../src/tbd/interfaces/ITBD.sol";
+import {TBDBase} from "./TBDBase.sol";
+import {Reenterer} from "./mocks/TBDMocks.sol";
 
 /// @notice Every function that sends ETH hands control to the receiver.
 ///         These tests reenter from that callback and check the guard holds
 ///         and the ledger is untouched by the attempt.
-contract PremintReentrancyTest is PremintBase {
-    Premint internal p;
+contract TBDReentrancyTest is TBDBase {
+    TBD internal p;
     Reenterer internal bad;
     bytes4 internal constant GUARD = bytes4(keccak256("ReentrancyGuardReentrantCall()"));
 
@@ -22,7 +22,7 @@ contract PremintReentrancyTest is PremintBase {
 
     /// @dev The attacker mints ids 1 and 2, ten holders mint the rest.
     function _fundWithAttacker() internal returns (uint256 t0) {
-        bad.run{value: 2 * PRICE}(abi.encodeCall(Premint.mint, (2)));
+        bad.run{value: 2 * PRICE}(abi.encodeCall(TBD.mint, (2)));
         for (uint256 i = 3; i <= 12; i++) {
             address h = _holder(i);
             vm.deal(h, PRICE);
@@ -42,7 +42,7 @@ contract PremintReentrancyTest is PremintBase {
 
     function test_mint_makesNoCallback() public {
         // a contract with no ERC721 receiver hook can mint: _mint is used on purpose
-        bad.run{value: PRICE}(abi.encodeCall(Premint.mint, (1)));
+        bad.run{value: PRICE}(abi.encodeCall(TBD.mint, (1)));
         assertEq(p.ownerOf(1), address(bad));
         assertFalse(bad.tried());
     }
@@ -54,8 +54,8 @@ contract PremintReentrancyTest is PremintBase {
         uint256 heldBefore = p.held();
         uint256 balBefore = address(bad).balance;
 
-        bad.arm(abi.encodeCall(Premint.exit, (2)), 0);
-        bad.run(abi.encodeCall(Premint.exit, (1)));
+        bad.arm(abi.encodeCall(TBD.exit, (2)), 0);
+        bad.run(abi.encodeCall(TBD.exit, (1)));
 
         _assertBlocked();
         assertEq(address(bad).balance - balBefore, value, "paid exactly once");
@@ -70,12 +70,12 @@ contract PremintReentrancyTest is PremintBase {
         p.setPayout(address(bad));
         vm.warp(t0 + 30 days);
 
-        bad.arm(abi.encodeCall(Premint.claim, ()), 0);
-        bad.run(abi.encodeCall(Premint.exit, (1)));
+        bad.arm(abi.encodeCall(TBD.claim, ()), 0);
+        bad.run(abi.encodeCall(TBD.exit, (1)));
         _assertBlocked();
 
-        bad.arm(abi.encodeCall(Premint.remint, ()), PRICE);
-        bad.run(abi.encodeCall(Premint.exit, (2)));
+        bad.arm(abi.encodeCall(TBD.remint, ()), PRICE);
+        bad.run(abi.encodeCall(TBD.exit, (2)));
         _assertBlocked();
         assertEq(p.liveEarly(), 10, "no remint slipped through");
     }
@@ -85,22 +85,22 @@ contract PremintReentrancyTest is PremintBase {
         vm.prank(artist);
         p.openPublic(FLOOR);
         vm.warp(t0 + 30 days);
-        bad.arm(abi.encodeCall(Premint.mintPublic, (1)), FLOOR);
-        bad.run(abi.encodeCall(Premint.exit, (1)));
+        bad.arm(abi.encodeCall(TBD.mintPublic, (1)), FLOOR);
+        bad.run(abi.encodeCall(TBD.exit, (1)));
         _assertBlocked();
         assertEq(p.livePublic(), 0, "no public mint slipped through");
     }
 
     function test_refund_cannotReenterRefundBatch() public {
-        bad.run{value: 2 * PRICE}(abi.encodeCall(Premint.mint, (2)));
+        bad.run{value: 2 * PRICE}(abi.encodeCall(TBD.mint, (2)));
         vm.warp(uint256(p.windowEnd()) + 1);
         p.finalize();
         uint256 balBefore = address(bad).balance;
 
         uint256[] memory ids = new uint256[](1);
         ids[0] = 2;
-        bad.arm(abi.encodeCall(Premint.refundBatch, (ids)), 0);
-        bad.run(abi.encodeCall(Premint.refund, (1)));
+        bad.arm(abi.encodeCall(TBD.refundBatch, (ids)), 0);
+        bad.run(abi.encodeCall(TBD.refund, (1)));
 
         _assertBlocked();
         assertEq(address(bad).balance - balBefore, PRICE, "one refund, not two");
@@ -108,13 +108,13 @@ contract PremintReentrancyTest is PremintBase {
     }
 
     function test_refundBatch_cannotReenterRefund() public {
-        bad.run{value: 2 * PRICE}(abi.encodeCall(Premint.mint, (2)));
+        bad.run{value: 2 * PRICE}(abi.encodeCall(TBD.mint, (2)));
         vm.warp(uint256(p.windowEnd()) + 1);
         p.finalize();
         assertTrue(p.failed());
         uint256 balBefore = address(bad).balance;
 
-        bad.arm(abi.encodeCall(Premint.refund, (2)), 0);
+        bad.arm(abi.encodeCall(TBD.refund, (2)), 0);
         uint256[] memory ids = new uint256[](1);
         ids[0] = 1;
         p.refundBatch(ids);
@@ -133,14 +133,14 @@ contract PremintReentrancyTest is PremintBase {
         uint256 owed = p.claimable();
         uint256 balBefore = address(bad).balance;
 
-        bad.arm(abi.encodeCall(Premint.claim, ()), 0);
+        bad.arm(abi.encodeCall(TBD.claim, ()), 0);
         p.claim();
         _assertBlocked();
         assertEq(address(bad).balance - balBefore, owed, "claimed once");
         assertEq(p.claimable(), 0);
 
         vm.warp(t0 + 60 days);
-        bad.arm(abi.encodeCall(Premint.exit, (1)), 0);
+        bad.arm(abi.encodeCall(TBD.exit, (1)), 0);
         p.claim();
         _assertBlocked();
         assertEq(p.ownerOf(1), address(bad));
@@ -149,13 +149,13 @@ contract PremintReentrancyTest is PremintBase {
     function test_claimFee_cannotReenter() public {
         // the fee recipient is fixed at deploy, so it exists before the token
         Reenterer r = new Reenterer(address(0));
-        IPremint.Terms memory t = _terms(300);
+        ITBD.Terms memory t = _terms(300);
         t.feeRecipient = address(r);
-        Premint q = _deploy(t);
+        TBD q = _deploy(t);
         r.retarget(address(q));
         _fund(q, 12);
 
-        r.arm(abi.encodeCall(Premint.claimFee, ()), 0);
+        r.arm(abi.encodeCall(TBD.claimFee, ()), 0);
         q.claimFee();
         assertTrue(r.tried());
         assertFalse(r.innerOk());
@@ -172,7 +172,7 @@ contract PremintReentrancyTest is PremintBase {
 
         // transfers are not guarded and need not be: they change no ledger value
         bad.arm(abi.encodeWithSignature("transferFrom(address,address,uint256)", address(bad), stranger, 2), 0);
-        bad.run(abi.encodeCall(Premint.exit, (1)));
+        bad.run(abi.encodeCall(TBD.exit, (1)));
         assertTrue(bad.innerOk());
         assertEq(p.ownerOf(2), stranger);
         assertEq(p.held(), heldBefore - value);

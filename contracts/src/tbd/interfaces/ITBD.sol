@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0
 pragma solidity ^0.8.24;
 
-/// @title IPremint
-/// @notice Types, events and errors for Premint: early copies of a future
+/// @title ITBD
+/// @notice Types, events and errors for TBD: early copies of a future
 ///         artwork, funded up front, streamed to the artist, with an exit.
-interface IPremint {
+interface ITBD {
     /// @notice Everything fixed at deploy. No term changes afterwards.
     /// @param name ERC721 name.
     /// @param symbol ERC721 symbol.
