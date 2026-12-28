@@ -396,4 +396,6 @@ python3 -I script/test/mutate-tbd.py .
 python3 -I test/tbd/reference/gen_fixtures.py
 ```
 
+The mutation run tries one targeted test file per mutant first, then every unit suite, then the invariant suites. A full run takes about 50 minutes on two cores. To split it, give a shard as the third argument on copies of the tree: `python3 -I script/test/mutate-tbd.py . "" 0/2` and `1/2`.
+
 Results for the current commit are in the [reviewer brief](pnd-tbd-audit-brief.md).

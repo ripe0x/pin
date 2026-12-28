@@ -132,19 +132,20 @@ All numbers are from the session that built this. Commands run from `contracts/`
 
 | Check | Command | Result |
 | --- | --- | --- |
-| Unit, activation, factory, fixture, reentrancy, renderer and deploy tests | `forge test --match-path 'test/tbd/**'` | 199 tests, all pass |
-| Fixtures A and B from issue #448 | same, plus `python3 -I test/tbd/reference/gen_fixtures.py` | Every row matches the independent Python model to the wei |
+| Unit, activation, factory, fixture, reentrancy, renderer, recipient, value, public price and deploy tests | `forge test --match-path 'test/tbd/**'` | 254 tests, all pass |
+| Fixtures A and B from issue #448, and fixture C for the four latest changes | same, plus `python3 -I test/tbd/reference/gen_fixtures.py` | Every row matches the independent Python model to the wei |
 | Invariant suites, default profile | same | 6 suites, 12 invariants each, all pass |
-| Invariant suites, deep profile (512 runs, depth 100, fail on revert) | `FOUNDRY_PROFILE=invariant FOUNDRY_INVARIANT_FAIL_ON_REVERT=true forge test --match-path 'test/tbd/invariants/*'` | 3.69 million handler calls locally under 1.3.5 (72 campaigns), zero reverts, zero failures. Also green under 1.11.0 in CI |
+| Invariant suites, deep profile (512 runs, depth 100, fail on revert) | `FOUNDRY_PROFILE=invariant FOUNDRY_INVARIANT_FAIL_ON_REVERT=true forge test --match-path 'test/tbd/invariants/*'` | 3,686,400 handler calls locally under 1.3.5 (72 campaigns), zero reverts, zero failures, rerun on this revision. The handler now also burns copies of both kinds at random, moves the public price, and draws the payer apart from the recipient on every mint. CI runs the same profile under 1.11.0 |
 | Coverage of `TBD.sol`, `TBDFactory.sol` and `TBDRenderer.sol`, unit tests only | `forge coverage --match-path 'test/tbd/*.t.sol' --report summary` | 100% lines, statements, branches and functions on all three. Deploy scripts: 96% and 94% lines. The untested parts are the CLI entries `run()`, which the node lifecycle exercises |
-| Mutation run | `python3 -I script/test/mutate-tbd.py .` | 308 targeted mutants, 308 killed, none failed to compile. 260 edit the token and renderer, 36 the factory, 12 the deploy scripts. See the note on the rename below |
-| Real node lifecycle through the factory and both deploy scripts (Anvil) | `bash script/test/e2e-tbd-anvil.sh` | Pass under both toolchains. Bad input sends nothing, a third party creates, the artist activates, the owner swaps the implementation and the fee, and the first project is untouched |
+| Mutation run | `python3 -I script/test/mutate-tbd.py .` | 354 targeted mutants, 354 killed, none failed to compile, rerun in full on this revision. 278 edit the token, 27 the renderer, 36 the factory, 13 the deploy scripts. 337 were killed by the first test file tried, 17 by another unit suite, none needed the invariant suites |
+| Real node lifecycle through the factory and both deploy scripts (Anvil) | `bash script/test/e2e-tbd-anvil.sh` | Pass under both toolchains. Bad input sends nothing, a third party creates and cannot set the payout, the artist activates and names it, a copy is bought for someone else, the public price moves, copies are burned for value and for nothing, the owner swaps the implementation and the fee, and the first project is untouched |
 | ABI export | `bash script/tbd-abi.sh` | Same sha256 under both toolchains |
-| Slither 0.11.5 | `slither src/tbd --filter-paths lib/` | No high findings. 5 medium, all reviewed below. Nothing above low on the factory or the initializers |
+| Slither 0.11.5 | `slither src/tbd --filter-paths lib/` | No high findings. 6 medium, all reviewed below. Nothing above low on the factory or the initializers |
+| A market that takes custody and enforces ERC2981 | Scratch test inside a clone of `ripe0x/market` at `d98aa17`, not in this repository | 6 of 6 pass under 1.11.0. A copy lists, sells, pays its royalty to the payout address and stays exitable by the buyer. A mint sold as a Market action through `mint` strands the copy in the action account. Through `mintTo` it reaches the beneficiary, who can then burn it for its value |
 | The repository's full `forge test` | `forge test` | Passes with 0 failures under Foundry 1.11.0 in CI |
-| CI on the draft pull request | | Green on the pull request head, including the node lifecycle and deep invariant steps |
+| CI on the draft pull request | | See the pull request for the status of its head commit |
 
-The rename and the mutation run. The full 308 mutant run was done on the commit just before the product was renamed from Premint to TBD (`9d69512`). The rename changed identifiers, file names and environment variable names only. The runtime bytecode of all three contracts, with the metadata hash stripped, is byte for byte the same before and after. After the rename the 36 factory mutants were run again with the renamed script, all killed, and every other check in this table was rerun on the renamed code.
+The mutation run on this revision. All 354 mutants were run on the code as it stood before two files were reformatted with the CI toolchain's formatter, a whitespace only change. Every mutant's pattern was then checked against the reformatted source. One pattern needed rewriting, and that mutant and the nine other reentrancy guard mutants were run again on the final source, all killed. The script now tries one targeted test file first, in sparse compile mode, then every unit suite, then the invariant suites, so a full run takes about 50 minutes on two cores instead of several hours.
 
 The six invariant suites differ in terms: the issue fixture already funded; the same fixture from an open window; a project created through a real factory that starts before the artist has activated, with a scheduled start two days out; an uncapped window with no fee, the shortest notice allowed, an odd stream length and an awkward price; an edition that is entirely early with a wallet limit, a 2.5% fee on a 10,001 wei price and a notice longer than the stream; and a raise that fails.
 
@@ -152,10 +153,11 @@ Skipped or weaker than it sounds:
 
 * The mutants are a hand written list, not the output of a general mutation tool. They cover the checks and ledger writes the author thought of
 * The mutation run was done locally in two halves on copies of the tree. CI runs it only in the scheduled job, which has not fired on this branch
+* The market check is one scratch test against one protocol at one commit. It lives outside this repository and is not rerun by CI
 * No symbolic proofs
 * Slither was run by hand. It is not wired into CI for TBD
 * The author of the contracts also wrote every test, the reference model and the mutant list
-* The clone and factory design is new in this revision and has had no outside read at all. The earlier contract review looked at the constructor based version
+* The clone and factory design, and the four changes after it, have had no outside read at all. The earlier contract review looked at the constructor based version
 
 Under Foundry 1.3.5 one unrelated suite, `test/surface/reference/PooledBacked.t.sol`, fails in `setUp` on an address prediction. It fails the same way on `main` with that version and passes under 1.11.0. TBD does not touch it.
 
@@ -167,12 +169,18 @@ Under Foundry 1.3.5 one unrelated suite, `test/surface/reference/PooledBacked.t.
 | Deploy the `TBDRenderer` implementation, once | about 1.35 million |
 | Deploy the factory, once | about 1.01 million |
 | `create`, per project: token and renderer | about 650k |
-| `activate` | about 47k |
-| `mint(1)`, first mint of a project | about 160k |
-| `finalize`, success | about 50k |
-| `exit` | about 64k |
-| `claim` | about 62k |
-| `mintPublic(2)` | about 163k |
+| `activate(payout)` | about 51k |
+| `mint(1)`, first mint of a project | about 168k |
+| `mintTo(1, recipient)`, a later mint | about 103k |
+| `finalize`, success | about 49k |
+| `exit`, first of a project | about 64k |
+| `burn`, paying | the same path as `exit` plus the routing, a few hundred gas |
+| `burn`, for nothing | about 31k |
+| `remintTo` | about 60k |
+| `claim` | about 63k |
+| `openPublic` | about 91k |
+| `setPublicPrice` | about 24k |
+| `mintPublic(2)`, first public mint | about 126k |
 
 These are call costs read from test traces plus the 21,000 base. Inside a test much storage is already warm, so a real transaction will cost somewhat more. Creating a project used to cost about 5 million gas as two full contracts. As clones it costs about 650k, and each later call pays about 2,600 more for the proxy hop plus storage reads for terms that used to be inlined. No gas optimization pass was done.
 
@@ -182,10 +190,11 @@ These are call costs read from test traces plus the 21,000 base. Inside a test m
 | --- | --- | --- |
 | Medium, strict equality | `exit`: `amount == 0` | Intended. It is a zero check on a computed value, not a balance comparison |
 | Medium, strict equality | `claim`: `amount == 0` | Same |
-| Medium, strict equality | `finalize` and `state`: `windowEnd == 0` | Intended. It is the "not activated" signal. `windowEnd` is written once, by `activate`, to a start plus a nonzero length |
+| Medium, strict equality | `finalize`, `state` and the early mint: `windowEnd == 0` | Intended. It is the "not activated" signal. `windowEnd` is written once, by `activate`, to a start plus a nonzero length. Three findings. The early mint's was not listed before because the check sat in an external function |
 | Medium, unused return | Renderer `tokenURI` calls `token.ownerOf(id)` | Intended. The call is an existence check that reverts for a missing token |
 | Low, timestamp | Window, stream and notice comparisons | By design. A validator's few seconds of drift move an exit value by a few seconds of stream |
 | Low, missing zero check | `setRenderer`, `transferArtist`, the starting renderer in `initialize` | Intended. Zero means the onchain fallback, and cancel the handover |
+| Low, missing zero check | `activate`: the resolved payout | False positive. A zero argument is replaced by the caller before it is stored |
 
 ### What was not done
 
