@@ -45,7 +45,6 @@ contract TBDDeployTest is TBDBase {
 
     function _setAll(string memory prefix) internal {
         _setRequired(prefix);
-        _set(prefix, "PAYOUT", vm.toString(payout));
         _set(prefix, "EARLY_LIMIT", "20");
         _set(prefix, "CAP", "30");
         _set(prefix, "PUBLIC_ALLOTMENT", "0");
@@ -64,7 +63,7 @@ contract TBDDeployTest is TBDBase {
         assertEq(token.renderer(), address(renderer), "wired at creation");
         assertEq(address(renderer.token()), address(token));
         assertEq(token.artist(), artist);
-        assertEq(token.payout(), payout);
+        assertEq(token.payout(), artist, "the artist names the payout at activation");
         assertEq(token.earlyPrice(), PRICE);
         assertEq(token.cap(), 30);
         assertEq(token.feeRecipient(), feeTo);
@@ -82,13 +81,13 @@ contract TBDDeployTest is TBDBase {
         vm.expectRevert(ITBD.NotArtist.selector);
         token.setRenderer(address(0));
         vm.expectRevert(ITBD.NotArtist.selector);
-        token.activate();
+        token.activate(payout);
         vm.expectRevert(TBDRenderer.NotArtist.selector);
         renderer.setProject("mine", "mine");
         vm.stopPrank();
         assertFalse(token.activated(), "creating for an artist does not activate for them");
         vm.prank(artist);
-        token.activate();
+        token.activate(payout);
         assertTrue(token.activated());
     }
 
@@ -140,7 +139,6 @@ contract TBDDeployTest is TBDBase {
         assertEq(t.name, "Future Work");
         assertEq(t.symbol, "FUTURE");
         assertEq(t.artist, artist);
-        assertEq(t.payout, payout);
         assertEq(t.feeRecipient, feeTo);
         assertEq(t.earlyPrice, 0.05 ether);
         assertEq(t.minPublicPrice, 0.1 ether);
@@ -173,14 +171,13 @@ contract TBDDeployTest is TBDBase {
         assertEq(token.royaltyBps(), 500);
         assertEq(token.maxPerAddress(), 3);
         assertEq(token.feeRecipient(), feeTo);
-        assertEq(token.payout(), payout);
+        assertEq(token.payout(), artist);
         assertFalse(token.activated());
     }
 
     function test_env_omittedOptionalSettingsDefaultToZero() public {
         _setRequired("PMT_MIN_");
         ITBD.Terms memory t = script.termsFromEnv("PMT_MIN_", factory);
-        assertEq(t.payout, address(0));
         assertEq(t.feeRecipient, feeTo, "the fee is the factory's, not an optional setting");
         assertEq(t.earlyLimit, 0);
         assertEq(t.cap, 0);
@@ -368,9 +365,12 @@ contract TBDDeployTest is TBDBase {
         t = _copy(base);
         t.artist = stranger;
         _expectMismatch(token, renderer, t, "artist");
-        t = _copy(base);
-        t.payout = stranger;
-        _expectMismatch(token, renderer, t, "payout");
+        // A payout that is no longer the artist: someone has touched the project.
+        uint256 snap = vm.snapshotState();
+        vm.prank(artist);
+        token.setPayout(stranger);
+        _expectMismatch(token, renderer, base, "payout");
+        vm.revertToState(snap);
         t = _copy(base);
         t.feeRecipient = stranger;
         _expectMismatch(token, renderer, t, "feeRecipient");
@@ -438,7 +438,7 @@ contract TBDDeployTest is TBDBase {
 
         // The script must leave the project inactive.
         vm.prank(artist);
-        token.activate();
+        token.activate(address(0));
         _expectMismatch(token, renderer, t, "activated");
     }
 

@@ -95,7 +95,7 @@ eq "$(call "$FACTORY" 'implementation()(address)')" "$IMPL" "factory implementat
 eq "$(call "$FACTORY" 'feeRecipient()(address)')" "$FEE_TO" "factory fee recipient"
 eq "$(call "$FACTORY" 'feeBps()(uint16)')" 300 "factory fee"
 # The implementation is not a project and can never be made into one.
-reverts_as "$C1" "$IMPL" 'activate()'
+reverts_as "$C1" "$IMPL" 'activate(address)' "$C1"
 eq "$(call "$FACTORY" 'isProject(address)(bool)' "$IMPL")" false "the implementation is not a project"
 
 # The project script reads its terms from the environment and the fee from
@@ -103,7 +103,7 @@ eq "$(call "$FACTORY" 'isProject(address)(bool)' "$IMPL")" false "the implementa
 # one hour window, thirty day stream, seven day notice, advance 40%.
 deploy_env() {
   env TBD_FACTORY="$FACTORY" TBD_NAME="Future Work" TBD_SYMBOL=FUTURE TBD_ARTIST="$ARTIST" \
-    TBD_PAYOUT="$PAYOUT" TBD_EARLY_PRICE="$PRICE" \
+    TBD_EARLY_PRICE="$PRICE" \
     TBD_MIN_PUBLIC_PRICE=100000000000000000 TBD_MIN_COPIES=3 TBD_EARLY_LIMIT=5 TBD_CAP=8 \
     TBD_WINDOW_LENGTH=3600 TBD_STREAM_LENGTH=2592000 TBD_NOTICE_LENGTH=604800 \
     TBD_ADVANCE_BPS=4000 TBD_ROYALTY_BPS=500 "$@"
@@ -129,7 +129,7 @@ eq "$(call "$FACTORY" 'projectCount()(uint256)')" 0 "failed creates made no proj
 deploy >"$TMP/deploy.log" 2>&1 || { cat "$TMP/deploy.log" >&2; fail "deploy script failed"; }
 grep -q 'advance (bps): 4000' "$TMP/deploy.log" || fail "the script did not print the resolved terms"
 grep -q 'fee (bps, from the factory): 300' "$TMP/deploy.log" || fail "the script did not print the factory's fee"
-grep -q "payout (artist claims and royalties): $PAYOUT" "$TMP/deploy.log" || fail "the script did not print the payout"
+grep -q 'payout (claims and royalties): chosen by the artist' "$TMP/deploy.log" || fail "the script did not say who names the payout"
 grep -q 'terms verified against chain state' "$TMP/deploy.log" || fail "the script did not verify the deployed terms"
 grep -q 'NOT ACTIVE' "$TMP/deploy.log" || fail "the script did not say the project is inactive"
 TOKEN="$(cast to-check-sum-address "$(logged "$TMP/deploy.log" 'TBD')")"
@@ -142,7 +142,8 @@ eq "$(cast code "$TOKEN" --rpc-url "$RPC")" "$PROXY_CODE" "the project is a mini
 eq "$(call "$TOKEN" 'feeRecipient()(address)')" "$FEE_TO" "the project carries the factory's fee recipient"
 eq "$(call "$TOKEN" 'feeBps()(uint16)')" 300 "the project carries the factory's fee"
 eq "$(call "$TOKEN" 'artist()(address)')" "$ARTIST" "artist"
-eq "$(call "$TOKEN" 'payout()(address)')" "$PAYOUT" "payout"
+# Whoever creates a project cannot choose where the money goes.
+eq "$(call "$TOKEN" 'payout()(address)')" "$ARTIST" "payout is the artist until the artist names one"
 eq "$(call "$TOKEN" 'advanceBps()(uint16)')" 4000 "advance"
 eq "$(call "$TOKEN" 'noticeLength()(uint64)')" 604800 "notice"
 eq "$(call "$TOKEN" 'lockedPerToken()(uint256)')" 28500000000000000 "locked per token"
@@ -155,22 +156,29 @@ eq "$(call "$TOKEN" 'renderer()(address)')" "$RENDERER" "the factory wires the s
 eq "$(call "$RENDERER" 'token()(address)')" "$TOKEN" "the renderer is bound to this token"
 reverts_as "$C1" "$TOKEN" 'mint(uint256)' 1 --value "$PRICE"
 reverts_as "$C1" "$TOKEN" 'finalize()'
-reverts_as "$DEPLOYER" "$TOKEN" 'activate()'
+reverts_as "$DEPLOYER" "$TOKEN" 'activate(address)' "$DEPLOYER"
 reverts_as "$DEPLOYER" "$TOKEN" 'setRenderer(address)' "$DEPLOYER"
 reverts_as "$DEPLOYER" "$TOKEN" 'setPayout(address)' "$DEPLOYER"
-reverts_as "$FACTORY_OWNER" "$TOKEN" 'activate()'
+reverts_as "$FACTORY_OWNER" "$TOKEN" 'activate(address)' "$FACTORY_OWNER"
 reverts_as "$FACTORY_OWNER" "$TOKEN" 'setPayout(address)' "$FACTORY_OWNER"
 reverts_as "$DEPLOYER" "$RENDERER" 'setArtwork(string,string)' 'ipfs://not-yours' ''
 eq "$(balance "$TOKEN")" 0 "no ETH before activation"
-send_as "$ARTIST" "$TOKEN" 'activate()'
-reverts_as "$ARTIST" "$TOKEN" 'activate()'
+send_as "$ARTIST" "$TOKEN" 'activate(address)' "$PAYOUT"
+reverts_as "$ARTIST" "$TOKEN" 'activate(address)' "$ARTIST"
+eq "$(call "$TOKEN" 'payout()(address)')" "$PAYOUT" "the artist named the payout at activation"
 eq "$(call "$TOKEN" 'activated()(bool)')" true "activated"
 eq "$(call "$TOKEN" 'state()(uint8)')" 2 "state open"
 eq "$(( $(call "$TOKEN" 'windowEnd()(uint64)') - $(call "$TOKEN" 'windowStart()(uint64)') ))" 3600 "a full window from activation"
 
-# Early mint: 4 copies from 3 collectors. Wrong payment is refused.
+# Early mint: 4 copies for 3 collectors. Wrong payment is refused. One of
+# them is bought by someone else for the collector, through the recipient form.
 reverts_as "$C1" "$TOKEN" 'mint(uint256)' 1 --value 1
-send_as "$C1" "$TOKEN" 'mint(uint256)' 2 --value 100000000000000000
+send_as "$C1" "$TOKEN" 'mint(uint256)' 1 --value "$PRICE"
+send_as "$BUYER" "$TOKEN" 'mintTo(uint256,address)' 1 "$C1" --value "$PRICE"
+eq "$(call "$TOKEN" 'ownerOf(uint256)(address)' 2)" "$C1" "the copy went to the recipient"
+eq "$(call "$TOKEN" 'mintedBy(address)(uint256)' "$C1")" 2 "counted against the recipient"
+eq "$(call "$TOKEN" 'mintedBy(address)(uint256)' "$BUYER")" 0 "not against the payer"
+reverts_as "$C1" "$TOKEN" 'burn(uint256)' 1
 send_as "$C2" "$TOKEN" 'mint(uint256)' 1 --value "$PRICE"
 send_as "$C3" "$TOKEN" 'mint(uint256)' 1 --value "$PRICE"
 eq "$(call "$TOKEN" 'held()(uint256)')" 200000000000000000 "held after mints"
@@ -206,8 +214,8 @@ eq "$(call "$TOKEN" 'openSpots()(uint256)')" 1 "one open spot"
 
 # Remint fills the spot with a new id at the full early price.
 at $((T0 + 1296001))
-send_as "$LATE" "$TOKEN" 'remint()' --value "$PRICE"
-eq "$(call "$TOKEN" 'ownerOf(uint256)(address)' 5)" "$LATE" "remint id 5"
+send_as "$BUYER" "$TOKEN" 'remintTo(address)' "$LATE" --value "$PRICE"
+eq "$(call "$TOKEN" 'ownerOf(uint256)(address)' 5)" "$LATE" "remint id 5, bought for someone else"
 eq "$(call "$TOKEN" 'valueOf(uint256)(uint256)' 5)" "$(call "$TOKEN" 'valueOf(uint256)(uint256)' 2)" "reminted copy matches the others"
 eq "$(call "$TOKEN" 'feeOwed()(uint256)')" 7500000000000000 "remint fee booked"
 
@@ -224,6 +232,16 @@ reverts_as "$C1" "$TOKEN" 'openPublic(uint256)' "$PUBLIC_PRICE"
 reverts_as "$ARTIST" "$TOKEN" 'openPublic(uint256)' 1
 send_as "$ARTIST" "$TOKEN" 'openPublic(uint256)' "$PUBLIC_PRICE"
 eq "$(call "$TOKEN" 'publicFeePerToken()(uint256)')" 3600000000000000 "3% fee per public copy"
+# The artist can move the public price, never below the floor. A buyer
+# sending the old price is refused, not overcharged.
+reverts_as "$C1" "$TOKEN" 'setPublicPrice(uint256)' 200000000000000000
+reverts_as "$ARTIST" "$TOKEN" 'setPublicPrice(uint256)' 99999999999999999
+send_as "$ARTIST" "$TOKEN" 'setPublicPrice(uint256)' 200000000000000000
+eq "$(call "$TOKEN" 'publicFeePerToken()(uint256)')" 6000000000000000 "the fee follows the price"
+reverts_as "$BUYER" "$TOKEN" 'mintPublic(uint256)' 1 --value "$PUBLIC_PRICE"
+send_as "$ARTIST" "$TOKEN" 'setPublicPrice(uint256)' "$PUBLIC_PRICE"
+eq "$(call "$TOKEN" 'publicPrice()(uint256)')" "$PUBLIC_PRICE" "price moved back"
+reverts_as "$ARTIST" "$TOKEN" 'openPublic(uint256)' "$PUBLIC_PRICE"
 at $((T0 + 1500000))
 send_as "$ARTIST" "$TOKEN" 'lastCall()'
 eq "$(call "$TOKEN" 'streamEnd()(uint64)')" $((T0 + 2104800)) "notice end"
@@ -238,9 +256,15 @@ eq "$(call "$TOKEN" 'publicProceeds()(uint256)')" 465600000000000000 "public pro
 reverts_as "$BUYER" "$TOKEN" 'mintPublic(uint256)' 1 --value "$PUBLIC_PRICE"
 reverts_as "$BUYER" "$TOKEN" 'exit(uint256)' 6
 
-# One second before the notice ends an exit still pays. At the end it does not.
+# One second before the notice ends a copy still has value. This one leaves
+# through the value interface (draft ERC-8060): burn pays exactly valueOf.
+eq "$(call "$TOKEN" 'supportsInterface(bytes4)(bool)' 0x88495fe7)" true "IERC721Value advertised"
 at $((T0 + 2104799))
-send_as "$C2" "$TOKEN" 'exit(uint256)' 3
+BEFORE="$(balance "$C2")"
+RECEIPT="$(cast send "$TOKEN" 'burn(uint256)' 3 --unlocked --from "$C2" --rpc-url "$RPC" --json)"
+eq "$(printf '%s\n' "$RECEIPT" | jq -r '.status')" 0x1 "burn status"
+GAS_COST=$(( $(printf '%s\n' "$RECEIPT" | jq -r '.gasUsed') * $(printf '%s\n' "$RECEIPT" | jq -r '.effectiveGasPrice') ))
+eq "$(( $(balance "$C2") - BEFORE + GAS_COST ))" "$(exit_value 2104799)" "burn paid the copy's value"
 warp_to $((T0 + 2104800))
 eq "$(call "$TOKEN" 'exitValue()(uint256)')" 0 "exit value after the notice"
 reverts_as "$C1" "$TOKEN" 'exit(uint256)' 2
@@ -253,6 +277,18 @@ eq "$(balance "$FEE_TO")" 21900000000000000 "fee received: 5 early copies and 4 
 eq "$(balance "$PAYOUT")" "$(python3 -c "L=28500000000000000; print(5*$PRICE + 4*$PUBLIC_PRICE - (L - L*1296000//2592000) - (L - L*2104799//2592000) - 21900000000000000)")" "artist total"
 eq "$(call "$TOKEN" 'totalSupply()(uint256)')" 7 "live supply after the last exit"
 eq "$(call "$TOKEN" 'state()(uint8)')" 6 "state ended"
+
+# After the end a copy is worth nothing. Burn destroys it and moves no ETH,
+# for an early copy and for a public one. Only the holder can.
+eq "$(call "$TOKEN" 'valueOf(uint256)(uint256)' 2)" 0 "an early copy is worth nothing after the end"
+eq "$(call "$TOKEN" 'valueOf(uint256)(uint256)' 6)" 0 "a public copy is worth nothing"
+reverts_as "$C2" "$TOKEN" 'burn(uint256)' 2
+send_as "$C1" "$TOKEN" 'burn(uint256)' 2
+send_as "$BUYER" "$TOKEN" 'burn(uint256)' 6
+eq "$(balance "$TOKEN")" 0 "burning for nothing moved no ETH"
+eq "$(call "$TOKEN" 'liveEarly()(uint256)')" 2 "live early copies"
+eq "$(call "$TOKEN" 'livePublic()(uint256)')" 3 "live public copies"
+eq "$(call "$TOKEN" 'totalSupply()(uint256)')" 5 "live supply after two burns"
 
 # Permanence takes two locks. Either one alone leaves the output loose.
 [ "$(call "$RENDERER" 'firstPublishedAt()(uint64)')" != 0 ] || fail "first publication not recorded"
@@ -279,7 +315,7 @@ eq "$(call "$FACTORY" 'implementation()(address)')" "$IMPL2" "factory points at 
 eq "$(cast code "$TOKEN" --rpc-url "$RPC")" "$PROXY_CODE" "the existing project's code did not change"
 eq "$(call "$FACTORY" 'implementationOf(address)(address)' "$TOKEN")" "$IMPL" "the existing project keeps its implementation"
 eq "$(call "$TOKEN" 'feeBps()(uint16)')" 300 "the existing project keeps its fee"
-eq "$(call "$TOKEN" 'totalSupply()(uint256)')" 7 "the existing project still answers"
+eq "$(call "$TOKEN" 'totalSupply()(uint256)')" 5 "the existing project still answers"
 deploy >"$TMP/deploy2.log" 2>&1 || { cat "$TMP/deploy2.log" >&2; fail "second create failed"; }
 TOKEN2="$(cast to-check-sum-address "$(logged "$TMP/deploy2.log" 'TBD')")"
 eq "$(call "$FACTORY" 'implementationOf(address)(address)' "$TOKEN2")" "$IMPL2" "a new project uses the new implementation"

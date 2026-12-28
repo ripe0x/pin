@@ -8,9 +8,9 @@ interface ITBD {
     /// @notice Everything fixed at deploy. No term changes afterwards.
     /// @param name ERC721 name.
     /// @param symbol ERC721 symbol.
-    /// @param artist Must call `activate` before anything can be minted. Controls
-    ///        art, the public sale, `lastCall` and the payout address.
-    /// @param payout Receives the artist's claims and is the royalty receiver. Zero means `artist`.
+    /// @param artist Must call `activate` before anything can be minted, and
+    ///        names the payout address there. Controls art, the public sale,
+    ///        `lastCall` and the payout address.
     /// @param feeRecipient Receives the fee. Required when `feeBps` is nonzero.
     /// @param earlyPrice Wei per early copy. Exact payment only.
     /// @param minPublicPrice Floor for the public sale price. At least `earlyPrice`.
@@ -19,7 +19,7 @@ interface ITBD {
     /// @param cap Max live copies. Must be zero in uncapped mode, where it is
     ///        fixed at finalize as early copies sold plus `publicAllotment`.
     /// @param publicAllotment Uncapped mode only: public copies on top of the early ones.
-    /// @param maxPerAddress Lifetime primary mints per address across every mint path. Zero means no limit.
+    /// @param maxPerAddress Lifetime primary mints per receiving address across every mint path. Zero means no limit.
     /// @param windowStart Scheduled start of the early mint. The window opens
     ///        here, or when the artist activates if that is later. Zero means at activation.
     /// @param windowLength Seconds the early mint stays open, counted from the actual start.
@@ -34,7 +34,6 @@ interface ITBD {
         string name;
         string symbol;
         address artist;
-        address payout;
         address feeRecipient;
         uint256 earlyPrice;
         uint256 minPublicPrice;
@@ -61,6 +60,7 @@ interface ITBD {
         Failed, // minimum missed: full refunds
         Streaming, // funded: exits, remints and claims
         Ended // the stream ran out or the notice after `lastCall` ran out
+
     }
 
     event Activated(address indexed artist, address payout, address renderer, uint64 windowStart, uint64 windowEnd);
@@ -73,7 +73,11 @@ interface ITBD {
     event FeeClaimed(address indexed to, uint256 amount);
     event LastCall(uint64 streamEnd);
     event PublicOpened(uint256 price, uint256 firstPublicId);
+    event PublicPriceSet(uint256 price);
     event PublicMinted(address indexed to, uint256 firstId, uint256 quantity);
+    /// @notice A copy worth nothing was destroyed through `burn`. A burn
+    ///         that pays emits `Exited` or `Refunded` instead.
+    event Burned(uint256 indexed tokenId, address indexed from);
     event RendererSet(address indexed renderer);
     event RendererFrozen(address indexed renderer);
     event Note(uint256 indexed index, address indexed artist, string text, string mediaURI);
@@ -94,6 +98,7 @@ interface ITBD {
     error EarlyLimitReached();
     error WalletLimitReached();
     error AlreadyFinalized();
+    error NotFinalized();
     error WindowStillOpen();
     error NotFailed();
     error NotFunded();

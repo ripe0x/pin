@@ -47,11 +47,11 @@ abstract contract TBDInvariantsBase is StdInvariant, TBDBase {
         } else {
             p = _deploy(_config());
         }
-        handler = new TBDHandler(p, feeTo);
+        handler = new TBDHandler(p, feeTo, payout);
         uint256 n = _prefund();
         if (n != 0) handler.prefund(n);
 
-        bytes4[] memory selectors = new bytes4[](18);
+        bytes4[] memory selectors = new bytes4[](20);
         selectors[0] = TBDHandler.warp.selector;
         selectors[1] = TBDHandler.warpWindow.selector;
         selectors[2] = TBDHandler.warpToEnd.selector;
@@ -70,6 +70,8 @@ abstract contract TBDInvariantsBase is StdInvariant, TBDBase {
         selectors[15] = TBDHandler.note.selector;
         selectors[16] = TBDHandler.activate.selector;
         selectors[17] = TBDHandler.probeInactive.selector;
+        selectors[18] = TBDHandler.burn.selector;
+        selectors[19] = TBDHandler.setPublicPrice.selector;
         targetContract(address(handler));
         targetSelector(StdInvariant.FuzzSelector({addr: address(handler), selectors: selectors}));
     }
@@ -85,7 +87,9 @@ abstract contract TBDInvariantsBase is StdInvariant, TBDBase {
         console2.log("  claim / claimFee", handler.done("claim"), handler.done("claimFee"));
         console2.log("  lastCall / openPublic", handler.done("lastCall"), handler.done("openPublic"));
         console2.log("  mintPublic / refund", handler.done("mintPublic"), handler.done("refund"));
-        console2.log("  transfer", handler.done("transfer"));
+        console2.log("  transfer / mintTo", handler.done("transfer"), handler.done("mintTo"));
+        console2.log("  burn paid / burn zero", handler.done("burnPaid"), handler.done("burnZero"));
+        console2.log("  setPublicPrice", handler.done("setPublicPrice"));
         console2.log("  activate / probeInactive", handler.done("activate"), handler.done("probeInactive"));
     }
 
@@ -119,9 +123,12 @@ abstract contract TBDInvariantsBase is StdInvariant, TBDBase {
         assertEq(p.cap(), uncappedAndFunded ? p.earlyMinted() + t.publicAllotment : t.cap, "cap");
     }
 
-    /// @dev No money and no closing before the artist consents.
+    /// @dev No money and no closing before the artist consents, the payout
+    ///      is the artist's choice, and no copy is burned before the raise
+    ///      is settled.
     function invariant_nothingMovesBeforeActivation() public view {
-        assertFalse(handler.inactiveBreach(), "an inactive project took ETH or was finalized");
+        assertFalse(handler.inactiveBreach(), "an inactive project took ETH, was finalized, or a copy burned early");
+        assertEq(p.payout(), p.activated() ? payout : artist, "payout");
         if (!p.activated()) {
             assertEq(address(p).balance, 0, "balance before activation");
             assertEq(p.nextId(), 1, "minted before activation");
@@ -149,6 +156,8 @@ abstract contract TBDInvariantsBase is StdInvariant, TBDBase {
         assertEq(p.streamStart(), handler.gStart(), "streamStart");
         assertEq(p.streamEnd(), handler.gEnd(), "streamEnd");
         assertEq(p.exitValue(), handler.ghostExitValue(), "exitValue");
+        assertEq(p.publicPrice(), handler.gPublicPrice(), "publicPrice");
+        assertEq(p.publicFeePerToken(), handler.gPublicFeePerToken(), "publicFeePerToken");
         (uint256 fromEscrow, uint256 fromPublic) = handler.ghostClaimable();
         assertEq(p.claimable(), fromEscrow + fromPublic, "claimable");
     }

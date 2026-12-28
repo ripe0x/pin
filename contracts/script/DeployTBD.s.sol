@@ -13,7 +13,7 @@ import {ITBD} from "../src/tbd/interfaces/ITBD.sol";
 ///
 ///         This script never activates the project. Nothing can be minted
 ///         until the artist reads the terms printed here and calls
-///         `activate()` on the token themselves.
+///         `activate(payout)` on the token themselves.
 ///
 /// @dev    Every term is read from the environment and is final once
 ///         created. Amounts are in wei, lengths in seconds, rates in bps.
@@ -29,10 +29,13 @@ import {ITBD} from "../src/tbd/interfaces/ITBD.sol";
 ///         TBD_MIN_COPIES, TBD_WINDOW_LENGTH, TBD_STREAM_LENGTH,
 ///         TBD_NOTICE_LENGTH, TBD_ADVANCE_BPS.
 ///
-///         Optional, default 0 or the zero address: TBD_PAYOUT (artist),
-///         TBD_EARLY_LIMIT (0 = uncapped window), TBD_CAP,
-///         TBD_PUBLIC_ALLOTMENT, TBD_MAX_PER_ADDRESS,
+///         Optional, default 0: TBD_EARLY_LIMIT (0 = uncapped window),
+///         TBD_CAP, TBD_PUBLIC_ALLOTMENT, TBD_MAX_PER_ADDRESS,
 ///         TBD_WINDOW_START (0 = at activation), TBD_ROYALTY_BPS.
+///
+///         There is no payout setting. Whoever creates a project does not
+///         choose where the money goes: the artist names the payout address
+///         in `activate(payout)`.
 contract DeployTBD is Script {
     /// @dev A value read from the environment does not fit the term's type.
     error ValueOutOfRange(string name, uint256 value, uint256 max);
@@ -65,7 +68,7 @@ contract DeployTBD is Script {
         console2.log("TBDRenderer:", address(renderer));
         console2.log("implementation:", factory.implementationOf(address(token)));
         console2.log("locked per copy (wei):", token.lockedPerToken());
-        console2.log("NOT ACTIVE. Minting opens only after the artist calls activate() on the token.");
+        console2.log("NOT ACTIVE. Minting opens only after the artist calls activate(payout) on the token.");
     }
 
     /// @notice Read every term from the environment under `prefix`.
@@ -75,7 +78,6 @@ contract DeployTBD is Script {
         t.name = vm.envString(_k(prefix, "NAME"));
         t.symbol = vm.envString(_k(prefix, "SYMBOL"));
         t.artist = vm.envAddress(_k(prefix, "ARTIST"));
-        t.payout = vm.envOr(_k(prefix, "PAYOUT"), address(0));
         // The fee comes from the factory, never from the environment.
         t.feeRecipient = factory.feeRecipient();
         t.feeBps = factory.feeBps();
@@ -105,7 +107,7 @@ contract DeployTBD is Script {
         console2.log("symbol:", t.symbol);
         console2.log("broadcaster:", broadcaster);
         console2.log("artist:", t.artist);
-        console2.log("payout (artist claims and royalties):", t.payout == address(0) ? t.artist : t.payout);
+        console2.log("payout (claims and royalties): chosen by the artist in activate(payout)");
         console2.log("fee recipient (from the factory):", t.feeRecipient);
         console2.log("early price (wei):", t.earlyPrice);
         console2.log("min public price (wei):", t.minPublicPrice);
@@ -130,7 +132,7 @@ contract DeployTBD is Script {
         _same("name", keccak256(bytes(token.name())) == keccak256(bytes(t.name)));
         _same("symbol", keccak256(bytes(token.symbol())) == keccak256(bytes(t.symbol)));
         _same("artist", token.artist() == t.artist);
-        _same("payout", token.payout() == (t.payout == address(0) ? t.artist : t.payout));
+        _same("payout", token.payout() == t.artist);
         _same("feeRecipient", token.feeRecipient() == t.feeRecipient);
         _same("earlyPrice", token.earlyPrice() == t.earlyPrice);
         _same("minPublicPrice", token.minPublicPrice() == t.minPublicPrice);

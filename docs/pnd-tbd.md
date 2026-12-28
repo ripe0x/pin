@@ -6,7 +6,7 @@ Fund a future artwork. Collectors buy early copies of a work that does not exist
 
 Delivery is trust. Nothing in the contract can force the artist to make the work. What the contract does guarantee is the money: who can take what, and when.
 
-Status: built and tested on branch `premint-v1`. Not deployed. Not audited. Before mainnet it needs a Sepolia rehearsal with separate factory owner, creator, artist, recipient and collector wallets, an independent review of the release candidate, and the owner's confirmation of the factory owner, the fee recipient, the fee rate and the royalty. Spec and decision history are in issue #448. The reviewer brief is [pnd-tbd-audit-brief.md](pnd-tbd-audit-brief.md).
+Status: built and tested on branch `premint-v1`. Not deployed. Not audited. Before mainnet it needs a Sepolia rehearsal with separate factory owner, creator, artist, recipient and collector wallets, and an independent review of the release candidate. The factory owner, the fee recipient and the fee rate are settled (see [Deploy](#deploy)). The royalty is a per project term. Spec and decision history are in issue #448. The reviewer brief is [pnd-tbd-audit-brief.md](pnd-tbd-audit-brief.md).
 
 ## Where it lives
 
@@ -15,16 +15,16 @@ Status: built and tested on branch `premint-v1`. Not deployed. Not audited. Befo
 | `contracts/src/tbd/TBD.sol` | The token and all of the money. The implementation every project is cloned from |
 | `contracts/src/tbd/TBDRenderer.sol` | Stock renderer: project card before the artwork, the artwork after. Cloned per project |
 | `contracts/src/tbd/TBDFactory.sol` | Creates projects, announces them, and holds the fee and the implementation pointer for new ones |
-| `contracts/src/tbd/interfaces/` | `ITBD` (terms, events, errors) and `ITBDRenderer` |
+| `contracts/src/tbd/interfaces/` | `ITBD` (terms, events, errors), `ITBDRenderer`, and `IERC721Value` (draft ERC-8060) |
 | `contracts/script/DeployTBDFactory.s.sol` | One time: deploys the two implementations and the factory |
 | `contracts/script/DeployTBD.s.sol` | Creates a project through the factory from environment values. Never activates it |
 | `contracts/script/tbd-abi.sh` | Writes the ABIs and prints their hashes |
-| `contracts/test/tbd/` | Unit, activation, factory, fixture, reentrancy, renderer, deploy and invariant tests |
+| `contracts/test/tbd/` | Unit, activation, factory, fixture, reentrancy, renderer, recipient, value, public price, deploy and invariant tests |
 | `contracts/test/tbd/reference/` | Independent integer model (`tbd_model.py`) and the script that prints the fixture values (`gen_fixtures.py`) |
 | `contracts/script/test/e2e-tbd-anvil.sh` | Full lifecycle against a local node through the factory and both deploy scripts, including an implementation swap |
 | `contracts/script/test/mutate-tbd.py` | Curated mutation run |
 
-TBD does not depend on Surface. It is a standalone ERC721 with no proxy, no factory and no admin besides the artist.
+TBD does not depend on Surface. Each project is a standalone ERC721 with no admin besides the artist and no way to change its code.
 
 ## The deal, from each side
 
@@ -39,9 +39,11 @@ These hold for every project, whatever its terms. They are enforced when the pro
 | Promise | How it is enforced |
 | --- | --- |
 | The artist agreed to this project | No ETH is accepted until the named artist calls `activate` |
+| The artist chose where the money goes | Whoever creates a project cannot set the payout address. The artist names it in `activate(payout)` |
 | A failed raise refunds in full | `refund` pays the whole early price |
 | Exits cannot be closed without warning | `noticeLength` is at least 7 days. `lastCall` can never end exits sooner than that after it is called |
-| The public sale will not undercut the early price | `minPublicPrice` is at least `earlyPrice` |
+| The public sale will not undercut the early price | `minPublicPrice` is at least `earlyPrice`, and the public price can never be set below it, at opening or later |
+| Nobody pays a price they did not send | Every mint takes the exact price or reverts, so a price change that lands first refuses the mint instead of overcharging |
 | Terms never change | Every term is written once, when the project is created. There is no setter |
 | The code never changes | A project is a minimal proxy that hard codes its implementation. Nobody can swap it, the factory owner included |
 | The artist cannot take what holders can still exit for | `claimable` is computed after holders, always |
@@ -66,7 +68,7 @@ Every term is fixed when the project is created and can never change.
 | `feeBps`, `feeRecipient` | Share of every primary sale booked as a fee: each early copy at a successful finalize, each remint, each public copy as it sells. At most 10% (`MAX_FEE_BPS`). Zero allowed |
 | `noticeLength` | Seconds between `lastCall` and the end of exits. At least 7 days (`MIN_NOTICE`) |
 | `minPublicPrice` | Floor for the public sale price. At least `earlyPrice`. Equal keeps the artist free to price the public sale the same. Higher promises early collectors a discount |
-| `maxPerAddress` | Lifetime primary mints per address across every mint path. Zero means no limit |
+| `maxPerAddress` | Lifetime primary mints per receiving address across every mint path. Zero means no limit |
 | `royaltyBps` | EIP2981 rate. The receiver follows the payout address |
 
 Bounds: the window and the stream are each at most 100 years, the scheduled start at most 100 years out, the price and the public allotment at most uint128, the fee at most 10%, the royalty at most 50%. They exist so that `finalize` can never revert on an accepted set of terms, since a raise that cannot finalize can never refund.
@@ -77,21 +79,25 @@ Per early copy: `advance = price * advanceBps / 10000`, `fee = price * feeBps / 
 
 | State | Enters when | What can happen |
 | --- | --- | --- |
-| Inactive | Creation | The artist can set the renderer and the payout address, and `activate`. Nobody can mint or finalize |
+| Inactive | Creation | The artist can set the renderer, and `activate(payout)`. Nobody can mint or finalize |
 | Pending | `activate`, if the scheduled start is still ahead | Nothing |
-| Open | The later of the scheduled start and `activate` | `mint` |
+| Open | The later of the scheduled start and `activate` | `mint`, `mintTo` |
 | Closed | The window passes, or a capped early limit sells out | `finalize` |
-| Failed | `finalize` with fewer than `minCopies` | `refund` for the full price |
-| Streaming | `finalize` with enough copies | `exit`, `remint`, `claim`, `lastCall`, `openPublic`, `mintPublic` |
-| Ended | The stream runs out, or the notice after `lastCall` runs out | `claim`, `openPublic`, `mintPublic` |
+| Failed | `finalize` with fewer than `minCopies` | `refund` or `burn` for the full price |
+| Streaming | `finalize` with enough copies | `exit`, `burn`, `remint`, `claim`, `lastCall`, `openPublic`, `setPublicPrice`, `mintPublic` |
+| Ended | The stream runs out, or the notice after `lastCall` runs out | `claim`, `burn` for nothing, `openPublic`, `setPublicPrice`, `mintPublic` |
+
+`remint` and `mintPublic` each have a recipient form too, `remintTo` and `mintPublicTo`. See [Buying for someone else](#buying-for-someone-else).
 
 Anyone can call `finalize`. The stream clock starts at finalize.
 
 ## Activation
 
-Anyone can create a project and name any address as its artist, with any payout address. So a project existing proves nothing about the artist. `activate()` is the artist's consent: it can only be called by the artist, once, and until it is called `mint` and `finalize` revert and the contract holds no ETH.
+Anyone can create a project and name any address as its artist. So a project existing proves nothing about the artist. `activate(payout)` is the artist's consent: it can only be called by the artist, once, and until it is called `mint` and `finalize` revert and the contract holds no ETH.
 
-The artist should read the terms, the payout address and the renderer before activating. All three are readable onchain, the payout and the renderer can only be changed by the artist, and the `Activated` event records the payout and renderer in force at that moment.
+It is also where the artist says where the money goes. The terms have no payout field, so whoever creates a project cannot choose it. `activate(payout)` sets the address that receives claims and royalties. Zero means the artist's own address. It replaces anything set before it, including an earlier `setPayout`. Until activation the payout reads as the artist. The artist can still change it later with `setPayout`.
+
+The artist should read the terms and the renderer before activating. Both are readable onchain, the renderer can only be changed by the artist, and the `Activated` event records the payout and renderer in force at that moment.
 
 A scheduled start in the future is kept. If activation comes after the scheduled start, the window opens at activation and still runs its full length. There is no way to end up with a shortened window, and no need to create a new project to reschedule.
 
@@ -113,13 +119,15 @@ Holders are computed first. No ordering of calls can leave them short, and no ro
 
 | Action | Effect on the ledger |
 | --- | --- |
-| `mint` | `held += price * quantity` |
+| `mint`, `mintTo` | `held += price * quantity` |
 | `finalize`, success | The fee moves from `held` to `feeOwed`. No external call |
 | `exit` | The copy is burned, `held -= exitValue`, the holder is paid |
-| `remint` | `feeOwed += fee`, `held += price - fee` |
+| `burn` | Pays exactly `valueOf`: an exit while streaming, a refund after a failed raise. A copy worth nothing is destroyed and no ledger value moves |
+| `remint`, `remintTo` | `feeOwed += fee`, `held += price - fee` |
 | `claim` | The artist's residual and the public proceeds go to the payout address |
 | `claimFee` | The booked fee goes to the fee recipient |
-| `mintPublic` | `feeOwed += fee`, `publicProceeds += payment - fee`. Never enters `held` |
+| `mintPublic`, `mintPublicTo` | `feeOwed += fee`, `publicProceeds += payment - fee`. Never enters `held` |
+| `setPublicPrice` | None. It changes the price and the fee per copy for later public mints only |
 
 Remint needs no special case. The new copy has the same exit value as every other early copy, and the rest of what the reminter paid falls into the artist's claimable amount: the advance plus the share that would already have streamed. This is the same math as Founding Patron.
 
@@ -133,7 +141,7 @@ One rate, `feeBps`, on every primary sale. A project's recipient and rate are fi
 | --- | --- |
 | The raise succeeds (`finalize`) | `feeBps` of the early price, for every early copy sold |
 | Each remint | The same, on that copy |
-| Each public copy | `feeBps` of the public price. The amount per copy is fixed when the sale opens (`publicFeePerToken`) |
+| Each public copy | `feeBps` of the public price in force when it sells. The amount per copy (`publicFeePerToken`) follows the price |
 | The raise fails | None. Collectors get the full price back |
 | A holder exits | None. The fee already booked on that copy is not returned |
 | Resales and royalties | None. Royalties go to the artist's payout address |
@@ -160,7 +168,9 @@ No art action moves money. Setting or revising the artwork, opening the public s
 
 ## Public sale
 
-The artist opens the public sale once, with `openPublic(price)`, and sets the real price at that moment. It must be at or above `minPublicPrice`, which is itself at or above the early price. The price cannot be changed afterwards.
+The artist opens the public sale once, with `openPublic(price)`, and sets the real price at that moment. It must be at or above `minPublicPrice`, which is itself at or above the early price.
+
+While the sale is open the artist can move the price with `setPublicPrice(price)`, up or down, as often as they like, never below `minPublicPrice`. The floor is a term and never moves. Each copy is booked at the price it sold at, and a change never reprices a copy already sold. A mint must send the exact current price, so a buyer whose transaction lands after a change is refused, not charged the new price. `setPublicPrice` cannot open the sale and does nothing else: it moves no escrow, does not reopen remint, and does not change which ids are early.
 
 Opening the public sale:
 
@@ -168,16 +178,58 @@ Opening the public sale:
 * closes remint for good
 * leaves exits exactly as they were. Early copies keep their exit value until the stream ends
 * moves no escrow. Public proceeds are kept apart and never count toward what holders are owed
-* fixes the fee per public copy, at the project's fee rate
+* sets the fee per public copy, at the project's fee rate on the price
 
 ## Supply and ids
 
 * Live supply is live early copies plus public copies. It never exceeds `cap`
 * Open remint spots are early copies sold in the window minus live early copies, while remint is open. Unsold early capacity never becomes a remint spot
 * Remint closes when the public sale opens, when `lastCall` is called, or when the stream ends
-* Public capacity is `cap` minus live supply. An exit after the public sale opens frees a public slot
+* Public capacity is `cap` minus live supply. An exit or a burn after the public sale opens frees a public slot, whichever kind of copy it was
 * Ids start at 1 and only go up. A burned id is never used again, so with remints or exits the highest id can exceed `cap`
 * Every id below the first public id is an early copy. `isEarly(id)` reads this onchain
+
+## Buying for someone else
+
+Every mint path has a recipient form: `mintTo(quantity, recipient)`, `remintTo(recipient)` and `mintPublicTo(quantity, recipient)`. The caller pays, the recipient gets the copies, and each returns the first id minted. Everything else is identical to `mint`, `remint` and `mintPublic`: the same checks, the same price, the same ledger entries.
+
+They exist because the plain forms mint to the caller. A contract that buys through `mint`, such as a checkout, a relayer or another protocol's account, ends up holding the copy itself, and if it has no way to move tokens the copy is stranded. Through the recipient form the copy goes straight to the person.
+
+* The wallet limit counts against the recipient, not the payer. So someone can spend another address's allowance, but only by paying full price for a copy that address then owns
+* The recipient owns the exit and any refund. Paying for a copy gives no claim on it
+* The mint uses `_mint`, not `_safeMint`. A recipient contract gets no callback and must be able to hold an ERC721
+* The zero address is refused
+
+## The value interface
+
+TBD implements `IERC721Value`, draft ERC-8060, the same interface Shapes uses: an ERC721 that carries redeemable ETH. Interface id `0x88495fe7`, advertised through ERC165. The standard is still a draft, so this pins the revision Shapes implements.
+
+* `valueOf(tokenId)`: what burning the copy would pay right now. The exit value for an early copy while streaming, the full early price after a failed raise, zero otherwise. Reverts for an id that does not exist
+* `burn(tokenId)`: holder only. Destroys the copy and pays exactly `valueOf`
+
+| State | `valueOf` | `burn` |
+| --- | --- | --- |
+| During the raise, before `finalize` | 0 | Reverts with `NotFinalized` |
+| Failed raise | The full early price | The same as `refund` |
+| Streaming, early copy | `exitValue()` | The same as `exit` |
+| Streaming or ended, public copy | 0 | Destroys it. No ETH moves |
+| Ended, early copy | 0 | Destroys it. No ETH moves |
+
+Two things differ from `exit`, on purpose. `exit` refuses to burn a copy for nothing, so it is the safe call for a person. `burn` follows the draft and will destroy a copy that is worth nothing, because a generic client needs one call that means the same thing on every such token. And `burn` is refused during the raise, where the draft would have it destroy a zero value copy: a copy burned then would leave its whole price behind with nobody entitled to it.
+
+A burn that pays emits `Exited` or `Refunded`, the same as the call it stands for. A burn for nothing emits `Burned`. A burned copy frees its spot: an early one returns to the remint pool while remint is open, and either kind adds to public capacity.
+
+An approved operator cannot burn. It has to take the copy by transfer first.
+
+## Working with a marketplace
+
+A project is a plain ERC721 with ERC165 and ERC2981, so it lists anywhere. Three things are worth knowing on a market that takes custody of the token or enforces royalties.
+
+* The exit travels with the token. While a copy sits in a market's escrow the seller cannot exit it, and whoever buys it can. A listed copy keeps losing exit value while it waits
+* `valueOf` is a hard floor for an early copy while streaming. A client can show it beside a price and warn about an ask below it
+* Where the royalty is enforced, it is paid to the payout address. If that market credits royalties to a balance that only the credited address can withdraw, the payout address must be a wallet or a contract that can make that call
+
+Every project created from one implementation has the same code hash, the 45 byte proxy. A market that pins a collection's code hash is pinning something that can never change for that project.
 
 ## Artwork
 
@@ -212,7 +264,8 @@ Notes keep working after both locks.
 * It does not guarantee the full stream length. The artist can end the stream early with `lastCall`. The guarantee is the notice, at least 7 days
 * It does not stop a creator from choosing odd terms. Activation means the artist accepted them, not that they are good
 * It does not stop an artist from selling more copies somewhere else, outside this contract and its fee
-* The wallet limit is per address and does not stop someone using many addresses
+* The wallet limit is per receiving address and does not stop someone using many addresses. Anyone can use up an address's allowance by buying copies for it at full price
+* `burn` will destroy a copy that is worth nothing, for nothing. `exit` will not
 * An artist can buy their own early copies to reach the minimum. It costs them the fee
 * There is no pause and no rescue function. ETH forced into the contract outside its functions stays there
 
@@ -220,7 +273,7 @@ Notes keep working after both locks.
 
 `TBDFactory` is one shared contract. It does three jobs.
 
-1. **Creates projects.** `create(terms)` clones the token and its stock renderer, sets every term, wires the two together, and emits `ProjectCreated(project, artist, creator, renderer, implementation)`. Anyone can call it for any artist. The caller gets no role. The project stays inactive until the artist calls `activate()`
+1. **Creates projects.** `create(terms)` clones the token and its stock renderer, sets every term, wires the two together, and emits `ProjectCreated(project, artist, creator, renderer, implementation)`. Anyone can call it for any artist. The caller gets no role and cannot set the payout. The project stays inactive until the artist calls `activate(payout)`
 2. **Says which projects are PND's.** `isProject(address)` and `implementationOf(address)` answer for any address. The event is how the indexer finds new projects
 3. **Holds what the owner can change for new projects.** The implementation new projects are cloned from, the fee, and a pause
 
@@ -237,21 +290,41 @@ So "upgrade" means this: the owner deploys a new implementation and points the f
 
 The fee is passed in the terms and must equal the factory's current fee, or `create` reverts with `FeeMismatch`. That makes the caller acknowledge the fee, and means a fee change that lands first can never push a project through at a rate its creator did not see.
 
-Trust: the owner chooses the code that future projects run. An artist activating a project, and a collector minting from one, rely on that implementation being the reviewed one. Check `implementationOf`. The owner should be a multisig.
+Trust: the owner chooses the code that future projects run. An artist activating a project, and a collector minting from one, rely on that implementation being the reviewed one. Check `implementationOf`. There is no timelock on the owner's settings: a change applies to the next project created, and to no project that already exists.
 
 ## Deploy
 
 No deployment has been made. Rehearse on Sepolia first, with a factory owner, a creator, an artist, a payout address, a fee recipient and at least one collector that are all different wallets.
 
+Settled for mainnet (December 28, 2026):
+
+| Setting | Value |
+| --- | --- |
+| Factory owner | `0xcb43078c32423f5348cab5885911c3b5fae217f9` (ripe0x.eth) |
+| Fee recipient | `0xea194A186EBe76A84E2B2027f5f23F81939c05AD` |
+| Fee | 3% (`300` bps) on every primary sale |
+| Timelock | None. The owner is a single address and its settings apply to the next project created |
+| Royalty | Not a factory setting. Each project sets its own `royaltyBps` |
+
 ### Once: the factory
+
+The Sepolia rehearsal:
 
 ```bash
 cd contracts
-TBD_FACTORY_OWNER="$FACTORY_OWNER" TBD_FEE_RECIPIENT="$FEE_RECIPIENT" TBD_FEE_BPS="$FEE_BPS" \
-forge script script/DeployTBDFactory.s.sol --rpc-url https://sepolia.gateway.tenderly.co --account "$DEPLOYER_KEYSTORE" --broadcast
+TBD_FACTORY_OWNER=0xcb43078c32423f5348cab5885911c3b5fae217f9 TBD_FEE_RECIPIENT=0xea194A186EBe76A84E2B2027f5f23F81939c05AD TBD_FEE_BPS=300 \
+forge script script/DeployTBDFactory.s.sol --rpc-url https://sepolia.gateway.tenderly.co --account ripe0x --broadcast
 ```
 
-All three values are owner decisions and none has a default. A fee of zero must be written out as `0`. The script deploys the token implementation, the renderer implementation and the factory, prints the three addresses, and reads the factory back to check every setting.
+Mainnet, only after the rehearsal and an independent review:
+
+```bash
+cd contracts
+TBD_FACTORY_OWNER=0xcb43078c32423f5348cab5885911c3b5fae217f9 TBD_FEE_RECIPIENT=0xea194A186EBe76A84E2B2027f5f23F81939c05AD TBD_FEE_BPS=300 \
+forge script script/DeployTBDFactory.s.sol --rpc-url https://mainnet.gateway.tenderly.co --account ripe0x --broadcast
+```
+
+All three values are required and none has a default. A fee of zero must be written out as `0`. The script deploys the token implementation, the renderer implementation and the factory, prints the three addresses, and reads the factory back to check every setting.
 
 ### Per project
 
@@ -259,29 +332,31 @@ All three values are owner decisions and none has a default. A fee of zero must 
 cd contracts
 TBD_FACTORY="$FACTORY" \
 TBD_NAME="Future Work" TBD_SYMBOL=FUTURE \
-TBD_ARTIST="$ARTIST" TBD_PAYOUT="$PAYOUT" \
+TBD_ARTIST="$ARTIST" \
 TBD_EARLY_PRICE=50000000000000000 TBD_MIN_PUBLIC_PRICE=100000000000000000 \
 TBD_MIN_COPIES=10 TBD_EARLY_LIMIT=20 TBD_CAP=30 \
 TBD_WINDOW_LENGTH=604800 TBD_STREAM_LENGTH=31536000 TBD_NOTICE_LENGTH=1209600 \
 TBD_ADVANCE_BPS=4000 TBD_ROYALTY_BPS="$ROYALTY_BPS" \
-forge script script/DeployTBD.s.sol --rpc-url https://sepolia.gateway.tenderly.co --account "$DEPLOYER_KEYSTORE" --broadcast
+forge script script/DeployTBD.s.sol --rpc-url https://sepolia.gateway.tenderly.co --account ripe0x --broadcast
 ```
+
+`$FACTORY` is the address the factory script prints. There is none yet. `$ARTIST` and `$ROYALTY_BPS` are the project's own. There is no payout setting: the artist names it when activating.
 
 What the script does:
 
 1. Reads every term from the environment, and the fee from the factory. A value that does not fit its type stops the script. It is never cut down to a different valid term. `TBD_NOTICE_LENGTH` is required. A fee in the environment is ignored
-2. Prints the resolved terms, the fee and the recipients before sending anything
+2. Prints the resolved terms and the fee before sending anything
 3. Calls `create` on the factory: one transaction for the token and its renderer, already wired
-4. Reads the project back and compares every term and recipient with what was asked for, and checks the factory knows it
+4. Reads the project back and compares every term with what was asked for, checks the payout is still the artist, and checks the factory knows it
 5. Stops there. It never activates
 
 Then the artist, from the artist wallet:
 
 1. Reads the printed terms against `cast call` on the token
-2. Changes the payout address or the renderer if they want
-3. Calls `activate()`
+2. Changes the renderer if they want
+3. Calls `activate(payout)` with the address that should receive claims and royalties, or the zero address to be paid at the artist address
 
-Optional values and their defaults are listed at the top of the script. Creating a project costs about 640k gas.
+Optional values and their defaults are listed at the top of the script. Creating a project costs about 650k gas.
 
 ### A new implementation later
 

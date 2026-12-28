@@ -72,11 +72,11 @@ contract TBDHandler is Test {
     /// @dev Set if anything got into, or closed, a project the artist had not activated.
     bool public inactiveBreach;
 
-    constructor(TBD p_, address feeTo_) {
+    constructor(TBD p_, address feeTo_, address payout_) {
         p = p_;
         deployer = msg.sender;
         artist = p_.artist();
-        payout = p_.payout();
+        payout = payout_;
         feeTo = feeTo_;
         price = p_.earlyPrice();
         fee = p_.feePerToken();
@@ -174,7 +174,7 @@ contract TBDHandler is Test {
     function activate(uint256 draw) external observed("activate") {
         if (draw % 3 != 0 || p.activated()) return;
         vm.prank(artist);
-        p.activate();
+        p.activate(payout);
         done["activate"]++;
     }
 
@@ -186,6 +186,10 @@ contract TBDHandler is Test {
         vm.deal(a, a.balance + price);
         vm.prank(a);
         try p.mint{value: price}(1) {
+            inactiveBreach = true;
+        } catch {}
+        vm.prank(a);
+        try p.mintTo{value: price}(1, artist) {
             inactiveBreach = true;
         } catch {}
         vm.prank(a);
@@ -229,17 +233,27 @@ contract TBDHandler is Test {
         vm.warp(block.timestamp + dt);
     }
 
-    function mint(uint256 actorSeed, uint256 qty) external observed("mint") {
+    /// @dev The payer and the recipient are drawn apart. When they differ
+    ///      the recipient form is used, and the count goes to the recipient.
+    function mint(uint256 actorSeed, uint256 toSeed, uint256 qty) external observed("mint") {
         if (gFinalized || !p.activated()) return;
         // Activated ahead of a scheduled start: the window is not open yet.
         if (block.timestamp < p.windowStart() || block.timestamp > p.windowEnd()) return;
-        address a = actors[actorSeed % actors.length];
+        address payer = actors[actorSeed % actors.length];
+        address a = actors[toSeed % actors.length];
         qty = bound(qty, 1, 3);
         if (earlyLimit != 0 && gEarlyMinted + qty > earlyLimit) return;
         if (!_roomFor(a, qty)) return;
-        vm.deal(a, a.balance + price * qty);
-        vm.prank(a);
-        uint256 firstId = p.mint{value: price * qty}(qty);
+        vm.deal(payer, payer.balance + price * qty);
+        vm.prank(payer);
+        uint256 firstId;
+        if (payer == a) {
+            firstId = p.mint{value: price * qty}(qty);
+        } else {
+            firstId = p.mintTo{value: price * qty}(qty, a);
+            done["mintTo"]++;
+        }
+        assertEq(p.ownerOf(firstId), a, "minted to the recipient");
         _record(a, firstId, qty, true);
         gEarlyMinted += qty;
         gLiveEarly += qty;
@@ -308,14 +322,42 @@ contract TBDHandler is Test {
         done["exit"]++;
     }
 
-    function remint(uint256 actorSeed) external observed("remint") {
+    /// @dev Burn through the draft ERC-8060 path, whatever the copy is
+    ///      worth. It must pay exactly `valueOf`, and nothing when that is
+    ///      zero. Before the raise is settled it must refuse.
+    function burn(uint256 seed, bool early) external observed("burn") {
+        (uint256 id, address holder) = _pick(seed, early);
+        if (holder == address(0)) return;
+        if (!gFinalized) {
+            vm.prank(holder);
+            try p.burn(id) {
+                inactiveBreach = true;
+            } catch {}
+            return;
+        }
+        uint256 v = gFailed ? price : (early ? ghostExitValue() : 0);
+        assertEq(p.valueOf(id), v, "valueOf matches the model");
+        uint256 before = holder.balance;
+        vm.prank(holder);
+        p.burn(id);
+        assertEq(holder.balance - before, v, "burn pays exactly valueOf");
+        if (early) gLiveEarly -= 1;
+        else gLivePublic -= 1;
+        gHeld -= v;
+        gHoldersOut += v;
+        done[v == 0 ? bytes32("burnZero") : bytes32("burnPaid")]++;
+    }
+
+    function remint(uint256 actorSeed, uint256 toSeed) external observed("remint") {
         if (!_funded() || gPublicOpen || gCalled || block.timestamp >= gEnd) return;
         if (gLiveEarly >= gEarlyMinted) return;
-        address a = actors[actorSeed % actors.length];
+        address payer = actors[actorSeed % actors.length];
+        address a = actors[toSeed % actors.length];
         if (!_roomFor(a, 1)) return;
-        vm.deal(a, a.balance + price);
-        vm.prank(a);
-        uint256 id = p.remint{value: price}();
+        vm.deal(payer, payer.balance + price);
+        vm.prank(payer);
+        uint256 id = payer == a ? p.remint{value: price}() : p.remintTo{value: price}(a);
+        assertEq(p.ownerOf(id), a, "reminted to the recipient");
         _record(a, id, 1, true);
         gLiveEarly += 1;
         gFeeOwed += fee;
@@ -377,16 +419,29 @@ contract TBDHandler is Test {
         done["openPublic"]++;
     }
 
-    function mintPublic(uint256 actorSeed, uint256 qty) external observed("mintPublic") {
+    /// @dev The artist moves the public price, anywhere at or above the floor.
+    function setPublicPrice(uint256 extra) external observed("setPublicPrice") {
         if (!gPublicOpen) return;
-        address a = actors[actorSeed % actors.length];
+        uint256 publicPrice = floorPrice + bound(extra, 0, floorPrice + 1 ether);
+        vm.prank(artist);
+        p.setPublicPrice(publicPrice);
+        gPublicPrice = publicPrice;
+        gPublicFeePerToken = (publicPrice * feeBps) / 10_000;
+        done["setPublicPrice"]++;
+    }
+
+    function mintPublic(uint256 actorSeed, uint256 toSeed, uint256 qty) external observed("mintPublic") {
+        if (!gPublicOpen) return;
+        address payer = actors[actorSeed % actors.length];
+        address a = actors[toSeed % actors.length];
         qty = bound(qty, 1, 3);
         if (gLiveEarly + gLivePublic + qty > gCap) return;
         if (!_roomFor(a, qty)) return;
         uint256 cost = gPublicPrice * qty;
-        vm.deal(a, a.balance + cost);
-        vm.prank(a);
-        uint256 firstId = p.mintPublic{value: cost}(qty);
+        vm.deal(payer, payer.balance + cost);
+        vm.prank(payer);
+        uint256 firstId = payer == a ? p.mintPublic{value: cost}(qty) : p.mintPublicTo{value: cost}(qty, a);
+        assertEq(p.ownerOf(firstId), a, "public copy minted to the recipient");
         _record(a, firstId, qty, false);
         gLivePublic += qty;
         uint256 publicFee = gPublicFeePerToken * qty;

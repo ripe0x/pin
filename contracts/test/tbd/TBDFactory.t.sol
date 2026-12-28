@@ -108,7 +108,7 @@ contract TBDFactoryTest is TBDBase {
         assertEq(p.name(), "Future Work");
         assertEq(p.symbol(), "FUTURE");
         assertEq(p.artist(), artist);
-        assertEq(p.payout(), payout);
+        assertEq(p.payout(), artist, "the artist names the payout at activation");
         assertEq(p.earlyPrice(), PRICE);
         assertEq(p.feeRecipient(), feeTo);
         assertEq(p.feeBps(), 300);
@@ -142,12 +142,11 @@ contract TBDFactoryTest is TBDBase {
     /// @dev The creator gets nothing: no role in the token, the renderer or the money.
     function test_create_givesTheCreatorNoRole() public {
         ITBD.Terms memory t = _terms(300);
-        t.payout = creator; // the creator names themselves as payout
         (TBD p, TBDRenderer r) = _create(t);
 
         vm.startPrank(creator);
         vm.expectRevert(ITBD.NotArtist.selector);
-        p.activate();
+        p.activate(payout);
         vm.expectRevert(ITBD.NotArtist.selector);
         p.setRenderer(address(0));
         vm.expectRevert(ITBD.NotArtist.selector);
@@ -161,12 +160,12 @@ contract TBDFactoryTest is TBDBase {
         vm.expectRevert(ITBD.NotActivated.selector);
         p.mint{value: PRICE}(1);
 
-        // The artist reviews, fixes the payout, then consents.
+        // The artist reviews, then consents and names the payout.
+        assertEq(p.payout(), artist, "the creator never chooses the payout");
         vm.startPrank(artist);
-        p.setPayout(payout);
         vm.expectEmit();
         emit ITBD.Activated(artist, payout, address(r), uint64(block.timestamp), uint64(block.timestamp) + WINDOW);
-        p.activate();
+        p.activate(payout);
         r.setProject("a project", "ipfs://card");
         vm.stopPrank();
 
@@ -180,7 +179,7 @@ contract TBDFactoryTest is TBDBase {
         (TBD p, TBDRenderer r) = _create(_terms(300));
         vm.startPrank(address(factory));
         vm.expectRevert(ITBD.NotArtist.selector);
-        p.activate();
+        p.activate(payout);
         vm.expectRevert(ITBD.NotArtist.selector);
         p.setRenderer(address(0));
         vm.expectRevert(TBDRenderer.NotArtist.selector);
@@ -188,7 +187,7 @@ contract TBDFactoryTest is TBDBase {
         vm.stopPrank();
         vm.startPrank(owner);
         vm.expectRevert(ITBD.NotArtist.selector);
-        p.activate();
+        p.activate(payout);
         vm.expectRevert(ITBD.NotArtist.selector);
         p.setPayout(owner);
         vm.stopPrank();
@@ -281,7 +280,6 @@ contract TBDFactoryTest is TBDBase {
         (TBD p, TBDRenderer r) = _create(_terms(300));
         ITBD.Terms memory hijack = _terms(300);
         hijack.artist = stranger;
-        hijack.payout = stranger;
         vm.prank(stranger);
         vm.expectRevert(Initializable.InvalidInitialization.selector);
         p.initialize(hijack, address(0));
@@ -299,7 +297,7 @@ contract TBDFactoryTest is TBDBase {
     function test_setImplementation_onlyAffectsLaterProjects() public {
         (TBD old,) = _create(_terms(300));
         vm.prank(artist);
-        old.activate();
+        old.activate(payout);
         _fund(old, 12);
         bytes memory codeBefore = address(old).code;
         uint256 heldBefore = old.held();
@@ -425,7 +423,7 @@ contract TBDFactoryTest is TBDBase {
 
         // An existing project does not notice.
         vm.prank(artist);
-        old.activate();
+        old.activate(payout);
         _fund(old, 12);
         assertTrue(factory.isProject(address(old)));
 
@@ -474,7 +472,7 @@ contract TBDFactoryTest is TBDBase {
     function test_lifecycle_throughTheFactory() public {
         (TBD p, TBDRenderer r) = _create(_terms(300));
         vm.prank(artist);
-        p.activate();
+        p.activate(payout);
         uint256 t0 = _fund(p, 12);
         p.claim();
         assertEq(payout.balance, 12 * 0.02 ether);

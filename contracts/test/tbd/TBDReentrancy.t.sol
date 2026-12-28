@@ -164,6 +164,102 @@ contract TBDReentrancyTest is TBDBase {
         assertEq(q.feeOwed(), 0);
     }
 
+    function test_burn_cannotReenterBurn() public {
+        uint256 t0 = _fundWithAttacker();
+        vm.warp(t0 + 30 days);
+        uint256 value = p.exitValue();
+        uint256 heldBefore = p.held();
+        uint256 balBefore = address(bad).balance;
+
+        bad.arm(abi.encodeCall(TBD.burn, (2)), 0);
+        bad.run(abi.encodeCall(TBD.burn, (1)));
+        _assertBlocked();
+        assertEq(address(bad).balance - balBefore, value, "paid exactly once");
+        assertEq(p.held(), heldBefore - value);
+        assertEq(p.ownerOf(2), address(bad), "second copy untouched");
+    }
+
+    function test_exit_cannotReenterBurn() public {
+        uint256 t0 = _fundWithAttacker();
+        vm.warp(t0 + 30 days);
+        uint256 value = p.exitValue();
+        uint256 balBefore = address(bad).balance;
+
+        bad.arm(abi.encodeCall(TBD.burn, (2)), 0);
+        bad.run(abi.encodeCall(TBD.exit, (1)));
+        _assertBlocked();
+        assertEq(address(bad).balance - balBefore, value, "exit paid once, the inner burn failed");
+        assertEq(p.ownerOf(2), address(bad));
+        assertEq(p.liveEarly(), 11);
+    }
+
+    function test_exit_cannotReenterTheRecipientForms() public {
+        uint256 t0 = _fundWithAttacker();
+        vm.warp(t0 + 30 days);
+
+        bad.arm(abi.encodeCall(TBD.remintTo, (stranger)), PRICE);
+        bad.run(abi.encodeCall(TBD.exit, (1)));
+        _assertBlocked();
+
+        vm.prank(artist);
+        p.openPublic(FLOOR);
+        bad.arm(abi.encodeCall(TBD.mintPublicTo, (1, stranger)), FLOOR);
+        bad.run(abi.encodeCall(TBD.exit, (2)));
+        _assertBlocked();
+        assertEq(p.balanceOf(stranger), 0, "nothing was minted from inside a payout");
+        assertEq(p.livePublic(), 0);
+        assertEq(p.liveEarly(), 10);
+    }
+
+    function test_burn_cannotReenterClaimOrRemint() public {
+        uint256 t0 = _fundWithAttacker();
+        vm.prank(artist);
+        p.setPayout(address(bad));
+        vm.warp(t0 + 30 days);
+
+        bad.arm(abi.encodeCall(TBD.claim, ()), 0);
+        bad.run(abi.encodeCall(TBD.burn, (1)));
+        _assertBlocked();
+
+        bad.arm(abi.encodeCall(TBD.remintTo, (stranger)), PRICE);
+        bad.run(abi.encodeCall(TBD.burn, (2)));
+        _assertBlocked();
+        assertEq(p.liveEarly(), 10, "no remint slipped through");
+        assertEq(p.balanceOf(stranger), 0);
+    }
+
+    function test_burn_refundCannotReenterBurnOrRefundBatch() public {
+        bad.run{value: 3 * PRICE}(abi.encodeCall(TBD.mint, (3)));
+        vm.warp(uint256(p.windowEnd()) + 1);
+        p.finalize();
+        assertTrue(p.failed());
+        uint256 balBefore = address(bad).balance;
+
+        bad.arm(abi.encodeCall(TBD.burn, (2)), 0);
+        bad.run(abi.encodeCall(TBD.burn, (1)));
+        _assertBlocked();
+
+        uint256[] memory ids = new uint256[](1);
+        ids[0] = 3;
+        bad.arm(abi.encodeCall(TBD.refundBatch, (ids)), 0);
+        bad.run(abi.encodeCall(TBD.burn, (2)));
+        _assertBlocked();
+
+        assertEq(address(bad).balance - balBefore, 2 * PRICE, "two refunds, each paid once");
+        assertEq(p.ownerOf(3), address(bad));
+        assertEq(p.held(), PRICE);
+    }
+
+    function test_mintTo_makesNoCallbackToTheRecipient() public {
+        // `_mint`, not `_safeMint`: a recipient gets no chance to run code.
+        vm.deal(stranger, PRICE);
+        bad.arm(abi.encodeCall(TBD.mint, (1)), PRICE);
+        vm.prank(stranger);
+        p.mintTo{value: PRICE}(1, address(bad));
+        assertEq(p.ownerOf(1), address(bad));
+        assertFalse(bad.tried());
+    }
+
     function test_exit_callbackMayMoveOtherTokensWithoutBreakingTheLedger() public {
         uint256 t0 = _fundWithAttacker();
         vm.warp(t0 + 30 days);

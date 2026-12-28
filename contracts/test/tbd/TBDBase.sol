@@ -27,7 +27,6 @@ abstract contract TBDBase is Test {
         t.name = "Future Work";
         t.symbol = "FUTURE";
         t.artist = artist;
-        t.payout = payout;
         t.feeRecipient = feeBps == 0 ? address(0) : feeTo;
         t.earlyPrice = PRICE;
         t.minPublicPrice = FLOOR;
@@ -69,7 +68,7 @@ abstract contract TBDBase is Test {
     function _deploy(ITBD.Terms memory t) internal returns (TBD p) {
         p = _deployInactive(t);
         vm.prank(t.artist);
-        p.activate();
+        p.activate(payout);
     }
 
     /// @dev Create only, with no renderer. Nothing can be minted until the artist activates.
@@ -111,6 +110,11 @@ abstract contract TBDBase is Test {
         vm.deal(to, to.balance + cost);
         vm.prank(to);
         firstId = p.mintPublic{value: cost}(qty);
+    }
+
+    /// @dev Let the stream run out, so every copy is worth nothing.
+    function _endStream(TBD p) internal {
+        vm.warp(uint256(p.streamEnd()));
     }
 
     function _remint(TBD p, address to) internal returns (uint256 id) {

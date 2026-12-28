@@ -2,15 +2,15 @@
 pragma solidity ^0.8.24;
 
 import {ERC721Upgradeable} from "openzeppelin-contracts-upgradeable/contracts/token/ERC721/ERC721Upgradeable.sol";
-import {
-    ReentrancyGuardUpgradeable
-} from "openzeppelin-contracts-upgradeable/contracts/utils/ReentrancyGuardUpgradeable.sol";
+import {ReentrancyGuardUpgradeable} from
+    "openzeppelin-contracts-upgradeable/contracts/utils/ReentrancyGuardUpgradeable.sol";
 import {IERC165} from "openzeppelin-contracts/contracts/utils/introspection/IERC165.sol";
 import {IERC2981} from "openzeppelin-contracts/contracts/interfaces/IERC2981.sol";
 import {SafeTransferLib} from "solady/utils/SafeTransferLib.sol";
 import {LibString} from "solady/utils/LibString.sol";
 
 import {ITBD} from "./interfaces/ITBD.sol";
+import {IERC721Value} from "./interfaces/IERC721Value.sol";
 import {ITBDRenderer} from "./interfaces/ITBDRenderer.sol";
 
 /// @title TBD
@@ -34,7 +34,13 @@ import {ITBDRenderer} from "./interfaces/ITBDRenderer.sol";
 ///
 ///         Anyone can create a project for an artist, so naming an artist
 ///         proves nothing. The contract takes no ETH until that artist calls
-///         `activate`, which is also what starts the window.
+///         `activate`, which is also what starts the window and where the
+///         artist names the address that gets paid.
+///
+///         Every mint path has a recipient form, so a router, a relayer or
+///         another protocol can buy for someone else. The token also follows
+///         draft ERC-8060 (`valueOf` and `burn`): a copy is an ERC721 with
+///         redeemable ETH behind it.
 ///
 ///         Money model (the residual ledger). `held` is the ETH inside the
 ///         early escrow. Every live early copy has the same exit value at
@@ -47,7 +53,7 @@ import {ITBDRenderer} from "./interfaces/ITBDRenderer.sol";
 ///      FundingWorks v1 by TokenWorks as deployed in ripe's Founding Patron
 ///      campaign (MIT, github.com/ripe0x/funding-works-ripe). The holder
 ///      side math is identical. The artist side is rewritten as a residual.
-contract TBD is ERC721Upgradeable, ReentrancyGuardUpgradeable, IERC2981, ITBD {
+contract TBD is ERC721Upgradeable, ReentrancyGuardUpgradeable, IERC2981, IERC721Value, ITBD {
     uint256 internal constant BPS = 10_000;
     /// @notice Upper bound on `royaltyBps`, matching Surface.
     uint16 public constant MAX_ROYALTY_BPS = 5_000;
@@ -103,7 +109,8 @@ contract TBD is ERC721Upgradeable, ReentrancyGuardUpgradeable, IERC2981, ITBD {
 
     address public artist;
     address public pendingArtist;
-    /// @notice Receives the artist's claims. Also the royalty receiver.
+    /// @notice Receives the artist's claims. Also the royalty receiver. The
+    ///         artist until `activate` names one.
     address public payout;
 
     // ─────────────────────────────────────────────────────────────────────────
@@ -128,9 +135,11 @@ contract TBD is ERC721Upgradeable, ReentrancyGuardUpgradeable, IERC2981, ITBD {
     uint64 public lastNoteAt;
     /// @notice Max live copies. Fixed in `initialize`, or at finalize in uncapped mode.
     uint256 public cap;
+    /// @notice Price of a public copy. The artist can change it while the
+    ///         public sale is open, never below `minPublicPrice`.
     uint256 public publicPrice;
-    /// @notice Part of each public price booked as the fee. Fixed when the
-    ///         public sale opens, at the same rate as the early fee.
+    /// @notice Part of each public price booked as the fee. Follows
+    ///         `publicPrice`, at the same rate as the early fee.
     uint256 public publicFeePerToken;
     /// @notice First id sold by the public sale. Every id below it is an early copy.
     uint256 public firstPublicId;
@@ -145,7 +154,8 @@ contract TBD is ERC721Upgradeable, ReentrancyGuardUpgradeable, IERC2981, ITBD {
     uint256 public earlyMinted;
     uint256 public liveEarly;
     uint256 public livePublic;
-    /// @notice Lifetime primary mints per address across `mint`, `remint` and `mintPublic`.
+    /// @notice Lifetime primary mints per receiving address across `mint`,
+    ///         `remint`, `mintPublic` and their recipient forms.
     mapping(address => uint256) public mintedBy;
 
     // ─────────────────────────────────────────────────────────────────────────
@@ -234,10 +244,12 @@ contract TBD is ERC721Upgradeable, ReentrancyGuardUpgradeable, IERC2981, ITBD {
         cap = t.cap;
         nextId = 1;
         artist = t.artist;
-        payout = t.payout == address(0) ? t.artist : t.payout;
+        // A placeholder. Whoever creates the project does not choose where
+        // the money goes: the artist does, in `activate`.
+        payout = t.artist;
         renderer = renderer_;
         emit ArtistTransferred(address(0), t.artist);
-        emit PayoutSet(payout);
+        emit PayoutSet(t.artist);
         emit RendererSet(renderer_);
     }
 
@@ -245,16 +257,21 @@ contract TBD is ERC721Upgradeable, ReentrancyGuardUpgradeable, IERC2981, ITBD {
     // Activation
     // ─────────────────────────────────────────────────────────────────────────
 
-    /// @notice The artist's consent to these terms, this payout address and
-    ///         this renderer. Once only. Nothing can be minted before it.
-    ///         The window opens at the scheduled start, or now if that has
-    ///         passed, and always runs its full length from there.
-    function activate() external onlyArtist {
+    /// @notice The artist's consent to these terms and this renderer, and
+    ///         the artist's choice of `payout_`, the address that receives
+    ///         claims and royalties. Zero means the artist. Once only.
+    ///         Nothing can be minted before it. The window opens at the
+    ///         scheduled start, or now if that has passed, and always runs
+    ///         its full length from there.
+    function activate(address payout_) external onlyArtist {
         if (windowEnd != 0) revert AlreadyActivated();
+        address to = payout_ == address(0) ? msg.sender : payout_;
+        payout = to;
         uint64 start = scheduledStart < block.timestamp ? uint64(block.timestamp) : scheduledStart;
         windowStart = start;
         windowEnd = start + windowLength;
-        emit Activated(msg.sender, payout, renderer, start, start + windowLength);
+        emit PayoutSet(to);
+        emit Activated(msg.sender, to, renderer, start, start + windowLength);
     }
 
     /// @notice True once the artist has activated the project.
@@ -269,19 +286,29 @@ contract TBD is ERC721Upgradeable, ReentrancyGuardUpgradeable, IERC2981, ITBD {
     /// @notice Mint `quantity` early copies to the caller at the early price.
     ///         Open from `windowStart` through `windowEnd`, until finalized.
     function mint(uint256 quantity) external payable nonReentrant returns (uint256 firstId) {
+        return _mintEarly(quantity, msg.sender);
+    }
+
+    /// @notice `mint`, with the copies going to `recipient`. The caller
+    ///         pays. The wallet limit counts against `recipient`.
+    function mintTo(uint256 quantity, address recipient) external payable nonReentrant returns (uint256 firstId) {
+        return _mintEarly(quantity, recipient);
+    }
+
+    function _mintEarly(uint256 quantity, address to) internal returns (uint256 firstId) {
         if (windowEnd == 0) revert NotActivated();
         if (finalized || block.timestamp < windowStart || block.timestamp > windowEnd) revert WindowNotOpen();
         if (quantity == 0) revert ZeroQuantity();
         uint256 minted = earlyMinted + quantity;
         if (earlyLimit != 0 && minted > earlyLimit) revert EarlyLimitReached();
         if (msg.value != earlyPrice * quantity) revert WrongPayment();
-        _countMint(msg.sender, quantity);
+        _countMint(to, quantity);
 
         earlyMinted = minted;
         liveEarly += quantity;
         held += msg.value;
-        firstId = _mintBatch(msg.sender, quantity);
-        emit EarlyMinted(msg.sender, firstId, quantity);
+        firstId = _mintBatch(to, quantity);
+        emit EarlyMinted(to, firstId, quantity);
     }
 
     /// @notice Close the raise. Callable by anyone once the window has
@@ -358,7 +385,38 @@ contract TBD is ERC721Upgradeable, ReentrancyGuardUpgradeable, IERC2981, ITBD {
         if (!_isEarlyId(tokenId)) revert NotEarly();
         amount = exitValue();
         if (amount == 0) revert NothingToExit();
+        _exit(tokenId, holder, amount);
+    }
 
+    /// @inheritdoc IERC721Value
+    /// @dev The draft ERC-8060 burn: holder only, pays exactly `valueOf`.
+    ///      After a failed raise it is `refund`. While streaming, on an early
+    ///      copy, it is `exit`. A copy worth nothing, a public copy or an
+    ///      early copy once exits have closed, is destroyed and no ETH moves.
+    ///      `exit` stays the strict form that refuses to burn for nothing.
+    ///      Until the raise is settled a copy cannot be burned at all: the
+    ///      money behind it is not yet the holder's or the artist's.
+    function burn(uint256 tokenId) external nonReentrant {
+        address holder = _requireOwned(tokenId);
+        if (holder != msg.sender) revert NotTokenOwner();
+        if (!finalized) revert NotFinalized();
+        if (failed) {
+            _refund(tokenId, holder);
+            return;
+        }
+        bool early = _isEarlyId(tokenId);
+        uint256 amount = early ? exitValue() : 0;
+        if (amount != 0) {
+            _exit(tokenId, holder, amount);
+            return;
+        }
+        _burn(tokenId);
+        if (early) liveEarly -= 1;
+        else livePublic -= 1;
+        emit Burned(tokenId, holder);
+    }
+
+    function _exit(uint256 tokenId, address holder, uint256 amount) internal {
         _burn(tokenId);
         liveEarly -= 1;
         held -= amount;
@@ -373,17 +431,27 @@ contract TBD is ERC721Upgradeable, ReentrancyGuardUpgradeable, IERC2981, ITBD {
     ///         Closes when the public sale opens, when `lastCall` is called,
     ///         or when the stream ends.
     function remint() external payable nonReentrant returns (uint256 tokenId) {
+        return _remint(msg.sender);
+    }
+
+    /// @notice `remint`, with the copy going to `recipient`. The caller
+    ///         pays. The wallet limit counts against `recipient`.
+    function remintTo(address recipient) external payable nonReentrant returns (uint256 tokenId) {
+        return _remint(recipient);
+    }
+
+    function _remint(address to) internal returns (uint256 tokenId) {
         if (!finalized || failed) revert NotFunded();
         if (publicOpen || lastCalled || block.timestamp >= streamEnd) revert RemintClosed();
         if (liveEarly >= earlyMinted) revert NoOpenSpot();
         if (msg.value != earlyPrice) revert WrongPayment();
-        _countMint(msg.sender, 1);
+        _countMint(to, 1);
 
         liveEarly += 1;
         feeOwed += feePerToken;
         held += msg.value - feePerToken;
-        tokenId = _mintBatch(msg.sender, 1);
-        emit Reminted(tokenId, msg.sender, exitValue());
+        tokenId = _mintBatch(to, 1);
+        emit Reminted(tokenId, to, exitValue());
     }
 
     // ─────────────────────────────────────────────────────────────────────────
@@ -435,34 +503,63 @@ contract TBD is ERC721Upgradeable, ReentrancyGuardUpgradeable, IERC2981, ITBD {
 
     /// @notice Open the public sale at `price`, at or above the floor.
     ///         Once only. Closes remint. Does not move any escrow. The fee
-    ///         on each public copy is fixed here, at the project's fee rate.
+    ///         on each public copy is the project's fee rate on the price.
     function openPublic(uint256 price) external onlyArtist {
         if (!finalized || failed) revert NotFunded();
         if (publicOpen) revert PublicAlreadyOpen();
-        if (price < minPublicPrice) revert BelowFloor();
         publicOpen = true;
+        firstPublicId = nextId;
+        _setPublicPrice(price);
+        emit PublicOpened(price, nextId);
+    }
+
+    /// @notice Change the public price, up or down, never below the floor.
+    ///         Only while the public sale is open. A buyer pays the exact
+    ///         price or their mint reverts, so a change can never charge
+    ///         anyone a price they did not send.
+    function setPublicPrice(uint256 price) external onlyArtist {
+        if (!publicOpen) revert PublicNotOpen();
+        _setPublicPrice(price);
+        emit PublicPriceSet(price);
+    }
+
+    function _setPublicPrice(uint256 price) internal {
+        if (price < minPublicPrice) revert BelowFloor();
         publicPrice = price;
         publicFeePerToken = (price * feeBps) / BPS;
-        firstPublicId = nextId;
-        emit PublicOpened(price, nextId);
     }
 
     /// @notice Mint `quantity` public copies to the caller. Public copies
     ///         have no exit. Live supply never exceeds `cap`. The fee is
     ///         booked and the rest waits for the artist.
     function mintPublic(uint256 quantity) external payable nonReentrant returns (uint256 firstId) {
+        return _mintPublic(quantity, msg.sender);
+    }
+
+    /// @notice `mintPublic`, with the copies going to `recipient`. The
+    ///         caller pays. The wallet limit counts against `recipient`.
+    function mintPublicTo(uint256 quantity, address recipient)
+        external
+        payable
+        nonReentrant
+        returns (uint256 firstId)
+    {
+        return _mintPublic(quantity, recipient);
+    }
+
+    function _mintPublic(uint256 quantity, address to) internal returns (uint256 firstId) {
         if (!publicOpen) revert PublicNotOpen();
         if (quantity == 0) revert ZeroQuantity();
         if (liveEarly + livePublic + quantity > cap) revert CapReached();
         if (msg.value != publicPrice * quantity) revert WrongPayment();
-        _countMint(msg.sender, quantity);
+        _countMint(to, quantity);
 
         livePublic += quantity;
         uint256 fee = publicFeePerToken * quantity;
         feeOwed += fee;
         publicProceeds += msg.value - fee;
-        firstId = _mintBatch(msg.sender, quantity);
-        emit PublicMinted(msg.sender, firstId, quantity);
+        firstId = _mintBatch(to, quantity);
+        emit PublicMinted(to, firstId, quantity);
     }
 
     // ─────────────────────────────────────────────────────────────────────────
@@ -564,9 +661,10 @@ contract TBD is ERC721Upgradeable, ReentrancyGuardUpgradeable, IERC2981, ITBD {
         return called >= end ? end : called;
     }
 
-    /// @notice What burning `tokenId` would pay right now: `exitValue()` for
-    ///         an early copy while streaming, the full price after a failed
-    ///         raise, zero otherwise.
+    /// @inheritdoc IERC721Value
+    /// @dev What `burn` would pay right now: `exitValue()` for an early copy
+    ///      while streaming, the full price after a failed raise, zero
+    ///      otherwise. Zero during the raise, when `burn` is not available.
     function valueOf(uint256 tokenId) external view returns (uint256) {
         _requireOwned(tokenId);
         if (failed) return earlyPrice;
@@ -629,8 +727,8 @@ contract TBD is ERC721Upgradeable, ReentrancyGuardUpgradeable, IERC2981, ITBD {
     }
 
     function supportsInterface(bytes4 interfaceId) public view override(ERC721Upgradeable, IERC165) returns (bool) {
-        return interfaceId == type(IERC2981).interfaceId || interfaceId == ERC4906_INTERFACE_ID
-            || super.supportsInterface(interfaceId);
+        return interfaceId == type(IERC2981).interfaceId || interfaceId == type(IERC721Value).interfaceId
+            || interfaceId == ERC4906_INTERFACE_ID || super.supportsInterface(interfaceId);
     }
 
     // ─────────────────────────────────────────────────────────────────────────

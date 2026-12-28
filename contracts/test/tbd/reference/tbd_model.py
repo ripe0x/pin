@@ -2,9 +2,11 @@
 
 Mirrors the ledger rules of contracts/src/tbd/TBD.sol as locked in
 issue #448: early mint, minimum, linear stream, exit, remint, last call with
-a notice, public sale, a fee on every primary sale, and exited spots
-returning to the pool. Time is passed
-in explicitly as seconds.
+a notice, public sale with a price the artist can move, a fee on every
+primary sale, exited spots returning to the pool, and the draft ERC-8060
+burn that pays exactly the copy's value. Who receives a minted copy is not
+modelled: it changes no ledger value. Time is passed in explicitly as
+seconds.
 
 `gen_fixtures.py` prints the values TBDFixtures.t.sol asserts. The
 invariant handler in ../invariants keeps its own port of this ledger.
@@ -56,6 +58,14 @@ class TBD:
         s.called=True; s.end=min(s.end,t+s.W)
     def open_public(s,price):
         assert s.t0 is not None and s.pp is None and price>=s.minPP; s.pp=price; s.pfee=price*s.fee_bps//10000
+    def set_public_price(s,price):
+        assert s.pp is not None and price>=s.minPP; s.pp=price; s.pfee=price*s.fee_bps//10000
+    def burn(s,i,t):
+        assert s.failed or s.t0 is not None
+        if s.failed: s.refund(i); return s.P
+        if i in s.public: s.public.remove(i); return 0
+        if s.value_of(t)>0: return s.exit(i,t)
+        s.early.remove(i); return 0
     def public_capacity(s): return s.N-s.live()
     def public_mint(s,n):
         assert s.pp is not None and s.live()+n<=s.N

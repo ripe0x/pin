@@ -51,10 +51,9 @@ contract TBDTest is TBDBase {
         assertEq(uint8(p.state()), uint8(ITBD.State.Open));
     }
 
-    function test_constructor_payoutDefaultsToArtist() public {
-        ITBD.Terms memory t = _terms(300);
-        t.payout = address(0);
-        assertEq(_deploy(t).payout(), artist);
+    function test_initialize_payoutStartsAsTheArtist() public {
+        TBD q = _deployInactive(_terms(300));
+        assertEq(q.payout(), artist);
     }
 
     function test_constructor_futureWindowStartIsKept() public {
@@ -175,7 +174,7 @@ contract TBDTest is TBDBase {
         vm.expectEmit();
         emit ITBD.ArtistTransferred(address(0), artist);
         vm.expectEmit();
-        emit ITBD.PayoutSet(payout);
+        emit ITBD.PayoutSet(artist);
         vm.expectEmit();
         emit ITBD.RendererSet(start);
         q.initialize(_terms(300), start);
@@ -1226,7 +1225,7 @@ contract TBDTest is TBDBase {
         assertEq(q.feePerToken(), PRICE / 10);
     }
 
-    function test_publicFee_isFixedWhenTheSaleOpens() public {
+    function test_publicFee_isSetWhenTheSaleOpens() public {
         _fund(p, 12);
         assertEq(p.publicFeePerToken(), 0, "no public fee before the sale opens");
         vm.prank(artist);
@@ -1497,6 +1496,7 @@ contract TBDTest is TBDBase {
         assertTrue(p.supportsInterface(0x49064906)); // ERC4906
         assertTrue(p.supportsInterface(0x01ffc9a7)); // ERC165
         assertTrue(p.supportsInterface(0x5b5e139f)); // ERC721Metadata
+        assertTrue(p.supportsInterface(0x88495fe7)); // draft ERC-8060, IERC721Value
         assertFalse(p.supportsInterface(0xffffffff));
     }
 

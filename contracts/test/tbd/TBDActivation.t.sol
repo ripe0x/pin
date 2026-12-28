@@ -66,14 +66,14 @@ contract TBDActivationTest is TBDBase {
     function test_activate_onlyTheNamedArtist() public {
         vm.prank(stranger);
         vm.expectRevert(ITBD.NotArtist.selector);
-        p.activate();
+        p.activate(payout);
         // The deployer has no standing either.
         vm.expectRevert(ITBD.NotArtist.selector);
-        p.activate();
+        p.activate(payout);
         // Nor does the payout address.
         vm.prank(payout);
         vm.expectRevert(ITBD.NotArtist.selector);
-        p.activate();
+        p.activate(payout);
         assertFalse(p.activated());
     }
 
@@ -82,7 +82,7 @@ contract TBDActivationTest is TBDBase {
         vm.expectEmit();
         emit ITBD.Activated(artist, payout, address(0), nowTs, nowTs + WINDOW);
         vm.prank(artist);
-        p.activate();
+        p.activate(payout);
 
         assertTrue(p.activated());
         assertEq(p.windowStart(), nowTs);
@@ -93,15 +93,106 @@ contract TBDActivationTest is TBDBase {
         assertEq(p.held(), PRICE);
     }
 
+    // ── the payout is the artist's choice, made here ────────────────────────
+
+    function test_activate_namesThePayout() public {
+        assertEq(p.payout(), artist, "until then it is the artist");
+        uint64 nowTs = uint64(block.timestamp);
+        vm.expectEmit();
+        emit ITBD.PayoutSet(payout);
+        vm.expectEmit();
+        emit ITBD.Activated(artist, payout, address(0), nowTs, nowTs + WINDOW);
+        vm.prank(artist);
+        p.activate(payout);
+
+        assertEq(p.payout(), payout);
+        (address receiver,) = p.royaltyInfo(1, 1 ether);
+        assertEq(receiver, payout, "royalties follow the same choice");
+        _fund(p, 12);
+        p.claim();
+        assertEq(payout.balance, 12 * 0.02 ether);
+        assertEq(artist.balance, 0);
+    }
+
+    function test_activate_zeroPayoutMeansTheArtist() public {
+        uint64 nowTs = uint64(block.timestamp);
+        vm.expectEmit();
+        emit ITBD.PayoutSet(artist);
+        vm.expectEmit();
+        emit ITBD.Activated(artist, artist, address(0), nowTs, nowTs + WINDOW);
+        vm.prank(artist);
+        p.activate(address(0));
+
+        assertEq(p.payout(), artist);
+        _fund(p, 12);
+        p.claim();
+        assertEq(artist.balance, 12 * 0.02 ether);
+    }
+
+    /// @dev Activation is the one statement of where the money goes. It
+    ///      replaces whatever was set before it, including by `setPayout`.
+    function test_activate_replacesAnEarlierSetPayout() public {
+        vm.startPrank(artist);
+        p.setPayout(stranger);
+        assertEq(p.payout(), stranger);
+        p.activate(address(0));
+        vm.stopPrank();
+        assertEq(p.payout(), artist, "zero means the artist, not whatever was there");
+
+        TBD q = _deployInactive(_terms(300));
+        vm.startPrank(artist);
+        q.setPayout(stranger);
+        q.activate(payout);
+        vm.stopPrank();
+        assertEq(q.payout(), payout);
+    }
+
+    function test_activate_aRefusedCallNamesNoPayout() public {
+        vm.prank(stranger);
+        vm.expectRevert(ITBD.NotArtist.selector);
+        p.activate(stranger);
+        assertEq(p.payout(), artist);
+
+        vm.startPrank(artist);
+        p.activate(payout);
+        vm.expectRevert(ITBD.AlreadyActivated.selector);
+        p.activate(stranger);
+        vm.stopPrank();
+        assertEq(p.payout(), payout, "a second call cannot move the payout");
+    }
+
+    function test_activate_zeroPayoutAfterAHandoverMeansTheNewArtist() public {
+        address next = makeAddr("next");
+        vm.prank(artist);
+        p.transferArtist(next);
+        vm.prank(next);
+        p.acceptArtist();
+        assertEq(p.payout(), artist, "the placeholder is still the first artist");
+        vm.prank(next);
+        p.activate(address(0));
+        assertEq(p.payout(), next, "whoever consents is who gets paid");
+    }
+
+    function test_activate_payoutCanStillChangeAfterwards() public {
+        vm.startPrank(artist);
+        p.activate(payout);
+        p.setPayout(stranger);
+        vm.stopPrank();
+        _fund(p, 12);
+        p.claim();
+        assertEq(stranger.balance, 12 * 0.02 ether);
+        assertEq(payout.balance, 0);
+    }
+
     function test_activate_cannotRepeat() public {
         vm.startPrank(artist);
-        p.activate();
+        p.activate(payout);
         uint64 start = p.windowStart();
         vm.expectRevert(ITBD.AlreadyActivated.selector);
-        p.activate();
+        p.activate(payout);
         vm.warp(block.timestamp + 3 days);
         vm.expectRevert(ITBD.AlreadyActivated.selector);
-        p.activate();
+        p.activate(payout);
         vm.stopPrank();
         assertEq(p.windowStart(), start, "a second call cannot move the window");
         assertEq(p.windowEnd(), start + WINDOW);
@@ -109,11 +200,11 @@ contract TBDActivationTest is TBDBase {
 
     function test_activate_cannotRepeatAfterFinalize() public {
         vm.prank(artist);
-        p.activate();
+        p.activate(payout);
         _fund(p, 12);
         vm.prank(artist);
         vm.expectRevert(ITBD.AlreadyActivated.selector);
-        p.activate();
+        p.activate(payout);
     }
 
     function test_activate_keepsAFutureScheduledStart() public {
@@ -125,7 +216,7 @@ contract TBDActivationTest is TBDBase {
 
         vm.warp(block.timestamp + 1 days);
         vm.prank(artist);
-        q.activate();
+        q.activate(payout);
         assertEq(q.windowStart(), scheduled);
         assertEq(q.windowEnd(), scheduled + WINDOW);
         assertEq(uint8(q.state()), uint8(ITBD.State.Pending));
@@ -143,7 +234,7 @@ contract TBDActivationTest is TBDBase {
         TBD q = _deployInactive(t);
         vm.warp(scheduled);
         vm.prank(artist);
-        q.activate();
+        q.activate(payout);
         assertEq(q.windowStart(), scheduled);
         assertEq(q.windowEnd(), scheduled + WINDOW);
     }
@@ -159,7 +250,7 @@ contract TBDActivationTest is TBDBase {
         vm.warp(scheduled + WINDOW + 30 days);
         uint64 late = uint64(block.timestamp);
         vm.prank(artist);
-        q.activate();
+        q.activate(payout);
         assertEq(q.windowStart(), late);
         assertEq(q.windowEnd(), late + WINDOW, "full length, not what was left of the schedule");
         assertEq(uint8(q.state()), uint8(ITBD.State.Open));
@@ -175,7 +266,6 @@ contract TBDActivationTest is TBDBase {
     function test_thirdPartyDeployNeedsTheArtistForEverything() public {
         address deployer = makeAddr("deployer");
         ITBD.Terms memory t = _terms(300);
-        t.payout = deployer; // the deployer names themselves as payout
         vm.prank(deployer);
         TBD q = _deployInactive(t);
         vm.prank(deployer);
@@ -183,7 +273,7 @@ contract TBDActivationTest is TBDBase {
 
         vm.startPrank(deployer);
         vm.expectRevert(ITBD.NotArtist.selector);
-        q.activate();
+        q.activate(payout);
         vm.expectRevert(ITBD.NotArtist.selector);
         q.setRenderer(address(r));
         vm.expectRevert(ITBD.NotArtist.selector);
@@ -192,13 +282,13 @@ contract TBDActivationTest is TBDBase {
         vm.expectRevert(ITBD.NotActivated.selector);
         this.mintAs(q, stranger);
 
-        // The artist reviews, fixes the payout and the renderer, then consents.
+        // The artist reviews, sets the renderer, then consents and names the payout.
+        assertEq(q.payout(), artist, "the creator never chooses the payout");
         vm.startPrank(artist);
-        q.setPayout(payout);
         q.setRenderer(address(r));
         vm.expectEmit();
         emit ITBD.Activated(artist, payout, address(r), uint64(block.timestamp), uint64(block.timestamp) + WINDOW);
-        q.activate();
+        q.activate(payout);
         vm.stopPrank();
 
         _fund(q, 12);
@@ -216,9 +306,9 @@ contract TBDActivationTest is TBDBase {
 
         vm.prank(artist);
         vm.expectRevert(ITBD.NotArtist.selector);
-        p.activate();
+        p.activate(payout);
         vm.prank(next);
-        p.activate();
+        p.activate(payout);
         assertTrue(p.activated());
     }
 

@@ -5,7 +5,8 @@ import {TBD} from "../../src/tbd/TBD.sol";
 import {ITBD} from "../../src/tbd/interfaces/ITBD.sol";
 import {TBDBase} from "./TBDBase.sol";
 
-/// @notice The two worked examples from issue #448, checked to the wei.
+/// @notice The two worked examples from issue #448, and a third covering
+///         recipient mints, burns and a moving public price, checked to the wei.
 ///         Every expected number comes from the independent reference model
 ///         in `reference/tbd_model.py` (integer wei, no shared code).
 contract TBDFixturesTest is TBDBase {
@@ -165,5 +166,122 @@ contract TBDFixturesTest is TBDBase {
         assertEq(earlyIn, artistEarly + earlyFees + holdersOut, "early money conserved");
         // and all money: 13 early payments and 20 public ones
         assertEq(earlyIn + 20 * 0.12 ether, e.artistEnd + e.feeTotal + holdersOut, "all money conserved");
+    }
+
+    /// @dev Fixture C: fee 3%, the same terms. Everything added after the
+    ///      issue, in one run: copies bought for someone else, burns through
+    ///      the draft ERC-8060 path that pay and that do not, and a public
+    ///      price that moves up, down and back. Numbers from `run_c` in
+    ///      `reference/gen_fixtures.py`.
+    function test_fixtureC_recipientsBurnsAndAMovingPrice() public {
+        TBD p = _deploy(_terms(300));
+        address payer = makeAddr("payer");
+        address friend = makeAddr("friend");
+        address buyer = makeAddr("buyer");
+        vm.deal(payer, 10 ether);
+
+        // 12 early copies, all bought by one payer for one friend
+        vm.prank(payer);
+        p.mintTo{value: 12 * PRICE}(12, friend);
+        vm.warp(uint256(p.windowEnd()) + 1);
+        p.finalize();
+        uint256 t0 = block.timestamp;
+        assertEq(p.claim(), 240000000000000000, "claim at finalize");
+
+        // day 100: #4 burned through the value interface, while it has value
+        vm.warp(t0 + 100 days);
+        assertEq(p.valueOf(4), 20691780821917809, "value day 100");
+        vm.prank(friend);
+        p.burn(4);
+        assertEq(friend.balance, 20691780821917809, "burn #4 paid");
+
+        // day 120: the spot is refilled, again for the friend
+        vm.warp(t0 + 120 days);
+        vm.prank(payer);
+        assertEq(p.remintTo{value: PRICE}(friend), 13, "remint id");
+        assertEq(p.exitValue(), 19130136986301370, "value day 120");
+        assertEq(p.held(), 369808219178082191, "held after remint");
+
+        // day 150: public sale at 0.12, 4 copies
+        vm.warp(t0 + 150 days);
+        vm.prank(artist);
+        p.openPublic(0.12 ether);
+        assertEq(p.publicFeePerToken(), 3600000000000000);
+        assertEq(_mintPublic(p, buyer, 4), 14);
+
+        // day 160: price up to 0.25, 3 copies
+        vm.warp(t0 + 160 days);
+        vm.prank(artist);
+        p.setPublicPrice(0.25 ether);
+        assertEq(p.publicFeePerToken(), 7500000000000000);
+        _mintPublic(p, buyer, 3);
+
+        // day 170: a public copy is burned. it pays nothing
+        vm.warp(t0 + 170 days);
+        uint256 buyerBefore = buyer.balance;
+        vm.prank(buyer);
+        p.burn(15);
+        assertEq(buyer.balance, buyerBefore, "a public copy burns for nothing");
+
+        // day 180: price down to the floor, 2 copies bought for the friend
+        vm.warp(t0 + 180 days);
+        vm.prank(artist);
+        p.setPublicPrice(FLOOR);
+        assertEq(p.publicFeePerToken(), 3000000000000000);
+        vm.prank(payer);
+        assertEq(p.mintPublicTo{value: 2 * FLOOR}(2, friend), 21);
+        assertEq(p.publicProceeds(), 1387100000000000000, "proceeds, each copy at its own price");
+
+        // day 200: last call. day 210: #1 burned inside the notice
+        vm.warp(t0 + 200 days);
+        vm.prank(artist);
+        p.lastCall();
+        vm.warp(t0 + 210 days);
+        uint256 friendBefore = friend.balance;
+        vm.prank(friend);
+        p.burn(1);
+        assertEq(friend.balance - friendBefore, 12102739726027398, "burn #1 paid");
+
+        // day 214: the notice is over
+        vm.warp(t0 + 214 days);
+        assertEq(p.exitValue(), 0);
+        assertEq(p.claim(), 1744805479452054793, "claim at end");
+        assertEq(p.held(), 0, "escrow empty");
+
+        // day 220: #2 burned for nothing, which frees a spot under the cap
+        vm.warp(t0 + 220 days);
+        friendBefore = friend.balance;
+        vm.prank(friend);
+        p.burn(2);
+        assertEq(friend.balance, friendBefore, "an early copy burns for nothing after the end");
+        assertEq(p.publicCapacity(), 12, "public capacity");
+
+        // the rest sells at 0.11
+        vm.prank(artist);
+        p.setPublicPrice(0.11 ether);
+        assertEq(p.publicFeePerToken(), 3300000000000000);
+        _mintPublic(p, buyer, 12);
+        vm.warp(t0 + 230 days);
+        p.claim();
+
+        // closing balances
+        assertEq(payout.balance, 3265205479452054793, "artist total");
+        assertEq(p.feeOwed(), 102000000000000000, "fee total");
+        p.claimFee();
+        assertEq(feeTo.balance, 102000000000000000);
+        assertEq(address(p).balance, 0, "nothing stranded");
+        assertEq(p.liveEarly(), 10);
+        assertEq(p.livePublic(), 20);
+        assertEq(p.totalSupply(), 30);
+        assertEq(p.balanceOf(payer), 0, "the payer never held a copy");
+        assertEq(p.mintedBy(payer), 0);
+        assertEq(p.mintedBy(friend), 15, "12 early, 1 remint, 2 public");
+
+        // all money: 13 early payments and 21 public ones, to the wei
+        uint256 holdersOut = 32794520547945207;
+        assertEq(13 * PRICE, 650000000000000000);
+        assertEq(
+            650000000000000000 + 2750000000000000000, payout.balance + feeTo.balance + holdersOut, "all money conserved"
+        );
     }
 }
