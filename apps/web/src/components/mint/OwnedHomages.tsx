@@ -50,10 +50,10 @@ export function OwnedHomages({ collectionId }: { collectionId: string }) {
   return (
     <section className="py-5 border-b border-gray-100">
       <div className="flex items-baseline justify-between mb-3">
-        <h2 className="text-[10px] font-mono uppercase tracking-wider text-gray-400">
+        <h2 className="text-[11px] font-mono uppercase tracking-wider text-gray-400">
           Your homages
         </h2>
-        <span className="text-[10px] font-mono uppercase tracking-wider text-gray-400 tabular-nums">
+        <span className="text-[11px] font-mono uppercase tracking-wider text-gray-400 tabular-nums">
           {homages.length} held
         </span>
       </div>
@@ -71,7 +71,7 @@ export function OwnedHomages({ collectionId }: { collectionId: string }) {
             </Link>
             <Link
               href={`/mint/${collectionId}/${h.punkId}`}
-              className="text-[10px] uppercase tracking-wider text-gray-400 hover:text-fg"
+              className="text-[11px] uppercase tracking-wider text-gray-400 hover:text-fg"
             >
               Redeem →
             </Link>

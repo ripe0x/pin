@@ -4,7 +4,7 @@ export function Faq() {
   return (
     <section className="hosting-questions">
       <div>
-        <h2>Artist sites</h2>
+        <h2>Questions</h2>
       </div>
       <div>
         <details>

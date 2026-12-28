@@ -1,4 +1,5 @@
 import type { MetadataRoute } from "next"
+import { SITE_URL } from "@pin/shared"
 
 /**
  * Crawl policy. Artist + token pages stay indexable on purpose (they
@@ -23,6 +24,7 @@ import type { MetadataRoute } from "next"
  */
 export default function robots(): MetadataRoute.Robots {
   return {
+    sitemap: `${SITE_URL}/sitemap.xml`,
     rules: [
       { userAgent: ["ClaudeBot", "GPTBot"], disallow: "/" },
       {

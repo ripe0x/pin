@@ -28,7 +28,7 @@ export async function generateMetadata({ params }: { params: Params }): Promise<
   const { address } = await params
   if (!isAddress(address)) return { title: "Batch" }
   const c = await getCollection(address as Address)
-  return { title: c ? `${c.name} — batch` : "Batch" }
+  return { title: c ? `${c.name}: batch` : "Batch" }
 }
 
 export default async function BatchPage({ params }: { params: Params }) {
@@ -58,7 +58,7 @@ export default async function BatchPage({ params }: { params: Params }) {
 
   return (
     <ToolPage width="full">
-      <nav className="pnd-tool-label">
+      <nav aria-label="Breadcrumb" className="pnd-tool-label">
         <Link href={`/collections/${addr}`} className="hover:text-fg">
           ← {c.name}
         </Link>

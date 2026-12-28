@@ -15,7 +15,7 @@ import {homageFlows, homageMinterAbi} from "@/lib/homage/contracts"
 import {formatLocalTime, formatTokenAmount, useHomageRedeemStatus} from "@/lib/homage/redeem-status"
 
 const btn =
-  "text-[10px] font-mono font-medium uppercase tracking-wider px-3 py-1.5 border border-gray-300 text-fg hover:bg-surface-muted transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+  "text-[11px] font-mono font-medium uppercase tracking-wider px-3 py-1.5 border border-gray-300 text-fg hover:bg-surface-muted transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
 
 type OwnedStatus = "idle" | "loading" | "ok" | "error"
 
@@ -126,7 +126,7 @@ export function HomageRedeem({minter}: {minter: Address}) {
           Redeems open {opensAt !== null ? formatLocalTime(opensAt) : "soon"}, once public mint begins.
         </p>
       ) : status === "loading" ? (
-        <p className="text-[10px] font-mono uppercase tracking-wider text-gray-400">Finding your homages…</p>
+        <p className="text-[11px] font-mono uppercase tracking-wider text-gray-400">Finding your homages…</p>
       ) : status === "error" ? (
         <p className="text-[11px] font-mono text-status-sold">Couldn’t load your homages. Reload to try again.</p>
       ) : ids.length === 0 ? (
@@ -154,7 +154,7 @@ export function HomageRedeem({minter}: {minter: Address}) {
         </ul>
       )}
 
-      {writeError && <p className="text-[10px] font-mono text-status-sold leading-relaxed">{formatWriteError(writeError, "redeem")}</p>}
+      {writeError && <p className="text-[11px] font-mono text-status-sold leading-relaxed">{formatWriteError(writeError, "redeem")}</p>}
     </div>
   )
 }

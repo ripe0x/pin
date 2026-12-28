@@ -1,73 +1,70 @@
 // Apply every .sql file in db/migrations/ once, tracked in a `_migrations`
-// table so re-runs are no-ops. Idiomatic shape: tiny, dependency-light, safe
-// to run from CI / a Railway start-up hook / a developer's laptop.
+// table so re-runs are no-ops. Each file runs in its own transaction.
 //
-// Reads DATABASE_URL from process.env. The npm script invokes this with
-// `node --env-file=.env` so local dev picks it up from the root .env file.
-// In production, set DATABASE_URL in Railway's environment directly.
-//
-// Usage:
-//   pnpm db:migrate
+// The worker calls migrate() when it starts. To run it by hand:
+//   pnpm db:migrate                           (DATABASE_URL from the root .env)
 //   DATABASE_URL=... node db/migrate.mjs
 
 import { readdir, readFile } from "node:fs/promises"
 import { dirname, join } from "node:path"
-import { fileURLToPath } from "node:url"
-import postgres from "postgres"
+import { fileURLToPath, pathToFileURL } from "node:url"
 
 const HERE = dirname(fileURLToPath(import.meta.url))
 const MIGRATIONS_DIR = join(HERE, "migrations")
+// Any fixed number: it only has to be the same for everyone who migrates.
+const LOCK = 7_163_033
 
-const url = process.env.DATABASE_URL
-if (!url) {
-  console.error("DATABASE_URL is not set. Aborting.")
-  process.exit(1)
+/**
+ * `postgres` is the driver, passed in so that callers use their own copy.
+ * Throws if a migration fails; the ones before it stay applied.
+ */
+export async function migrate(postgres, url, { dir = MIGRATIONS_DIR, log = console.log } = {}) {
+  // One connection, so the lock below covers every statement.
+  const sql = postgres(url, {
+    ssl: "prefer",
+    prepare: false,
+    max: 1,
+    idle_timeout: 0,
+    max_lifetime: null,
+    connect_timeout: 10,
+    onnotice: () => {},
+  })
+
+  try {
+    // Two deploys, or a deploy and a person, may start at the same time.
+    // Ending the connection releases the lock.
+    await sql`SELECT pg_advisory_lock(${LOCK})`
+    await sql`
+      CREATE TABLE IF NOT EXISTS _migrations (
+        filename    TEXT PRIMARY KEY,
+        applied_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      )
+    `
+    const done = new Set((await sql`SELECT filename FROM _migrations`).map((r) => r.filename))
+    const pending = (await readdir(dir)).filter((f) => f.endsWith(".sql") && !done.has(f)).sort()
+
+    for (const filename of pending) {
+      const body = await readFile(join(dir, filename), "utf8")
+      await sql.begin(async (tx) => {
+        await tx.unsafe(body)
+        await tx`INSERT INTO _migrations (filename) VALUES (${filename})`
+      }).catch((cause) => {
+        throw new Error(`Migration ${filename} failed: ${cause.message}`, { cause })
+      })
+      log(`  apply  ${filename}`)
+    }
+    log(pending.length ? `Applied ${pending.length} migration(s).` : "Migrations up to date.")
+    return pending
+  } finally {
+    await sql.end()
+  }
 }
 
-const sql = postgres(url, {
-  ssl: "prefer",
-  prepare: false,
-  max: 1,
-  idle_timeout: 5,
-  connect_timeout: 10,
-})
-
-try {
-  await sql`
-    CREATE TABLE IF NOT EXISTS _migrations (
-      filename    TEXT PRIMARY KEY,
-      applied_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()
-    )
-  `
-
-  const applied = new Set(
-    (await sql`SELECT filename FROM _migrations`).map((r) => r.filename),
-  )
-
-  const files = (await readdir(MIGRATIONS_DIR))
-    .filter((f) => f.endsWith(".sql"))
-    .sort()
-
-  let appliedThisRun = 0
-  for (const filename of files) {
-    if (applied.has(filename)) {
-      console.log(`  skip   ${filename}`)
-      continue
-    }
-    const body = await readFile(join(MIGRATIONS_DIR, filename), "utf8")
-    await sql.begin(async (tx) => {
-      await tx.unsafe(body)
-      await tx`INSERT INTO _migrations (filename) VALUES (${filename})`
-    })
-    console.log(`  apply  ${filename}`)
-    appliedThisRun++
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const url = process.env.DATABASE_URL
+  if (!url) {
+    console.error("DATABASE_URL is not set. Aborting.")
+    process.exit(1)
   }
-
-  if (appliedThisRun === 0) {
-    console.log("Up to date.")
-  } else {
-    console.log(`Applied ${appliedThisRun} migration(s).`)
-  }
-} finally {
-  await sql.end()
+  await migrate((await import("postgres")).default, url)
 }

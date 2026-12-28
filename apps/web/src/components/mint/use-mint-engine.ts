@@ -14,6 +14,7 @@
  * site uses (quote paused pre-mint and while the reveal overlay is up).
  */
 
+import { mintQuantity } from "@/lib/mint-quantity"
 import { useMemo, useState } from "react"
 import {
   useAccount,
@@ -53,7 +54,8 @@ export type MintEngine = {
   quoteState: QuoteState
   quoteBlocked: boolean
   price: bigint
-  total: bigint
+  /** Null while the quantity is not valid. */
+  total: bigint | null
   gasOnly: boolean
   // eligibility + selection
   eligibilityState: EligibilityState
@@ -67,6 +69,8 @@ export type MintEngine = {
   setAmount: (n: number) => void
   qty: number
   amountValid: boolean
+  /** Why the quantity cannot be minted, for display. */
+  amountMessage: string | null
   // window / supply flags
   ready: boolean
   notStarted: boolean
@@ -210,8 +214,6 @@ export function useMintEngine(
   const gasOnly = !quoted && price === 0n
 
   const qty = desc?.quantity ? amount : 1
-  const amountValid = !desc?.quantity || (Number.isInteger(amount) && amount >= 1)
-  const total = desc?.quantity ? price * BigInt(qty) : price
 
   // Window state. Phased descriptors resolve from the phase schedule; plain
   // ones keep the original single-window math, byte for byte.
@@ -229,6 +231,9 @@ export function useMintEngine(
   }
   const remaining = cap > 0n ? cap - minted : null
   const soldOut = remaining !== null && remaining <= 0n
+  const checked = desc?.quantity ? mintQuantity(amount, remaining, price) : { valid: true, total: price, message: null }
+  const amountValid = checked.valid
+  const total = checked.total
   const alreadyMinted = !!desc?.alreadyMintedFn && alreadyMintedRaw === true
   const ineligible =
     eligibilityState.status === "ready" && eligibilityState.result?.eligible === false
@@ -271,7 +276,7 @@ export function useMintEngine(
   const needsSelection = !!selectorKey && selection == null
 
   async function mint() {
-    if (!desc || !amountValid || !mintable) return
+    if (!desc || total === null || !mintable) return
     setBuildError(null)
     let fn = activePhase?.mintFn ?? desc.mintFn
     let args: unknown[] = desc.quantity ? [BigInt(qty)] : []
@@ -346,6 +351,7 @@ export function useMintEngine(
     setAmount,
     qty,
     amountValid,
+    amountMessage: checked.message,
     ready,
     notStarted,
     windowClosed,

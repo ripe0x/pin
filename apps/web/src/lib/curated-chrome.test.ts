@@ -17,7 +17,7 @@
 
 import { strict as assert } from "node:assert"
 import { test } from "node:test"
-import { chromeForPath, discoverSection, studioSection } from "./curated-chrome.ts"
+import { chromeForPath, discoverSection, studioSection, usesWallet } from "./curated-chrome.ts"
 
 const HOMAGE = "0x1111111111111111111111111111111111111111"
 const HOMAGE_COLLECTION = "0x2222222222222222222222222222222222222222"
@@ -37,19 +37,17 @@ test("gallery navigation covers discovery, artist pages and public Studio tools"
     "/studio",
     "/studio/create",
   ])
-    assert.deepEqual(chromeForPath(path), { navbar: "gallery", footer: false, padTop: false }, path)
+    assert.deepEqual(chromeForPath(path), { navbar: "gallery" }, path)
 })
 
-test("default chrome is the standard shell", () => {
-  assert.deepEqual(DEFAULT, { navbar: "solid", footer: true, padTop: true })
+test("docs and unknown paths use the shared shell", () => {
+  assert.deepEqual(DEFAULT, { navbar: "gallery" })
 })
 
 test("homage collection page is immersive by slug and by address, any case", () => {
   for (const seg of ["homage", "HOMAGE", HOMAGE, HOMAGE.toUpperCase().replace("0X", "0x")]) {
     const chrome = chromeForPath(`/mint/${seg}`)
     assert.equal(chrome.navbar, "overlay-dark", `/mint/${seg}`)
-    assert.equal(chrome.footer, false)
-    assert.equal(chrome.padTop, false)
   }
 })
 
@@ -59,12 +57,12 @@ test("trailing slash still resolves immersive", () => {
 
 test("curated piece pages, including homage's, use the gallery shell", () => {
   for (const p of ["/mint/homage/123", `/mint/${HOMAGE}/123`, "/mint/vouch", "/mint/vouch/12"]) {
-    assert.deepEqual(chromeForPath(p), { navbar: "gallery", footer: false, padTop: false }, p)
+    assert.deepEqual(chromeForPath(p), { navbar: "gallery" }, p)
   }
 })
 
-test("other routes keep standard chrome", () => {
-  for (const p of ["/mint", "/artist/0xabc/log", "/homage"]) {
+test("other routes use the shared shell", () => {
+  for (const p of ["/mint", "/artist/0xabc/log", "/homage", "/not-a-page"]) {
     assert.deepEqual(chromeForPath(p), DEFAULT, p)
   }
 })
@@ -73,8 +71,6 @@ test("homage's own /collections/<address> page is immersive, any case, with trai
   for (const seg of [HOMAGE_COLLECTION, HOMAGE_COLLECTION.toUpperCase().replace("0X", "0x")]) {
     const chrome = chromeForPath(`/collections/${seg}`)
     assert.equal(chrome.navbar, "overlay-dark", `/collections/${seg}`)
-    assert.equal(chrome.footer, false)
-    assert.equal(chrome.padTop, false)
   }
   assert.equal(chromeForPath(`/collections/${HOMAGE_COLLECTION}/`).navbar, "overlay-dark")
 })
@@ -83,8 +79,6 @@ test("pre-deploy /collections/homage landing is immersive by slug (env-independe
   for (const seg of ["homage", "HOMAGE"]) {
     const chrome = chromeForPath(`/collections/${seg}`)
     assert.equal(chrome.navbar, "overlay-dark", `/collections/${seg}`)
-    assert.equal(chrome.footer, false)
-    assert.equal(chrome.padTop, false)
   }
 })
 
@@ -92,10 +86,8 @@ test("homage token detail + redeem sub-pages are immersive (one segment deep)", 
   for (const sub of ["redeem", "3104"]) {
     const chrome = chromeForPath(`/collections/${HOMAGE_COLLECTION}/${sub}`)
     assert.equal(chrome.navbar, "overlay-dark", `/collections/.../${sub}`)
-    assert.equal(chrome.footer, false)
-    assert.equal(chrome.padTop, false)
   }
-  // A token's /live doc is two segments deep — standard chrome.
+  // A token's /live doc is two segments deep — shared shell.
   assert.deepEqual(chromeForPath(`/collections/${HOMAGE_COLLECTION}/3104/live`), DEFAULT)
 })
 
@@ -114,7 +106,7 @@ test("public tools, records, reading pages and owner workspaces share gallery na
 })
 
 test("public listing, collection and work pages use the gallery shell", () => {
-  const GALLERY_SHELL = { navbar: "gallery", footer: false, padTop: false }
+  const GALLERY_SHELL = { navbar: "gallery" }
   for (const path of [
     "/auctions",
     "/collections",
@@ -127,7 +119,7 @@ test("public listing, collection and work pages use the gallery shell", () => {
   ]) {
     assert.deepEqual(chromeForPath(path), GALLERY_SHELL, path)
   }
-  // App routes with a numeric second segment keep their own chrome.
+  // So do app routes with a numeric second segment.
   for (const path of ["/editions/5", "/collections/deploy/homage", "/docs/3", "/mint/form-of-solitude/3/live"]) {
     assert.deepEqual(chromeForPath(path), DEFAULT, path)
   }
@@ -145,6 +137,7 @@ test("Studio keeps the same section from direct entry to the owner tools", () =>
   assert.equal(studioSection(owner + "/site"), "Sales")
   assert.equal(studioSection("/preserve"), "My work")
   assert.equal(studioSection("/dependency"), null)
+  assert.equal(studioSection("/sites"), null)
   assert.equal(studioSection("/dependency/artist.eth"), null)
   assert.equal(studioSection("/collections"), null)
 })
@@ -157,4 +150,13 @@ test("auction setup selects public Auctions and Studio Sales", () => {
   assert.equal(discoverSection("/artist/artist.eth"), "/artists")
   assert.equal(discoverSection("/collections/0xabc/1"), "/collections")
   assert.notEqual(discoverSection("/studio/0xabc/auctions"), "/auctions")
+})
+
+test("only browsing and reading pages go without wallet code", () => {
+  for (const path of ["/", "/works", "/artists/", "/auctions", "/about", "/docs", "/docs/surface/overview"]) {
+    assert.equal(usesWallet(path), false, path)
+  }
+  for (const path of ["/studio", "/auction/new", "/collections/0xabc", "/mint/homage", "/artist/a.eth", "/0xabc/1", "/sites", "/preserve", "/not-a-page"]) {
+    assert.equal(usesWallet(path), true, path)
+  }
 })

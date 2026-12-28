@@ -127,7 +127,7 @@ function Card({
         <div className="space-y-2 pt-1 border-t border-gray-100">
           {showRedirect ? (
             <div className="space-y-2">
-              <label className="block text-[10px] font-mono uppercase tracking-wider text-gray-400">
+              <label className="block text-[11px] font-mono uppercase tracking-wider text-gray-400">
                 Send to a different address
               </label>
               <div className="flex gap-2">
@@ -152,7 +152,7 @@ function Card({
             <button
               onClick={() => setShowRedirect(true)}
               disabled={busy}
-              className="text-[10px] font-mono uppercase tracking-wider text-gray-400 hover:text-fg transition-colors disabled:opacity-40"
+              className="text-[11px] font-mono uppercase tracking-wider text-gray-400 hover:text-fg transition-colors disabled:opacity-40"
             >
               Send to a different address
             </button>

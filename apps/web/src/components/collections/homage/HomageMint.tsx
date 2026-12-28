@@ -410,7 +410,7 @@ export function HomageMint({
   // exposes mintBatch and allowlistMintBatch; only the write path differs).
   const qtyStepper = maxBatch > 1 && (phase === "public" || phase === "allowlist") ? (
     <div className="flex items-center justify-between gap-3">
-      <span className="text-[10px] font-mono uppercase tracking-wider text-gray-400">Quantity</span>
+      <span className="text-[11px] font-mono uppercase tracking-wider text-gray-400">Quantity</span>
       <div className="flex items-center rounded border border-gray-200">
         <button
           onClick={() => commitQty(qty - 1, maxBatch)}
@@ -461,18 +461,18 @@ export function HomageMint({
           {batchItems.map((it, i) => (
             <li
               key={i}
-              className="flex items-baseline justify-between gap-3 text-[10px] font-mono uppercase tracking-wider text-gray-400 tabular-nums"
+              className="flex items-baseline justify-between gap-3 text-[11px] font-mono uppercase tracking-wider text-gray-400 tabular-nums"
             >
               <span>Mint {i + 1}</span>
               <span className="text-fg">{fmtEth(it.cost)} ETH</span>
             </li>
           ))}
-          <li className="flex items-baseline justify-between gap-3 border-t border-gray-200 pt-1 text-[10px] font-mono uppercase tracking-wider text-gray-500 tabular-nums">
+          <li className="flex items-baseline justify-between gap-3 border-t border-gray-200 pt-1 text-[11px] font-mono uppercase tracking-wider text-gray-500 tabular-nums">
             <span>Total</span>
             <span className="text-fg">{batchTotal !== undefined ? fmtEth(batchTotal) : "…"} ETH</span>
           </li>
         </ul>
-        <p className="text-[10px] font-mono leading-relaxed text-gray-400">
+        <p className="text-[11px] font-mono leading-relaxed text-gray-400">
           {graceN > 0
             ? `The first ${graceN} mints from your wallet are the same price; after that each mint costs ${growthPct}% more than the last.`
             : `The mint fee rises ${growthPct}% with each mint from your wallet, so each is a little more than the last.`}
@@ -493,14 +493,14 @@ export function HomageMint({
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <span className="inline-block h-1.5 w-1.5 rounded-full bg-status-upcoming" />
-                <span className="text-[10px] font-mono uppercase tracking-wider text-gray-500">Loading</span>
+                <span className="text-[11px] font-mono uppercase tracking-wider text-gray-500">Loading</span>
               </div>
-              <span className="text-[10px] font-mono uppercase tracking-wider text-gray-400 tabular-nums">
+              <span className="text-[11px] font-mono uppercase tracking-wider text-gray-400 tabular-nums">
                 {minted !== null ? `${minted} / ${SUPPLY} minted` : "…"}
               </span>
             </div>
             <div className="space-y-1">
-              <p className="text-[10px] font-mono uppercase tracking-wider text-gray-400">Price</p>
+              <p className="text-[11px] font-mono uppercase tracking-wider text-gray-400">Price</p>
               <p className="text-2xl font-mono font-medium tabular-nums tracking-tight leading-none">
                 <span className="text-sm font-mono text-gray-500">quoting…</span>
               </p>
@@ -519,16 +519,16 @@ export function HomageMint({
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <span className={`inline-block h-1.5 w-1.5 rounded-full ${statusDot}`} />
-              <span className="text-[10px] font-mono uppercase tracking-wider text-gray-500">{statusLabel}</span>
+              <span className="text-[11px] font-mono uppercase tracking-wider text-gray-500">{statusLabel}</span>
             </div>
-            <span className="text-[10px] font-mono uppercase tracking-wider text-gray-400 tabular-nums">
+            <span className="text-[11px] font-mono uppercase tracking-wider text-gray-400 tabular-nums">
               {minted !== null ? `${minted} / ${SUPPLY} minted` : "…"}
             </span>
           </div>
 
           {/* reservation pool status — quiet, only while there's something to report */}
           {reservedRemaining !== undefined && reservedRemaining > 0 && (
-            <p className="text-[10px] font-mono uppercase tracking-wider text-gray-400 tabular-nums">
+            <p className="text-[11px] font-mono uppercase tracking-wider text-gray-400 tabular-nums">
               {reservedRemaining} reserved for punk owners · {left !== null ? left : "…"} in the draw pool
             </p>
           )}
@@ -537,7 +537,7 @@ export function HomageMint({
               public as each arrives. Unclaimed reservations release at public start,
               so that note rides only on the public leg. */}
           {(phase === "allowlist" || (claimIsOpen && phase !== "public")) && next !== null && (
-            <p className="text-[10px] font-mono uppercase tracking-wider text-gray-400 tabular-nums">
+            <p className="text-[11px] font-mono uppercase tracking-wider text-gray-400 tabular-nums">
               {WINDOW_LABEL[next.to]} opens in{" "}
               <span className="text-fg">
                 <Countdown endTime={BigInt(next.at)} nowSec={nowSec} />
@@ -547,7 +547,7 @@ export function HomageMint({
 
           {/* price */}
           <div className="space-y-1">
-            <p className="text-[10px] font-mono uppercase tracking-wider text-gray-400">
+            <p className="text-[11px] font-mono uppercase tracking-wider text-gray-400">
               {phase === "public"
                 ? batchQty > 1
                   ? `Total · ${batchQty} mints`
@@ -576,7 +576,7 @@ export function HomageMint({
             {/* Cost breakdown: the flat/escalating fee leg plus the fixed $111 amount every
                 mint escrows, so the price isn't just one opaque ETH figure. */}
             {phase !== "closed" && quote && (
-              <p className="text-[10px] font-mono text-gray-400 tabular-nums">
+              <p className="text-[11px] font-mono text-gray-400 tabular-nums">
                 {fmtEth(quote.fee)} ETH + {compactTokens(quote.threshold)} $111
               </p>
             )}
@@ -584,7 +584,7 @@ export function HomageMint({
                 the expected cost before the window opens (the fee itself may still change
                 per-wallet once minting starts escalating). */}
             {phase === "closed" && (
-              <p className="text-[10px] font-mono uppercase tracking-wider text-gray-400 tabular-nums">
+              <p className="text-[11px] font-mono uppercase tracking-wider text-gray-400 tabular-nums">
                 {claimTotal !== undefined
                   ? <>Expected cost · {fmtEth(claimTotal)} <span className="text-gray-500">ETH</span></>
                   : quoteErr
@@ -670,7 +670,7 @@ export function HomageMint({
                                 : "Mint a homage"}
                   </button>
                   {priceConfirmPending && (
-                    <p className="text-[10px] font-mono leading-relaxed text-gray-400">
+                    <p className="text-[11px] font-mono leading-relaxed text-gray-400">
                       The $111 price moved since you opened this. Confirm to mint at the updated price above.
                     </p>
                   )}
@@ -703,7 +703,7 @@ export function HomageMint({
                                   : "Allowlist mint"}
                     </button>
                     {priceConfirmPending && (
-                      <p className="text-[10px] font-mono leading-relaxed text-gray-400">
+                      <p className="text-[11px] font-mono leading-relaxed text-gray-400">
                         The $111 price moved since you opened this. Confirm to mint at the updated price above.
                       </p>
                     )}
@@ -719,7 +719,7 @@ export function HomageMint({
               ) : phase === "closed" && reservationIsOpen ? (
                 <div className="space-y-3">
                   {next && (
-                    <p className="text-[10px] font-mono uppercase tracking-wider text-gray-400 tabular-nums">
+                    <p className="text-[11px] font-mono uppercase tracking-wider text-gray-400 tabular-nums">
                       {/* Name the window that actually opens next: claim, allowlist
                           and public open at their own times. */}
                       {WINDOW_LABEL[next.to]} opens in{" "}
@@ -769,7 +769,7 @@ export function HomageMint({
               )}
 
               {writeError && (
-                <p className="text-[10px] font-mono text-status-sold leading-relaxed">{formatWriteError(writeError, "mint")}</p>
+                <p className="text-[11px] font-mono text-status-sold leading-relaxed">{formatWriteError(writeError, "mint")}</p>
               )}
             </div>
           )}
@@ -792,7 +792,7 @@ export function HomageMint({
       {phase !== "public" && !soldOut && (
         <div className="space-y-3 rounded-lg border border-gray-200 bg-surface p-5">
           <HomageAllowlistLookup />
-          <p className="text-[10px] font-mono leading-relaxed text-gray-500">{ALLOWLIST_SNAPSHOT_CAPTION}</p>
+          <p className="text-[11px] font-mono leading-relaxed text-gray-500">{ALLOWLIST_SNAPSHOT_CAPTION}</p>
         </div>
       )}
 
@@ -862,22 +862,22 @@ function DevPhaseControls({
 
   return (
     <div className="pt-2 mt-1 border-t border-gray-100 flex items-center gap-2 flex-wrap">
-      <span className="text-[9px] font-mono uppercase tracking-wider text-gray-400">Dev phase</span>
+      <span className="text-[11px] font-mono uppercase tracking-wider text-gray-400">Dev phase</span>
       {(["closed", "claim", "allowlist", "public"] as const).map((p) => (
         <button
           key={p}
           onClick={() => setPhase(p)}
           disabled={disabled || writing}
-          className={`text-[9px] font-mono uppercase tracking-wider px-1.5 py-0.5 rounded disabled:opacity-40 ${
+          className={`text-[11px] font-mono uppercase tracking-wider px-1.5 py-0.5 rounded disabled:opacity-40 ${
             phase === p ? "bg-fg text-bg" : "text-gray-400 hover:text-fg"
           }`}
         >
           {p === "closed" ? "pre-mint" : p}
         </button>
       ))}
-      {writing && <span className="text-[9px] font-mono text-gray-400">setting…</span>}
+      {writing && <span className="text-[11px] font-mono text-gray-400">setting…</span>}
       {error && (
-        <span className="text-[9px] font-mono text-status-sold">{formatWriteError(error, "set phase")}</span>
+        <span className="text-[11px] font-mono text-status-sold">{formatWriteError(error, "set phase")}</span>
       )}
     </div>
   )

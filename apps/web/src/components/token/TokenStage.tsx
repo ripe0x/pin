@@ -110,7 +110,7 @@ export function TokenStage({
   return (
     <figure className="w-full max-w-[min(80vh,860px)]">
       {stage}
-      <figcaption className="mt-2 flex items-baseline justify-between gap-4 text-[10px] font-mono uppercase tracking-wider text-gray-400">
+      <figcaption className="mt-2 flex items-baseline justify-between gap-4 text-[11px] font-mono uppercase tracking-wider text-gray-400">
         {showToggle ? (
           <span className="flex items-baseline gap-3" role="group" aria-label="View mode">
             <button

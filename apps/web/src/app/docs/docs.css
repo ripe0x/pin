@@ -1,14 +1,14 @@
 /* Surface System reference (/docs) — layout + prose typography.
-   Uses the site's semantic theme tokens so it flips with light/dark. The
+   Uses the semantic color tokens, mapped to the shell by .pnd-tools. The
    article HTML is pre-rendered by scripts/generate-docs.ts (marked + shiki). */
 
 .doc-shell {
   display: grid;
   grid-template-columns: 260px minmax(0, 1fr);
   gap: var(--spacing-8);
-  max-width: 1400px;
+  max-width: 1520px;
   margin: 0 auto;
-  padding: var(--spacing-8) var(--spacing-6) var(--spacing-24);
+  padding: var(--block) var(--pad) var(--space);
 }
 
 @media (max-width: 900px) {
@@ -23,8 +23,8 @@
 .doc-sidebar {
   align-self: start;
   position: sticky;
-  top: calc(64px + var(--spacing-4));
-  max-height: calc(100vh - 64px - var(--spacing-8));
+  top: var(--spacing-4);
+  max-height: calc(100vh - var(--spacing-8));
   overflow-y: auto;
   font-size: 0.875rem;
 }
@@ -151,8 +151,8 @@
 .doc-toc {
   align-self: start;
   position: sticky;
-  top: calc(64px + var(--spacing-4));
-  max-height: calc(100vh - 64px - var(--spacing-8));
+  top: var(--spacing-4);
+  max-height: calc(100vh - var(--spacing-8));
   overflow-y: auto;
   font-size: 0.8125rem;
 }
@@ -187,24 +187,23 @@
 
 .doc-body {
   max-width: 46rem;
+  /* Addresses and signatures have no spaces to break at. */
+  overflow-wrap: anywhere;
   color: var(--color-fg-muted);
   line-height: 1.65;
   font-size: 0.9375rem;
 }
 
 .doc-body h1 {
-  font-size: 1.875rem;
-  font-weight: 600;
-  letter-spacing: -0.02em;
+  font: 440 clamp(2.2rem, 3.4vw, 3.2rem) / 1.05 var(--serif);
+  letter-spacing: -0.04em;
   color: var(--color-fg);
-  margin-bottom: var(--spacing-4);
-  line-height: 1.15;
+  margin-bottom: var(--spacing-6);
 }
 
 .doc-body h2 {
-  font-size: 1.375rem;
-  font-weight: 600;
-  letter-spacing: -0.01em;
+  font: 440 1.75rem / 1.1 var(--serif);
+  letter-spacing: -0.03em;
   color: var(--color-fg);
   margin-top: var(--spacing-12);
   margin-bottom: var(--spacing-3);
@@ -251,6 +250,14 @@
   font-weight: 600;
 }
 
+.doc-body ul {
+  list-style: disc;
+}
+
+.doc-body ol {
+  list-style: decimal;
+}
+
 /* Inline code */
 .doc-body :not(pre) > code {
   font-family: var(--font-mono);
@@ -277,11 +284,20 @@
   color: var(--color-fg);
 }
 
-/* Tables */
+/* Tables scroll inside the article, so the page never moves sideways. */
+.doc-table {
+  overflow-x: auto;
+  margin-bottom: var(--spacing-6);
+}
+
+.doc-table:focus-visible {
+  outline: 2px solid var(--color-fg);
+  outline-offset: 2px;
+}
+
 .doc-body table {
   width: 100%;
   border-collapse: collapse;
-  margin-bottom: var(--spacing-6);
   font-size: 0.875rem;
 }
 
@@ -291,6 +307,7 @@
   padding: var(--spacing-2) var(--spacing-3);
   border: 1px solid var(--color-border);
   vertical-align: top;
+  min-width: 7rem;
 }
 
 .doc-body th {
@@ -313,7 +330,7 @@
   margin-bottom: 0;
 }
 
-/* ── Code blocks (shiki, dual-theme) ─────────────────────────────── */
+/* ── Code blocks (shiki) ─────────────────────────────── */
 
 .doc-code {
   position: relative;
@@ -335,7 +352,7 @@
   top: 0;
   right: var(--spacing-12);
   font-family: var(--font-mono);
-  font-size: 0.625rem;
+  font-size: 0.6875rem;
   text-transform: uppercase;
   letter-spacing: 0.05em;
   color: var(--color-fg-subtle);
@@ -354,12 +371,17 @@
   border-radius: var(--radius-sm);
   padding: 2px var(--spacing-2);
   cursor: pointer;
-  opacity: 0;
-  transition: opacity 0.12s var(--ease-out);
 }
 
-.doc-code:hover .doc-copy {
-  opacity: 1;
+@media (hover: hover) {
+  .doc-copy {
+    opacity: 0;
+    transition: opacity 0.12s var(--ease-out);
+  }
+  .doc-code:hover .doc-copy,
+  .doc-copy:focus-visible {
+    opacity: 1;
+  }
 }
 
 .doc-copy:hover {
@@ -367,14 +389,9 @@
   border-color: var(--color-border-strong);
 }
 
-/* Dual-theme shiki: swap to the dark palette under .dark. */
-.dark .doc-code .shiki,
-.dark .doc-code .shiki span {
-  color: var(--shiki-dark, inherit) !important;
-}
-
-.dark .doc-code .shiki {
-  background-color: var(--shiki-dark-bg, var(--color-surface)) !important;
+/* The highlighter's orange is too light on white to read comfortably. */
+.doc-code .shiki [style*="#E36209"] {
+  color: #b34700 !important;
 }
 
 /* ── Article header / footer nav ─────────────────────────────────── */
@@ -389,6 +406,8 @@
 }
 
 .doc-pagenav a {
+  min-width: 0;
+  overflow-wrap: anywhere;
   display: flex;
   flex-direction: column;
   gap: 2px;

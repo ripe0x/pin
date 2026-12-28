@@ -87,7 +87,7 @@ export function RefreshMetadataButton({
         onClick={onClick}
         disabled={locked}
         title="Re-fetch this token's title and image from its metadata"
-        className="inline-flex w-fit items-center gap-1.5 text-[10px] font-mono uppercase tracking-wider text-gray-400 hover:text-fg transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+        className="inline-flex w-fit items-center gap-1.5 text-[11px] font-mono uppercase tracking-wider text-gray-400 hover:text-fg transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
       >
         <span aria-hidden className={state.kind === "loading" ? "animate-spin" : undefined}>
           ↻

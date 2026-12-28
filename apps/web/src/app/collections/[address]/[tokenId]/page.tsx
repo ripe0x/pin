@@ -7,12 +7,13 @@ import { TokenStage } from "@/components/token/TokenStage"
 import { CopyAddressButton } from "@/components/CopyAddressButton"
 import { CollectionMintMarkCard } from "@/components/collections/CollectionMintMarkCard"
 import { HomageTokenDetail } from "@/components/collections/homage/HomageTokenDetail"
-import { getCollection, getCollectionToken } from "@/lib/collection-onchain"
+import { getCollection, getCollectionToken, type CollectionTokenView } from "@/lib/collection-onchain"
+import { pageMetadata, shareImage } from "@/lib/page-metadata"
 import { detectHomageMinter } from "@/lib/homage/detect.server"
 import { parseHomageFacts, extractHomageGround } from "@/lib/homage/token-facts"
 import { getPunkImageSvg } from "@/lib/homage/punk-image.server"
 import { getOnchainPfpSrc } from "@/lib/homage/pfp.server"
-import { PND_CHAIN_ID, evmNowAddressUrl, ipfsToHttp, shortAddress } from "@/lib/collection"
+import { type Collection, PND_CHAIN_ID, evmNowAddressUrl, ipfsToHttp, shortAddress } from "@/lib/collection"
 // A homage token detail wears the same terminal skin as the collection + redeem pages.
 import "@/components/mint/homage-gallery/homage-gallery.css"
 import "../homage-skin.css"
@@ -22,14 +23,25 @@ type Params = Promise<{ address: string; tokenId: string }>
 export async function generateMetadata({ params }: { params: Params }): Promise<Metadata> {
   const { address, tokenId } = await params
   if (!isAddress(address)) return { title: "Token" }
-  const c = await getCollection(address as Address)
-  const title = c ? `${c.name} #${tokenId}` : `Token #${tokenId}`
-  const image = c ? ipfsToHttp(c.cover) : undefined
-  return {
+  if (!/^\d+$/.test(tokenId)) return { title: "Token" }
+  const [c, t] = await Promise.all([
+    getCollection(address as Address),
+    getCollectionToken(address as Address, BigInt(tokenId)),
+  ])
+  const title = c ? tokenTitle(c, t, tokenId) : `Token #${tokenId}`
+  return pageMetadata({
     title,
-    openGraph: image ? { title, images: [{ url: image }] } : { title },
-    twitter: { card: "summary_large_image", title },
-  }
+    description: c ? `${title}, from ${c.name} on PND.` : `${title} on PND.`,
+    path: `/collections/${address}/${tokenId}`,
+    image:
+      shareImage(t?.image, `/api/media/renderer/${address}/${tokenId}`) ??
+      shareImage(c?.cover, `/api/media/collection/${address}`),
+  })
+}
+
+/** The work's own name where its metadata gives one, as on its artist's page. */
+function tokenTitle(c: Collection, t: CollectionTokenView | null, id: string) {
+  return t?.name || `${c.name} #${id}`
 }
 
 export default async function CollectionTokenPage({ params }: { params: Params }) {
@@ -43,10 +55,8 @@ export default async function CollectionTokenPage({ params }: { params: Params }
     notFound()
   }
 
-  const t = await getCollectionToken(addr, tokenId!)
-  if (!t) notFound()
-  const c = await getCollection(addr)
-  if (!c) notFound()
+  const [t, c] = await Promise.all([getCollectionToken(addr, tokenId!), getCollection(addr)])
+  if (!t || !c) notFound()
 
   const id = tokenId!
   const prevId = id > 1n ? id - 1n : null
@@ -99,7 +109,7 @@ export default async function CollectionTokenPage({ params }: { params: Params }
         <TokenStage
           imageUrl={ipfsToHttp(t.image)}
           animationUrl={t.animationUrl ? ipfsToHttp(t.animationUrl) : null}
-          title={`${c.name} #${id.toString()}`}
+          title={tokenTitle(c, t, id.toString())}
           liveHref={hasLiveDoc ? `/collections/${addr}/${id.toString()}/live` : null}
           work={hasWork ? c.work : null}
           seed={t.seed}
@@ -109,10 +119,10 @@ export default async function CollectionTokenPage({ params }: { params: Params }
         />
       }
     >
-      <nav className="flex flex-wrap items-baseline justify-between gap-4 text-sm text-gray-500">
+      <nav aria-label="Collection" className="flex flex-wrap items-baseline justify-between gap-4 text-sm text-gray-500">
         <span>
           <Link href="/collections" className="underline hover:text-fg">
-            Collections
+            Releases
           </Link>{" "}
           /{" "}
           <Link href={`/collections/${addr}`} className="underline hover:text-fg">
@@ -128,7 +138,7 @@ export default async function CollectionTokenPage({ params }: { params: Params }
               ← #{prevId.toString()}
             </Link>
           ) : (
-            <span className="text-gray-300 dark:text-gray-700">← first</span>
+            <span className="text-gray-400">← first</span>
           )}
           {nextId !== null ? (
             <Link
@@ -138,14 +148,14 @@ export default async function CollectionTokenPage({ params }: { params: Params }
               #{nextId.toString()} →
             </Link>
           ) : (
-            <span className="text-gray-300 dark:text-gray-700">latest →</span>
+            <span className="text-gray-400">latest →</span>
           )}
         </span>
       </nav>
 
       <header className="space-y-3">
         <h1 className="pnd-tool-title">
-          {c.name} <span className="text-gray-400">#{tokenId!.toString()}</span>
+          {tokenTitle(c, t, id.toString())}
         </h1>
         <p className="pnd-tool-label">
           {t.owner ? (

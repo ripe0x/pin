@@ -42,7 +42,7 @@ export function WithdrawPanel({ minter }: { minter: `0x${string}` | null }) {
 
   return (
     <section className="py-5 border-b border-gray-100">
-      <h2 className="text-[10px] font-mono font-medium uppercase tracking-wider text-gray-400 mb-3">
+      <h2 className="text-[11px] font-mono font-medium uppercase tracking-wider text-gray-400 mb-3">
         Your earnings
       </h2>
       {showSuccess ? (
@@ -58,7 +58,7 @@ export function WithdrawPanel({ minter }: { minter: `0x${string}` | null }) {
       ) : (
         <div className="rounded-lg border border-gray-200 bg-surface p-4 space-y-3">
           <div className="flex items-baseline justify-between">
-            <span className="text-[10px] font-mono uppercase tracking-wider text-gray-400">
+            <span className="text-[11px] font-mono uppercase tracking-wider text-gray-400">
               Available
             </span>
             <span className="text-lg font-mono font-medium tabular-nums">

@@ -120,7 +120,7 @@
 /* colophon label — label-over-value cadence from the terminal register */
 .homage-terminal .colo-label {
   font-family: var(--mono);
-  font-size: 10px;
+  font-size: 11px;
   letter-spacing: 0.2em;
   text-transform: uppercase;
   color: var(--faint);

@@ -1,4 +1,5 @@
 import { cache } from "react"
+import { inlineMediaUrl } from "./inline-media-url"
 import { uniqueWorks } from "./work-sources"
 import { unstable_cache } from "next/cache"
 import {
@@ -43,7 +44,7 @@ function compactInlineMedia(token: DiscoveredToken): DiscoveredToken {
     !!uri && uri.startsWith("data:") && uri.length > INLINE_LIMIT
   if (!big(meta.image) && !big(meta.animation_url)) return token
   const image = big(meta.image)
-    ? `/api/media/token/${token.contract.toLowerCase()}/${token.tokenId}`
+    ? inlineMediaUrl(token.contract.toLowerCase(), token.tokenId, meta.image!)
     : meta.image
   return {
     ...token,
@@ -71,6 +72,7 @@ export const getCachedEnrichedPage = unstable_cache(
   // v7: enrichTokens now courtesy-resolves missing metadata (unclaimed
   // artists' seed works rendered as bare "NFT #id" placeholders and the
   // placeholder pages were cached for 24h — bump clears them on deploy).
-  ["artist-enriched-page", "v7"],
+  // v8: large inline bitmaps now carry the marker that lets grids resize them.
+  ["artist-enriched-page", "v8"],
   { revalidate: 86_400, tags: ["artist-enriched"] },
 )

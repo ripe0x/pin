@@ -1,4 +1,5 @@
 import type { Metadata } from "next"
+import { pageMetadata, shareImage } from "@/lib/page-metadata"
 import { notFound } from "next/navigation"
 import { cache } from "react"
 import Link from "next/link"
@@ -66,23 +67,14 @@ export async function generateMetadata({
   const tokenName = data.meta?.name ?? `#${data.detail.tokenId}`
   const ogTitle = `${tokenName} · ${shortDescription(data.detail)}`
   const description = shortDescription(data.detail)
-  const image = data.meta?.image ? ipfsToHttp(data.meta.image) : undefined
-  return {
+  return pageMetadata({
     // Bare token name; the root layout's `%s | PND` template adds the suffix.
     title: tokenName,
+    shareTitle: ogTitle,
     description,
-    openGraph: {
-      title: ogTitle,
-      description,
-      images: image ? [image] : undefined,
-    },
-    twitter: {
-      card: "summary_large_image",
-      title: ogTitle,
-      description,
-      images: image ? [image] : undefined,
-    },
-  }
+    path: `/auction/${house}/${auctionId}`,
+    image: shareImage(workMedia(data.detail.nftContract, data.detail.tokenId, data.meta).imageUrl),
+  })
 }
 
 export default async function AuctionPage({ params }: { params: Params }) {

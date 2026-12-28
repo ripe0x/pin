@@ -57,7 +57,7 @@ export function CollectionStatusChip({
           : "bg-gray-400"
 
   return (
-    <span className="inline-flex items-center gap-2 text-[10px] font-mono uppercase tracking-wider">
+    <span className="inline-flex items-center gap-2 text-[11px] font-mono uppercase tracking-wider">
       <span className="inline-flex items-center gap-1.5 text-gray-500">
         <span className={`inline-block h-1.5 w-1.5 rounded-full ${dotClass}`} />
         {label}

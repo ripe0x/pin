@@ -62,12 +62,12 @@ export function CollectionSettingsTool({
                       <span className="truncate text-sm">
                         {c.name || shortAddress(c.collection)}
                         {c.symbol ? (
-                          <span className="ml-2 text-[10px] font-mono uppercase tracking-wider text-gray-400">
+                          <span className="ml-2 text-[11px] font-mono uppercase tracking-wider text-gray-400">
                             {c.symbol}
                           </span>
                         ) : null}
                       </span>
-                      <span className="shrink-0 text-[10px] font-mono text-gray-400">
+                      <span className="shrink-0 text-[11px] font-mono text-gray-400">
                         {shortAddress(c.collection)}
                       </span>
                     </button>
@@ -109,14 +109,14 @@ export function CollectionSettingsTool({
                 href={`/collections/${collection}`}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="text-[10px] font-mono uppercase tracking-wider text-gray-400 hover:text-fg underline"
+                className="text-[11px] font-mono uppercase tracking-wider text-gray-400 hover:text-fg underline"
               >
                 View mint page ↗
               </a>
               <button
                 type="button"
                 onClick={() => setCollection(null)}
-                className="text-[10px] font-mono uppercase tracking-wider text-gray-400 hover:text-fg underline"
+                className="text-[11px] font-mono uppercase tracking-wider text-gray-400 hover:text-fg underline"
               >
                 Change collection
               </button>

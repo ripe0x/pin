@@ -432,7 +432,7 @@ export function AuctionTermsForm({
           {approveReverted && approveHash && (
             <div className="rounded border border-red-200 bg-red-50 p-2.5 space-y-1">
               <p className="text-xs font-medium text-red-700">
-                Approve reverted on-chain
+                Approve reverted onchain
               </p>
               <TxLink hash={approveHash} label="Reverted tx:" />
             </div>
@@ -472,7 +472,7 @@ export function AuctionTermsForm({
           {createReverted && createHash && (
             <div className="rounded border border-red-200 bg-red-50 p-2.5 space-y-1">
               <p className="text-xs font-medium text-red-700">
-                Create reverted on-chain
+                Create reverted onchain
               </p>
               <p className="text-xs text-red-700/80">
                 Likely cause: you don&apos;t own this token, or the house isn&apos;t approved.

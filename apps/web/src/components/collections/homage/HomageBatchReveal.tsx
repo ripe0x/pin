@@ -50,7 +50,7 @@ function Thumb({collection, id}: {collection: Address; id: bigint}) {
         ) : (
           <div className="h-full w-full animate-pulse bg-gray-100 dark:bg-bg" />
         )}
-        <span className="absolute bottom-1 left-1 font-mono text-[9px] uppercase tracking-wider text-white/70 mix-blend-difference">
+        <span className="absolute bottom-1 left-1 font-mono text-[11px] uppercase tracking-wider text-white/70 mix-blend-difference">
           {id.toString()}
         </span>
       </div>
@@ -73,10 +73,10 @@ export function HomageBatchReveal({
   return (
     <div className="rounded-lg border border-gray-200 bg-surface-muted/40 p-4 space-y-3">
       <div className="flex items-center justify-between">
-        <p className="text-[10px] font-mono uppercase tracking-wider text-gray-500">You minted {ids.length} homages</p>
+        <p className="text-[11px] font-mono uppercase tracking-wider text-gray-500">You minted {ids.length} homages</p>
         <button
           onClick={onDismiss}
-          className="text-[10px] font-mono uppercase tracking-wider text-gray-400 hover:text-fg transition-colors"
+          className="text-[11px] font-mono uppercase tracking-wider text-gray-400 hover:text-fg transition-colors"
         >
           Dismiss
         </button>
@@ -89,12 +89,12 @@ export function HomageBatchReveal({
       </div>
 
       <div className="flex items-center justify-between">
-        <span className="text-[10px] font-mono uppercase tracking-wider text-gray-400">Tap any to open it</span>
+        <span className="text-[11px] font-mono uppercase tracking-wider text-gray-400">Tap any to open it</span>
         <a
           href={evmNowTxUrl(txHash, PREFERRED_CHAIN.id)}
           target="_blank"
           rel="noopener noreferrer"
-          className="text-[10px] font-mono uppercase tracking-wider text-gray-400 underline hover:text-fg"
+          className="text-[11px] font-mono uppercase tracking-wider text-gray-400 underline hover:text-fg"
         >
           View tx ↗
         </a>

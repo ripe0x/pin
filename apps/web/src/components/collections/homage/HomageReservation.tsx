@@ -22,7 +22,7 @@ function encode(data: Record<string, string>): string {
 
 const INPUT =
   "w-full bg-transparent font-mono text-[12px] text-fg outline-none border-b border-gray-200 focus:border-fg py-1"
-const LABEL = "text-[10px] font-mono uppercase tracking-wider text-gray-400"
+const LABEL = "text-[11px] font-mono uppercase tracking-wider text-gray-400"
 
 export function HomageReservation() {
   const {address} = useAccount()
@@ -64,7 +64,7 @@ export function HomageReservation() {
   if (state === "done") {
     return (
       <div className="rounded-lg border border-gray-200 bg-surface p-5">
-        <p className="mb-2 text-[10px] font-mono uppercase tracking-wider text-gray-400">
+        <p className="mb-2 text-[11px] font-mono uppercase tracking-wider text-gray-400">
           Reservation recorded
         </p>
         <p className="text-[11px] font-mono leading-relaxed text-gray-500">
@@ -76,7 +76,7 @@ export function HomageReservation() {
             setIds("")
             setState("idle")
           }}
-          className="mt-3 text-[10px] font-mono uppercase tracking-wider text-gray-400 underline transition-colors hover:text-fg"
+          className="mt-3 text-[11px] font-mono uppercase tracking-wider text-gray-400 underline transition-colors hover:text-fg"
         >
           Reserve another
         </button>
@@ -112,7 +112,7 @@ export function HomageReservation() {
               <button
                 type="button"
                 onClick={openConnectModal}
-                className="text-[10px] font-mono uppercase tracking-wider text-gray-400 underline transition-colors hover:text-fg"
+                className="text-[11px] font-mono uppercase tracking-wider text-gray-400 underline transition-colors hover:text-fg"
               >
                 or connect wallet to fill
               </button>
@@ -158,7 +158,7 @@ export function HomageReservation() {
       </button>
 
       {state === "error" && (
-        <p className="text-[10px] font-mono text-status-sold">
+        <p className="text-[11px] font-mono text-status-sold">
           Couldn’t record that. Try again in a moment.
         </p>
       )}

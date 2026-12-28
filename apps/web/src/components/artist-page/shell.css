@@ -41,6 +41,15 @@
 main.pnd-shell {
   flex: 1;
 }
+/* Short pages: the footer sits at the bottom and the page color fills the rest. */
+:is([data-rk], [data-shell]):has(> main.pnd-shell) {
+  display: flex;
+  flex-direction: column;
+  min-height: 100svh;
+}
+body:has(main.pnd-shell) {
+  background: #f9f9f7;
+}
 .pnd-shell button:enabled {
   cursor: pointer;
 }

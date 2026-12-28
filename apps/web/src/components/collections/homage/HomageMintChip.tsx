@@ -112,7 +112,7 @@ function ChipCountdown({
 }) {
   if (!next || phase === "public") return null
   return (
-    <span className="font-mono text-[10px] uppercase tracking-wider text-gray-400 tabular-nums">
+    <span className="font-mono text-[11px] uppercase tracking-wider text-gray-400 tabular-nums">
       {phase === "closed" ? (reservationIsOpen ? "mint opens in " : "opens in ") : "closes in "}
       <span className="text-fg">
         <Countdown endTime={BigInt(next.at)} nowSec={nowSec} />
@@ -158,7 +158,7 @@ export function HomageMastheadStat({
       <p className="font-mono text-xl tabular-nums tracking-tight text-fg sm:text-2xl">
         {timed ? (
           <>
-            <span className="mr-3 align-[0.2em] font-mono text-[10px] uppercase tracking-wider text-gray-500">
+            <span className="mr-3 align-[0.2em] font-mono text-[11px] uppercase tracking-wider text-gray-500">
               {phase === "closed" || phase === "allowlist"
                 ? `${WINDOW_NAME[next!.to]} opens in`
                 : `${WINDOW_NAME[phase]} closes in`}
@@ -172,14 +172,14 @@ export function HomageMastheadStat({
         )}
       </p>
       <div id={chipId} className="flex items-center gap-4 rounded border border-gray-200 bg-surface px-4 py-3">
-        <span className="flex items-center gap-2 font-mono text-[10px] uppercase tracking-wider text-gray-500">
+        <span className="flex items-center gap-2 font-mono text-[11px] uppercase tracking-wider text-gray-500">
           <Dot phase={phase} soldOut={soldOut} />
           {soldOut ? "Sold out" : !ready ? "Loading" : showReservation ? "Reserve your punk" : PHASE_CHIP_LABEL[phase]}
         </span>
         {showReservation && <ChipCountdown phase={phase} next={next} nowSec={nowSec} reservationIsOpen />}
         {/* the small slot mirrors the big one: count while the countdown is big */}
         {timed && (
-          <span className="font-mono text-[10px] uppercase tracking-wider text-gray-400 tabular-nums">
+          <span className="font-mono text-[11px] uppercase tracking-wider text-gray-400 tabular-nums">
             {minted} / {supplyCap}
           </span>
         )}
@@ -192,7 +192,7 @@ export function HomageMastheadStat({
         {!soldOut && phase !== "closed" && (
           <a
             href={`#${anchorId}`}
-            className="px-4 py-1.5 font-mono text-[10px] font-medium uppercase tracking-wider bg-fg text-bg transition-opacity hover:opacity-80"
+            className="px-4 py-1.5 font-mono text-[11px] font-medium uppercase tracking-wider bg-fg text-bg transition-opacity hover:opacity-80"
           >
             Mint
           </a>

@@ -2,14 +2,14 @@ import type { Metadata } from "next"
 import { notFound } from "next/navigation"
 import Link from "next/link"
 import type { Address } from "viem"
-import { getCatalog } from "@/lib/catalog"
+import { getCachedCatalog } from "@/lib/catalog-cache"
+import { catalogRecordKey } from "@/lib/catalog-record-key"
 import {
   getImportSource,
   listImportSourcesForArtist,
 } from "@/lib/import-sources"
-import { normalize } from "@/lib/import-sources/normalize"
 import type { ImportSource } from "@/lib/import-sources/types"
-import { ImportPlanner } from "@/components/catalog/ImportPlanner"
+import { LazyImportPlanner } from "@/components/catalog/LazyImportPlanner"
 
 /**
  * Batch import page (moved from /artist/[address]/import, which now
@@ -65,20 +65,7 @@ export default async function ImportPage({
       : null) ??
     getImportSource(address as Address, sources[0].id)!
 
-  let fetched: Awaited<ReturnType<typeof source.fetchWorks>> = {
-    works: [],
-    skipped: [],
-  }
-  let fetchError: string | null = null
-  try {
-    fetched = await source.fetchWorks()
-  } catch (e) {
-    fetchError =
-      e instanceof Error ? e.message : "Failed to fetch the source registry."
-  }
-
-  const existing = await getCatalog(address as Address)
-  const plan = normalize(fetched.works, existing, fetched.skipped)
+  const existing = await getCachedCatalog(address)
 
   return (
     <div>
@@ -89,12 +76,12 @@ export default async function ImportPage({
           artistAddress={address as Address}
         />
       )}
-      <ImportPlanner
-        artistAddress={address as Address}
+      <LazyImportPlanner
+        artist={address as Address}
+        sourceId={source.id}
         sourceName={source.displayName}
         sourceUrl={source.sourceUrl}
-        plan={plan}
-        fetchError={fetchError}
+        recordKey={catalogRecordKey(existing)}
       />
     </div>
   )

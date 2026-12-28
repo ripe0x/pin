@@ -14,6 +14,7 @@
  *     `hasMinted`, seat picked via the selector slot + args builder)
  */
 
+import { QuantityInput } from "./QuantityInput"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { formatEther } from "viem"
@@ -82,11 +83,11 @@ export function MintPanel({
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <span className={`inline-block h-1.5 w-1.5 rounded-full ${dot}`} />
-              <span className="text-[10px] font-mono uppercase tracking-wider text-gray-500">
+              <span className="text-[11px] font-mono uppercase tracking-wider text-gray-500">
                 {label}
               </span>
             </div>
-            <span className="text-[10px] font-mono uppercase tracking-wider text-gray-400 tabular-nums">
+            <span className="text-[11px] font-mono uppercase tracking-wider text-gray-400 tabular-nums">
               {m.supplyText}
             </span>
           </div>
@@ -99,7 +100,7 @@ export function MintPanel({
 
           <div className="flex items-end justify-between gap-6">
             <div className="space-y-1">
-              <p className="text-[10px] font-mono uppercase tracking-wider text-gray-400">Price</p>
+              <p className="text-[11px] font-mono uppercase tracking-wider text-gray-400">Price</p>
               <p className="text-2xl font-mono font-medium tabular-nums tracking-tight leading-none">
                 {m.quoted && !m.quoteState.quote ? (
                   <span className="text-sm font-mono text-gray-500">
@@ -120,7 +121,7 @@ export function MintPanel({
             </div>
             {m.countdownTo > 0n && m.countdownLabel && (
               <div className="text-right space-y-1">
-                <p className="text-[10px] font-mono uppercase tracking-wider text-gray-400">
+                <p className="text-[11px] font-mono uppercase tracking-wider text-gray-400">
                   {m.countdownLabel}
                 </p>
                 <p className="text-sm font-mono tabular-nums leading-none">
@@ -135,7 +136,7 @@ export function MintPanel({
             <div className="space-y-1.5">
               {m.quoteState.quote.breakdown.map((line) => (
                 <div key={line.label} className="flex items-baseline justify-between">
-                  <span className="text-[10px] font-mono uppercase tracking-wider text-gray-400">
+                  <span className="text-[11px] font-mono uppercase tracking-wider text-gray-400">
                     {line.label}
                   </span>
                   <span className="text-[11px] font-mono tabular-nums text-gray-500">
@@ -144,13 +145,13 @@ export function MintPanel({
                 </div>
               ))}
               <div className="flex items-baseline justify-between gap-2">
-                <span className="text-[10px] font-mono text-gray-400">
+                <span className="text-[11px] font-mono text-gray-400">
                   {m.quoteState.quote.note ?? ""}
                 </span>
                 <button
                   type="button"
                   onClick={m.quoteState.refresh}
-                  className="text-[10px] font-mono uppercase tracking-wider text-gray-400 underline hover:text-fg"
+                  className="text-[11px] font-mono uppercase tracking-wider text-gray-400 underline hover:text-fg"
                 >
                   Refresh quote
                 </button>
@@ -232,32 +233,20 @@ export function MintPanel({
               )}
 
               {desc.quantity && (
-                <label className="block">
-                  <span className="sr-only">Number to mint</span>
-                  <div className="flex items-stretch border border-gray-200 focus-within:border-gray-400 transition-colors">
-                    <input
-                      type="number"
-                      min={1}
-                      step={1}
-                      inputMode="numeric"
-                      value={m.amount}
-                      onChange={(e) => {
-                        const n = parseInt(e.target.value, 10)
-                        m.setAmount(Number.isNaN(n) ? 0 : n)
-                      }}
-                      disabled={m.isPending}
-                      className="flex-1 px-3 py-3 text-sm font-mono tabular-nums outline-none disabled:opacity-40"
-                    />
-                    <span className="flex items-center px-3 text-[11px] font-mono uppercase tracking-wider text-gray-400 border-l border-gray-200">
-                      {m.amount === 1 ? desc.tokenNoun : `${desc.tokenNoun}s`}
-                    </span>
-                  </div>
-                </label>
+                <QuantityInput
+                  label="Number to mint"
+                  value={m.amount}
+                  onChange={m.setAmount}
+                  max={m.remaining}
+                  message={m.amountMessage}
+                  disabled={m.isPending}
+                  unit={m.amount === 1 ? desc.tokenNoun : `${desc.tokenNoun}s`}
+                />
               )}
 
-              {!m.gasOnly && !(m.quoted && !m.quoteState.quote) && (
+              {m.total !== null && !m.gasOnly && !(m.quoted && !m.quoteState.quote) && (
                 <div className="flex items-baseline justify-between">
-                  <span className="text-[10px] font-mono uppercase tracking-wider text-gray-400">
+                  <span className="text-[11px] font-mono uppercase tracking-wider text-gray-400">
                     You pay
                   </span>
                   <span className="text-sm font-mono tabular-nums">{trimEth(formatEther(m.total))} ETH</span>
@@ -266,7 +255,7 @@ export function MintPanel({
 
               {m.balanceWei !== null && (
                 <div className="flex justify-end">
-                  <span className="text-[10px] font-mono uppercase tracking-wider text-gray-400 tabular-nums">
+                  <span className="text-[11px] font-mono uppercase tracking-wider text-gray-400 tabular-nums">
                     Balance: {Number(formatEther(m.balanceWei)).toFixed(3)} ETH
                   </span>
                 </div>
@@ -316,7 +305,9 @@ export function MintPanel({
                           ? "Mint (gas only)"
                           : m.quoted && !m.quoteState.quote
                             ? "Quote unavailable"
-                            : `Mint for ${trimEth(formatEther(m.total))} ETH`}
+                            : m.total === null
+                              ? "Mint"
+                              : `Mint for ${trimEth(formatEther(m.total))} ETH`}
                 </button>
               )}
 

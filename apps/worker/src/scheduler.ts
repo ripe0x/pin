@@ -33,6 +33,7 @@ import { scanTlActiveAuctions } from "./tasks/scan-tl-active-auctions.ts"
 import { scanPndAuctionTokens } from "./tasks/scan-pnd-auction-tokens.ts"
 import { probeCidAvailability } from "./tasks/probe-cid-availability.ts"
 import { captureCollectionMedia } from "./tasks/capture-collection-media.ts"
+import { refreshWorksDirectory } from "./tasks/refresh-works-directory.ts"
 import { deriveTokenMedia } from "./tasks/derive-token-media.ts"
 
 type TaskName =
@@ -54,6 +55,7 @@ type TaskName =
   | "ponder-drift-check"
   | "capture-collection-media"
   | "derive-token-media"
+  | "refresh-works-directory"
 
 export type TaskResult = {
   rpcCalls?: number
@@ -97,6 +99,7 @@ const tasks: Task[] = [
   // run is bounded by CAPTURE_BATCH_SIZE.
   { name: "capture-collection-media", intervalMs: 10 * MIN, fn: captureCollectionMedia, dependsOnPonder: true },
   { name: "derive-token-media", intervalMs: MIN, fn: deriveTokenMedia, dependsOnPonder: true },
+  { name: "refresh-works-directory", intervalMs: 5 * MIN, fn: refreshWorksDirectory, dependsOnPonder: true },
 ]
 
 const runState = new Map<TaskName, { running: boolean; lastRun: Date | null }>()

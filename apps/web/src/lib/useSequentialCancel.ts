@@ -29,7 +29,7 @@ export type CancelMode = CallMode
 export { BATCH_CHUNK_SIZE }
 export type { ItemStatus, RunStatus }
 
-const SKIP_REASON = "Already inactive on-chain — no cancel needed"
+const SKIP_REASON = "Already inactive onchain — no cancel needed"
 
 export function useSequentialCancel() {
   const { run: runCalls, stop, reset, status, perItemStatus, mode, walletLabel } =

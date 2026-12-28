@@ -47,7 +47,7 @@ export function MetadataDrawer({
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className="text-[10px] font-mono uppercase tracking-wider text-gray-400 underline underline-offset-2 hover:text-fg"
+        className="text-[11px] font-mono uppercase tracking-wider text-gray-400 underline underline-offset-2 hover:text-fg"
       >
         Onchain metadata ↗
       </button>
@@ -102,7 +102,7 @@ export function MetadataDrawer({
 
 function Pre({ children }: { children: React.ReactNode }) {
   return (
-    <pre className="max-h-[55vh] overflow-auto whitespace-pre-wrap break-all rounded border border-gray-200 bg-surface-muted/40 p-2 text-[10px] font-mono leading-relaxed text-gray-600">
+    <pre className="max-h-[55vh] overflow-auto whitespace-pre-wrap break-all rounded border border-gray-200 bg-surface-muted/40 p-2 text-[11px] font-mono leading-relaxed text-gray-600">
       {children}
     </pre>
   )
@@ -132,14 +132,14 @@ function Block({
   return (
     <div className="space-y-1.5">
       <div className="flex items-center justify-between gap-2">
-        <span className="text-[10px] font-mono uppercase tracking-wider text-gray-400">{label}</span>
+        <span className="text-[11px] font-mono uppercase tracking-wider text-gray-400">{label}</span>
         <span className="flex items-center gap-3">
           {openHref && (
             <a
               href={openHref}
               target="_blank"
               rel="noopener noreferrer"
-              className="text-[10px] font-mono uppercase tracking-wider text-gray-400 underline hover:text-fg"
+              className="text-[11px] font-mono uppercase tracking-wider text-gray-400 underline hover:text-fg"
             >
               Open ↗
             </a>
@@ -147,7 +147,7 @@ function Block({
           <button
             type="button"
             onClick={copy}
-            className="text-[10px] font-mono uppercase tracking-wider text-gray-400 hover:text-fg"
+            className="text-[11px] font-mono uppercase tracking-wider text-gray-400 hover:text-fg"
           >
             {copied ? "Copied" : "Copy"}
           </button>

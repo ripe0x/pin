@@ -15,7 +15,7 @@ export async function generateMetadata({ params }: { params: Params }): Promise<
   const { slug } = await params
   const descriptor = getLaunchDescriptor(slug)
   return {
-    title: descriptor ? `Deploy — ${descriptor.name}` : "Deploy",
+    title: descriptor ? `Deploy ${descriptor.name}` : "Deploy",
     robots: { index: false, follow: false },
   }
 }

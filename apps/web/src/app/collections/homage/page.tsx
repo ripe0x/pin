@@ -31,6 +31,7 @@ const DESCRIPTION =
 export const metadata: Metadata = {
   title: "Homage to the Punk",
   description: DESCRIPTION,
+  alternates: { canonical: "https://pnd.fyi/collections/homage" },
   openGraph: {
     title: "Homage to the Punk",
     description: DESCRIPTION,

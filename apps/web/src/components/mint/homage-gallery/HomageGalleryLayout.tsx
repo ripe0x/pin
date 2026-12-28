@@ -194,7 +194,7 @@ export default function HomageGalleryLayout({ collectionId, snapshot, selectorDa
         )}
 
         {/* ground legend — the one system fact worth teaching before the wall (desktop only) */}
-        <div className="mt-8 hidden sm:flex flex-wrap gap-x-6 gap-y-2 font-mono text-[10px] tracking-[0.12em] uppercase text-(--faint)">
+        <div className="mt-8 hidden sm:flex flex-wrap gap-x-6 gap-y-2 font-mono text-[11px] tracking-[0.12em] uppercase text-(--faint)">
           <span className="text-(--dim) normal-case tracking-normal">
             the ground is the punk&rsquo;s live market state
           </span>
@@ -212,7 +212,7 @@ export default function HomageGalleryLayout({ collectionId, snapshot, selectorDa
       <Sentinel onHit={append} enabled={tiles.length > 0} />
 
       <footer className="mx-auto max-w-[880px] px-6 sm:px-8 py-12">
-        <span className="font-mono text-[10px] text-(--faint)">
+        <span className="font-mono text-[11px] text-(--faint)">
           every work above is one of the ten thousand
         </span>
       </footer>

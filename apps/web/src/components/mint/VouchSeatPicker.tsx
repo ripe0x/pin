@@ -23,17 +23,17 @@ export function VouchSeatPicker({ serverData, selection, onSelect, disabled }: P
   return (
     <div className="space-y-2">
       <div className="flex items-baseline justify-between">
-        <span className="text-[10px] font-mono uppercase tracking-wider text-gray-400">
+        <span className="text-[11px] font-mono uppercase tracking-wider text-gray-400">
           Pick your seat
         </span>
-        <span className="text-[10px] font-mono uppercase tracking-wider text-gray-400 tabular-nums">
+        <span className="text-[11px] font-mono uppercase tracking-wider text-gray-400 tabular-nums">
           {selected !== null ? `Seat #${selected}` : `${seats.filter((s) => !s.minted).length} open`}
         </span>
       </div>
       <div className="grid gap-1" style={{ gridTemplateColumns: "repeat(13, minmax(0, 1fr))" }}>
         {seats.map((s) => {
           const base =
-            "flex aspect-square items-center justify-center rounded-sm text-[8px] font-mono tabular-nums leading-none"
+            "flex aspect-square items-center justify-center rounded-sm text-[11px] font-mono tabular-nums leading-none"
           if (s.minted) {
             return (
               <div
@@ -65,7 +65,7 @@ export function VouchSeatPicker({ serverData, selection, onSelect, disabled }: P
           )
         })}
       </div>
-      <p className="text-[10px] font-mono text-gray-400 leading-relaxed">
+      <p className="text-[11px] font-mono text-gray-400 leading-relaxed">
         Dashed seats are open — pick one to mint. Filled seats are taken.
       </p>
     </div>

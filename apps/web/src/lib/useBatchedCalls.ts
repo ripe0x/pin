@@ -113,7 +113,7 @@ function isRevertError(err: unknown): boolean {
   return false
 }
 
-const DEFAULT_SKIP_REASON = "Already resolved on-chain — nothing to send"
+const DEFAULT_SKIP_REASON = "Already resolved onchain — nothing to send"
 
 export function useBatchedCalls() {
   const config = useConfig()
@@ -324,7 +324,7 @@ export function useBatchedCalls() {
             } else if (receipt) {
               updateItem(item.id, {
                 state: "failed",
-                error: "Reverted on-chain",
+                error: "Reverted onchain",
               })
             } else {
               const ok = result.status === "success"

@@ -1,3 +1,5 @@
+import { Suspense } from "react"
+import { SupportersList } from "@/components/SupportersList"
 import Link from "next/link"
 import { ToolHeader, ToolPage } from "@/components/artist-page/ToolPage"
 export default function AboutPage() {
@@ -133,6 +135,9 @@ export default function AboutPage() {
           , an artist and developer working onchain.
         </p>
       </section>
+      <Suspense fallback={null}>
+        <SupportersList />
+      </Suspense>
       <Link className="pnd-tool-link block" prefetch={false} href="/log">Build log →</Link>
     </ToolPage>
   )

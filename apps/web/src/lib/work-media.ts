@@ -1,4 +1,5 @@
 import { ipfsToHttp } from "@pin/shared"
+import { inlineMediaUrl } from "./inline-media-url"
 
 const PLACEHOLDER = "https://placehold.co/1200x1500/F2F2F2/999999?text=Artwork"
 
@@ -16,7 +17,7 @@ export function workMedia(
   meta: { image?: string | null; animation_url?: string | null } | null | undefined,
 ) {
   const ref = `${contract.toLowerCase()}/${tokenId}`
-  const inlineImage = meta?.image?.startsWith("data:") ? `/api/media/token/${ref}` : null
+  const inlineImage = meta?.image?.startsWith("data:") ? inlineMediaUrl(contract.toLowerCase(), tokenId, meta.image) : null
   const programUrl = /^data:text\/html[;,]/i.test(meta?.animation_url ?? "")
     ? `/api/artwork-program/${ref}`
     : null

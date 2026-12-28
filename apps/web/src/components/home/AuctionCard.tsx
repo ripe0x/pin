@@ -112,7 +112,7 @@ export async function AuctionCard({
       </div>
       <div className="p-3 space-y-1 border-t border-gray-100 min-w-0">
         <p className="text-sm font-medium truncate">{title}</p>
-        <p className="text-[10px] font-mono uppercase tracking-wider text-gray-500">
+        <p className="text-[11px] font-mono uppercase tracking-wider text-gray-500">
           {priceLine}
         </p>
       </div>

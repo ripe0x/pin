@@ -261,9 +261,9 @@ export function ImportPlanner({
             >
               {sourceUrl}
             </a>
-            . Reviewed against the on-chain Catalog for{" "}
+            . Reviewed against the onchain Catalog for{" "}
             <span className="font-mono text-xs">{artistAddress}</span>. Anything
-            already declared on-chain is skipped automatically.
+            already declared onchain is skipped automatically.
           </p>
         </header>
       )}
@@ -971,7 +971,7 @@ function SharedTokensList({
       <div className="divide-y divide-gray-100">
         {[...itemsByPlatform.entries()].map(([platform, items]) => (
           <div key={platform}>
-            <p className="text-[10px] uppercase tracking-wider font-mono text-gray-500 bg-gray-50/60 px-4 py-1.5">
+            <p className="text-[11px] uppercase tracking-wider font-mono text-gray-500 bg-gray-50/60 px-4 py-1.5">
               {platform}
             </p>
             <ul className="divide-y divide-gray-100">
@@ -1182,7 +1182,7 @@ function ModeRadio({
   if (!showWholeOption) {
     return (
       <span
-        className="shrink-0 text-[10px] uppercase font-mono tracking-wider px-2 py-1 rounded border border-amber-200 bg-amber-50 text-amber-700"
+        className="shrink-0 text-[11px] uppercase font-mono tracking-wider px-2 py-1 rounded border border-amber-200 bg-amber-50 text-amber-700"
         title={
           sharedPlatform
             ? `${sharedPlatform} is shared across many artists. Only specific token IDs are registered to avoid claiming others' tokens.`
@@ -1198,7 +1198,7 @@ function ModeRadio({
   if (!showSpecificOption) {
     return (
       <span
-        className="shrink-0 text-[10px] uppercase font-mono tracking-wider px-2 py-1 rounded border border-gray-200 bg-fg text-bg"
+        className="shrink-0 text-[11px] uppercase font-mono tracking-wider px-2 py-1 rounded border border-gray-200 bg-fg text-bg"
         title="You own this contract. addContract is the correct claim — the whole collection, every existing and future token."
       >
         Full contract
@@ -1269,7 +1269,7 @@ function WholeContractRow({
         it) and every future mint, in one{" "}
         <code className="font-mono">addContract</code> call.
       </p>
-      <span className="shrink-0 text-[10px] uppercase font-mono tracking-wider px-2 py-0.5 rounded bg-gray-50 text-gray-600 border border-gray-200">
+      <span className="shrink-0 text-[11px] uppercase font-mono tracking-wider px-2 py-0.5 rounded bg-gray-50 text-gray-600 border border-gray-200">
         contract
       </span>
     </label>
@@ -1382,7 +1382,7 @@ function OpRow({
           </p>
         </div>
         <span
-          className={`text-[10px] uppercase font-mono tracking-wider px-2 py-0.5 rounded ${
+          className={`text-[11px] uppercase font-mono tracking-wider px-2 py-0.5 rounded ${
             op.kind === "addTokenRange"
               ? "bg-indigo-50 text-indigo-700 border border-indigo-200"
               : "bg-gray-50 text-gray-600 border border-gray-200"
@@ -1417,7 +1417,7 @@ function SkippedSections({ plan }: { plan: NormalizedPlan }) {
           works={plan.nonMainnet}
         />
         <SkippedList
-          label="Skipped — no on-chain token reference"
+          label="Skipped — no onchain token reference"
           works={plan.unparseable}
         />
         <SkippedListSimple
@@ -1546,7 +1546,7 @@ function SubmitBar({
           {walletMatches && phase.kind === "idle" && (
             <span>
               Ready to sign. Each transaction adds up to {OPS_PER_TX} pointers
-              to your on-chain Catalog.
+              to your onchain Catalog.
             </span>
           )}
           {phase.kind === "signing" && (

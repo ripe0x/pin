@@ -25,20 +25,17 @@
  */
 
 export type SiteChrome = {
-  /** "overlay-dark": transparent bg, no border, `dark`-scoped tokens. */
-  navbar: "solid" | "overlay-dark" | "gallery"
-  /** Render the site footer? Immersive pages ship their own. */
-  footer: boolean
-  /** Offset <main> below the fixed 64px navbar? Immersive pages overlay it. */
-  padTop: boolean
+  /** "overlay-dark": transparent bg, no border, `dark`-scoped tokens. The
+   *  page ships its own footer and pads itself under the fixed navbar. */
+  navbar: "overlay-dark" | "gallery"
 }
 
-const DEFAULT_CHROME: SiteChrome = { navbar: "solid", footer: true, padTop: true }
-const IMMERSIVE_CHROME: SiteChrome = { navbar: "overlay-dark", footer: false, padTop: false }
+const DEFAULT_CHROME: SiteChrome = { navbar: "gallery" }
+const IMMERSIVE_CHROME: SiteChrome = { navbar: "overlay-dark" }
 
 /**
  * Chrome for a pathname. Only the curated COLLECTION page is immersive —
- * token pages (/mint/homage/123) keep the standard record chrome.
+ * every other page, including token pages, uses the shared shell.
  */
 export function chromeForPath(pathname: string): SiteChrome {
   // Keep these as literal reads so Next can inline them into the client bundle.
@@ -57,29 +54,12 @@ export function chromeForPath(pathname: string): SiteChrome {
   // The homage collection's own page and its one-segment sub-pages (redeem and
   // each token detail: /collections/<pooled address>, .../redeem, .../<tokenId>)
   // are skinned and immersive, matching /mint/homage. Deeper routes (e.g. a
-  // token's /live doc) fall through to standard chrome. The literal `homage`
+  // token's /live doc) fall through to the shared shell. The literal `homage`
   // slug is the pre-deploy landing (/collections/homage), immersive in the same
   // way before the pooled address exists.
   const c = pathname.match(/^\/collections\/([^/]+)(?:\/[^/]+)?\/?$/)?.[1]?.toLowerCase()
   if (c && (c === "homage" || (homageCollection !== "" && c === homageCollection))) {
     return IMMERSIVE_CHROME
-  }
-  const page = pathname.replace(/\/$/, "")
-  if (
-    /^\/(?:artists|works|auctions|collections|sites|guides|guides\/delist|delist|preserve|muri|about|log|archive\/singularity)$/.test(page) ||
-    /^\/studio(?:\/[^/]+(?:\/(?:auctions|catalog(?:\/import)?|collections|create|listings|migrate|mint-gate|sale|site))?)?$/.test(page) ||
-    /^\/(?:catalog|dependency)(?:\/[^/]+)?$/.test(page) ||
-    /^\/collections\/0x[0-9a-f]{40}(?:\/(?:batch\/)?\d+)?$/i.test(page) ||
-    /^\/auction\/(?:new|0x[0-9a-fA-F]{40}\/[^/]+)$/.test(page) ||
-    /^\/(?:artist\/[^/]+|mint\/[^/]+(?:\/\d+)?)$/.test(page) ||
-    page === ""
-  ) {
-    return {navbar:"gallery", footer:false, padTop:false}
-  }
-  // Token pages: /<contract or Foundation handle>/<tokenId>. Exclude the
-  // app's own two-segment routes so a numeric id there keeps its chrome.
-  if (/^\/(?!(?:about|api|archive|artists?|auctions?|catalog|collections|delist|dependency|docs|editions|guides|index-prev|log|mint|muri|preserve|sites|studio|works)\/)[^/]+\/\d+\/?$/.test(pathname)) {
-    return {navbar:"gallery", footer:false, padTop:false}
   }
   return DEFAULT_CHROME
 }
@@ -87,7 +67,7 @@ export function chromeForPath(pathname: string): SiteChrome {
 // The Studio strip and the owner tools use the same section for a deep link.
 export function studioSection(path: string) {
   const page = path.split("?")[0].replace(/\/$/, "")
-  if (["/auction/new", "/delist", "/sites", "/studio/sales"].includes(page)) return "Sales"
+  if (["/auction/new", "/delist", "/studio/sales"].includes(page)) return "Sales"
   if (["/studio/create", "/studio/collections"].includes(page)) return "Collections"
   if (/^\/(muri|preserve)(\/|$)/.test(page)) return "My work"
   if (page !== "/studio" && !page.startsWith("/studio/")) return null
@@ -113,4 +93,12 @@ export function discoverSection(path: string) {
   if (page.startsWith("/auction/")) return "/auctions"
   if (page.startsWith("/mint/") || page.startsWith("/collections/")) return "/collections"
   return page
+}
+
+// Pages for browsing and reading. Anything on them that calls a wagmi hook
+// fails to render, so a page that gains a wallet action must leave this list.
+const WALLET_FREE = /^\/(?:|works|artists|collections|auctions|about|log|guides(?:\/delist)?|docs(?:\/.*)?|archive\/singularity)$/
+
+export function usesWallet(path: string) {
+  return !WALLET_FREE.test(path.length > 1 ? path.replace(/\/$/, "") : "/")
 }

@@ -39,7 +39,7 @@ import {
 import {buildConveyorHtml} from "@/lib/homage/conveyor"
 import type {ExportProgress} from "@/lib/homage/conveyor-frames"
 
-const META = "text-[10px] font-mono uppercase tracking-wider text-gray-400"
+const META = "text-[11px] font-mono uppercase tracking-wider text-gray-400"
 const EXPORT_SIZE = 2400
 const COMPARE_TILE = 1000
 

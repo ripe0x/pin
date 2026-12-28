@@ -1,27 +1,27 @@
 import { NextRequest, NextResponse } from "next/server"
 import { discoverFoundationPinnedTokens } from "@/lib/onchain-discovery"
 import { getCachedTokenRefs } from "@/lib/artist-cache"
+import { resolveArtistParam } from "@/lib/artist-param"
 import { withRouteContext } from "@/lib/rpc-log"
 
 export async function GET(
   _req: NextRequest,
   { params }: { params: Promise<{ address: string }> },
 ) {
-  const { address } = await params
-
-  if (!address.match(/^0x[a-fA-F0-9]{40}$/)) {
-    return NextResponse.json(
-      { error: "Invalid Ethereum address" },
-      { status: 400 },
-    )
+  const { address: raw } = await params
+  // Only names and addresses; anything else would be a pointless lookup.
+  if (!/^0x[a-fA-F0-9]{40}$/.test(raw) && !raw.includes(".")) {
+    return NextResponse.json({ error: "Invalid ENS name or address" }, { status: 400 })
   }
 
   try {
+    const address = await resolveArtistParam(raw)
+    if (!address) return NextResponse.json({ error: "Name has no address" }, { status: 404 })
     const tokens = await withRouteContext(
       "/api/artist/[address]/preserve-tokens",
       async () =>
         discoverFoundationPinnedTokens(
-          await getCachedTokenRefs(address.toLowerCase()),
+          await getCachedTokenRefs(address),
         ),
     )
 

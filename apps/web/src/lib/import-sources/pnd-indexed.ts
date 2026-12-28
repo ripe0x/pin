@@ -1,6 +1,7 @@
 import "server-only"
 import type { Address } from "viem"
 import { sql } from "../db"
+import { inlineMediaUrl } from "../inline-media-url"
 import { INDEXER_SCHEMA } from "../indexer-schema"
 import type { ImportSource, RawWork, SkippedWork } from "./types.ts"
 
@@ -103,7 +104,13 @@ async function fetchPndIndexedWorks(
        FROM src
      )
      SELECT src_ranked.contract, src_ranked.token_id, src_ranked.platform,
-            m.name, m.image_url, m.raw_uri,
+            m.name,
+            -- Inline media stays in Postgres: 3,000 onchain works would
+            -- otherwise put 24 MB of images in one response.
+            CASE WHEN m.image_url ILIKE 'data:image/svg%' THEN 'data:image/svg+xml,'
+                 WHEN m.image_url ILIKE 'data:%' THEN 'data:image/png,'
+                 ELSE m.image_url END AS image_url,
+            CASE WHEN m.raw_uri ILIKE 'data:%' THEN NULL ELSE m.raw_uri END AS raw_uri,
             COALESCE(mc.collection_name, ci.name) AS collection_name
      FROM src_ranked
      LEFT JOIN token_metadata m
@@ -155,7 +162,9 @@ async function fetchPndIndexedWorks(
     // through; their fallback comes from raw_uri as before.
     let primary = rawImage
     let fallback: string | undefined
-    if (rawImage?.startsWith("ipfs://")) {
+    if (rawImage?.startsWith("data:")) {
+      primary = inlineMediaUrl(r.contract, r.token_id, rawImage)
+    } else if (rawImage?.startsWith("ipfs://")) {
       const path = rawImage.slice("ipfs://".length)
       primary = `https://ipfs.io/ipfs/${path}`
       fallback = `https://dweb.link/ipfs/${path}`

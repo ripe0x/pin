@@ -32,7 +32,7 @@ export default async function RedeemPage({ params }: { params: Params }) {
   return (
     <div className="dark homage-terminal collection-homage-skin min-h-screen">
       <header className="px-6 pb-8 pt-24 lg:px-12 lg:pt-32">
-        <nav className="mb-8 text-[10px] font-mono uppercase tracking-wider text-gray-400 lg:mb-12">
+        <nav aria-label="Breadcrumb" className="mb-8 text-[11px] font-mono uppercase tracking-wider text-gray-400 lg:mb-12">
           <Link href={`/collections/${addr}`} className="hover:text-fg">
             ← {c.name}
           </Link>
@@ -43,7 +43,7 @@ export default async function RedeemPage({ params }: { params: Params }) {
       <div className="border-y border-gray-200">
         <div className="mx-auto max-w-[640px] px-6 py-10 lg:px-12 lg:py-14">
           <HomageRedeem minter={minter} />
-          <p className="mt-8 text-[10px] font-mono uppercase tracking-wider text-gray-400">
+          <p className="mt-8 text-[11px] font-mono uppercase tracking-wider text-gray-400">
             <a
               href={evmNowAddressUrl(addr, PND_CHAIN_ID)}
               target="_blank"

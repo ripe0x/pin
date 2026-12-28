@@ -2,9 +2,10 @@ import type { Metadata } from "next"
 import { artistMetadata, workCount } from "@/lib/artist-metadata"
 import { shortAddress } from "@/lib/collection"
 import { Suspense } from "react"
-import { redirect } from "next/navigation"
-import type { Address } from "viem"
-import { getArtistGalleryPage, getArtistProfile, resolveArtistName } from "@/lib/artist-queries"
+import { notFound, redirect } from "next/navigation"
+import { isAddress, type Address } from "viem"
+import { resolveArtistParam } from "@/lib/artist-param"
+import { getArtistGalleryPage, getArtistProfile } from "@/lib/artist-queries"
 import { getArtistFndAuctionMap, getArtistSovereignAuctionMap } from "@/lib/auctions"
 import { tokenKey } from "@/lib/artist-page"
 import { formatEther } from "viem"
@@ -24,17 +25,6 @@ const INITIAL_PAGE_SIZE = 24
 
 type Params = Promise<{ address: string }>
 
-const ADDRESS_RE = /^0x[a-fA-F0-9]{40}$/
-
-async function resolveParam(raw: string): Promise<string | null> {
-  const decoded = decodeURIComponent(raw)
-  if (ADDRESS_RE.test(decoded)) return decoded.toLowerCase()
-
-  // Try ENS resolution
-  const resolved = await resolveArtistName(decoded)
-  return resolved?.toLowerCase() ?? null
-}
-
 export async function generateMetadata({ params }: { params: Params }): Promise<Metadata> {
   const { address: raw } = await params
   const fallback = (!sql || raw === "anton-dubrovin") && editorialPage(raw)
@@ -44,7 +34,8 @@ export async function generateMetadata({ params }: { params: Params }): Promise<
       description: fallback.statement || workCount(fallback.items.length) + " by " + fallback.name,
     })
   }
-  const address = await resolveParam(raw)
+  const address = await resolveArtistParam(raw).catch(() => undefined)
+  if (address === undefined) return { title: decodeURIComponent(raw) }
 
   if (!address) {
     return { title: "Artist not found", robots: { index: false, follow: false } }
@@ -74,21 +65,12 @@ export default async function ArtistPage({ params }: { params: Params }) {
     const page = editorialPage(decoded)
     if (page.items.length) return <Folio page={page} editorial />
   }
-  const address = await resolveParam(raw)
+  const address = await resolveArtistParam(raw)
 
-  if (!address) {
-    return (
-      <div className="mx-auto max-w-[2000px] px-6 py-12 text-center">
-        <h1 className="text-2xl font-semibold">Not Found</h1>
-        <p className="text-gray-500 mt-2">
-          Could not resolve &ldquo;{decoded}&rdquo; to an Ethereum address.
-        </p>
-      </div>
-    )
-  }
+  if (!address) notFound()
 
   // If user navigated via ENS name, redirect to the canonical address URL
-  if (!ADDRESS_RE.test(decoded)) {
+  if (!isAddress(decoded, { strict: false })) {
     redirect(`/artist/${address}`)
   }
 
