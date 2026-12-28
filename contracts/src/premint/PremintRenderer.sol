@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0
 pragma solidity ^0.8.24;
 
+import {Initializable} from "openzeppelin-contracts/contracts/proxy/utils/Initializable.sol";
 import {Base64} from "solady/utils/Base64.sol";
 import {LibString} from "solady/utils/LibString.sol";
 
@@ -30,8 +31,9 @@ interface IPremintToken {
 ///         the token keeps using this renderer. Only both together make the
 ///         output final, and then only as far as the media the URIs point
 ///         to is itself permanent.
-contract PremintRenderer is IPremintRenderer {
-    IPremintToken public immutable token;
+contract PremintRenderer is Initializable, IPremintRenderer {
+    /// @notice The one token this renderer serves. Set once in `initialize`.
+    IPremintToken public token;
 
     /// @notice Shown on every copy and on the collection.
     string public description;
@@ -63,7 +65,14 @@ contract PremintRenderer is IPremintRenderer {
         _;
     }
 
-    constructor(address token_) {
+    /// @dev The implementation itself is never a renderer. Only its clones are.
+    constructor() {
+        _disableInitializers();
+    }
+
+    /// @notice Bind this renderer to its token. Once only, in the
+    ///         transaction that creates the clone.
+    function initialize(address token_) external initializer {
         if (token_ == address(0)) revert ZeroToken();
         token = IPremintToken(token_);
     }

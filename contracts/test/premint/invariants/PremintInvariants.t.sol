@@ -5,6 +5,8 @@ import {StdInvariant} from "forge-std/StdInvariant.sol";
 import {console2} from "forge-std/console2.sol";
 
 import {Premint} from "../../../src/premint/Premint.sol";
+import {PremintFactory} from "../../../src/premint/PremintFactory.sol";
+import {PremintRenderer} from "../../../src/premint/PremintRenderer.sol";
 import {IPremint} from "../../../src/premint/interfaces/IPremint.sol";
 import {PremintBase} from "../PremintBase.sol";
 import {PremintHandler} from "./PremintHandler.sol";
@@ -29,8 +31,23 @@ abstract contract PremintInvariantsBase is StdInvariant, PremintBase {
         return false;
     }
 
+    /// @dev The terms as created, to compare against after every call.
+    IPremint.Terms internal created;
+
     function setUp() public {
-        p = _startInactive() ? _deployInactive(_config()) : _deploy(_config());
+        created = _config();
+        if (_startInactive()) {
+            // The inactive suite is created through a real factory, the way
+            // a project reaches mainnet.
+            IPremint.Terms memory t = _config();
+            PremintFactory factory = new PremintFactory(
+                address(this), address(new Premint()), address(new PremintRenderer()), t.feeRecipient, t.feeBps
+            );
+            (address project,) = factory.create(t);
+            p = Premint(project);
+        } else {
+            p = _deploy(_config());
+        }
         handler = new PremintHandler(p, feeTo);
         uint256 n = _prefund();
         if (n != 0) handler.prefund(n);
@@ -71,6 +88,36 @@ abstract contract PremintInvariantsBase is StdInvariant, PremintBase {
         console2.log("  mintPublic / refund", handler.done("mintPublic"), handler.done("refund"));
         console2.log("  transfer", handler.done("transfer"));
         console2.log("  activate / probeInactive", handler.done("activate"), handler.done("probeInactive"));
+    }
+
+    /// @dev 10. Terms live in storage, written once in `initialize`. No
+    ///      sequence of calls changes one. Only `cap` moves, once, and only
+    ///      in uncapped mode at a funded finalize.
+    function invariant_termsNeverChange() public view {
+        IPremint.Terms memory t = created;
+        assertEq(p.name(), t.name, "name");
+        assertEq(p.symbol(), t.symbol, "symbol");
+        assertEq(p.feeRecipient(), t.feeRecipient, "feeRecipient");
+        assertEq(p.earlyPrice(), t.earlyPrice, "earlyPrice");
+        uint256 advance = (t.earlyPrice * t.advanceBps) / 10_000;
+        uint256 fee = (t.earlyPrice * t.feeBps) / 10_000;
+        assertEq(p.advancePerToken(), advance, "advancePerToken");
+        assertEq(p.feePerToken(), fee, "feePerToken");
+        assertEq(p.lockedPerToken(), t.earlyPrice - advance - fee, "lockedPerToken");
+        assertEq(p.minPublicPrice(), t.minPublicPrice, "minPublicPrice");
+        assertEq(p.minCopies(), t.minCopies, "minCopies");
+        assertEq(p.earlyLimit(), t.earlyLimit, "earlyLimit");
+        assertEq(p.publicAllotment(), t.publicAllotment, "publicAllotment");
+        assertEq(p.maxPerAddress(), t.maxPerAddress, "maxPerAddress");
+        assertEq(p.scheduledStart(), t.windowStart, "scheduledStart");
+        assertEq(p.windowLength(), t.windowLength, "windowLength");
+        assertEq(p.streamLength(), t.streamLength, "streamLength");
+        assertEq(p.noticeLength(), t.noticeLength, "noticeLength");
+        assertEq(p.advanceBps(), t.advanceBps, "advanceBps");
+        assertEq(p.feeBps(), t.feeBps, "feeBps");
+        assertEq(p.royaltyBps(), t.royaltyBps, "royaltyBps");
+        bool uncappedAndFunded = t.earlyLimit == 0 && p.finalized() && !p.failed();
+        assertEq(p.cap(), uncappedAndFunded ? p.earlyMinted() + t.publicAllotment : t.cap, "cap");
     }
 
     /// @dev No money and no closing before the artist consents.

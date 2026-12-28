@@ -3,7 +3,10 @@ pragma solidity ^0.8.24;
 
 import {Test} from "forge-std/Test.sol";
 
+import {Clones} from "openzeppelin-contracts/contracts/proxy/Clones.sol";
+
 import {Premint} from "../../src/premint/Premint.sol";
+import {PremintRenderer} from "../../src/premint/PremintRenderer.sol";
 import {IPremint} from "../../src/premint/interfaces/IPremint.sol";
 
 /// @dev Shared setup: the issue #448 fixture terms and a few helpers.
@@ -39,16 +42,40 @@ abstract contract PremintBase is Test {
         t.royaltyBps = 500;
     }
 
-    /// @dev Deploy and activate as the artist: the state most tests start from.
+    /// @dev The shared implementations every test project is cloned from,
+    ///      the same way the factory clones them.
+    Premint internal tokenImpl;
+    PremintRenderer internal rendererImpl;
+
+    /// @dev A fresh, uninitialized token clone.
+    function _clone() internal returns (Premint) {
+        if (address(tokenImpl) == address(0)) tokenImpl = new Premint();
+        return Premint(Clones.clone(address(tokenImpl)));
+    }
+
+    /// @dev A fresh, uninitialized renderer clone.
+    function _rendererClone() internal returns (PremintRenderer) {
+        if (address(rendererImpl) == address(0)) rendererImpl = new PremintRenderer();
+        return PremintRenderer(Clones.clone(address(rendererImpl)));
+    }
+
+    /// @dev A stock renderer bound to `token`. Not wired: the artist does that.
+    function _renderer(address token) internal returns (PremintRenderer r) {
+        r = _rendererClone();
+        r.initialize(token);
+    }
+
+    /// @dev Create and activate as the artist: the state most tests start from.
     function _deploy(IPremint.Terms memory t) internal returns (Premint p) {
-        p = new Premint(t);
+        p = _deployInactive(t);
         vm.prank(t.artist);
         p.activate();
     }
 
-    /// @dev Deploy only. Nothing can be minted until the artist activates.
-    function _deployInactive(IPremint.Terms memory t) internal returns (Premint) {
-        return new Premint(t);
+    /// @dev Create only, with no renderer. Nothing can be minted until the artist activates.
+    function _deployInactive(IPremint.Terms memory t) internal returns (Premint p) {
+        p = _clone();
+        p.initialize(t, address(0));
     }
 
     function _holder(uint256 i) internal returns (address a) {

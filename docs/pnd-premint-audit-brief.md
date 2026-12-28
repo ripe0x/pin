@@ -10,29 +10,49 @@ The target is a production v1 that artists use with real funds. It is not there 
 
 | File | Lines | nSLOC |
 | --- | --- | --- |
-| `contracts/src/premint/Premint.sol` | 644 | 379 |
-| `contracts/src/premint/PremintRenderer.sol` | 151 | 95 |
+| `contracts/src/premint/Premint.sol` | 667 | 389 |
+| `contracts/src/premint/PremintFactory.sol` | 171 | 93 |
+| `contracts/src/premint/PremintRenderer.sol` | 160 | 99 |
 | `contracts/src/premint/interfaces/IPremint.sol` | 114 | 80 |
 | `contracts/src/premint/interfaces/IPremintRenderer.sol` | 11 | 5 |
-| `contracts/script/DeployPremint.s.sol` | 168 | 113 |
+| `contracts/script/DeployPremint.s.sol` | 174 | 120 |
+| `contracts/script/DeployPremintFactory.s.sol` | 87 | 60 |
 
-The deploy script is in scope for input handling only: it turns environment values into immutable terms, so a parsing mistake becomes a permanent term. Out of scope: tests and everything else in the repository. Premint imports nothing from Surface.
+The two deploy scripts are in scope for input handling only: they turn environment values into terms and settings that cannot be changed afterwards, so a parsing mistake becomes permanent. Out of scope: tests and everything else in the repository. Premint imports nothing from Surface.
 
-Build: solc 0.8.24, optimizer 200 runs, no via IR (the repository default profile). Dependencies: OpenZeppelin Contracts 5.1.0 (`ERC721`, `ReentrancyGuard`, `IERC2981`), Solady 0.1.26 (`SafeTransferLib`, `LibString`, `Base64`). Runtime size: Premint 16,138 bytes, renderer 5,652 bytes, against the 24,576 byte limit.
+Build: solc 0.8.24, optimizer 200 runs, no via IR (the repository default profile). Dependencies: OpenZeppelin Contracts 5.1.0 (`Clones`, `Initializable`, `Ownable2Step`, `IERC2981`), OpenZeppelin Contracts Upgradeable 5.1.0 (`ERC721Upgradeable`, `ReentrancyGuardUpgradeable`, used for the initializer pattern only), Solady 0.1.26 (`SafeTransferLib`, `LibString`, `Base64`). Runtime size: Premint 18,269 bytes, renderer 5,887 bytes, factory 3,875 bytes, against the 24,576 byte limit.
 
-Deployment model: one `Premint` per project, deployed directly. No proxy, no clone, no factory, no initializer.
+Deployment model: one shared `Premint` implementation, one shared `PremintRenderer` implementation, and one `PremintFactory`. Each project is a pair of EIP-1167 minimal proxy clones, created and initialized in one `create` call. A clone hard codes its implementation, so a project has no upgrade path. The factory owner can point the factory at a new implementation, which only projects created afterwards use.
+
+What changed from the earlier revision and deserves a fresh look: terms used to be `immutable` and set in a constructor. They are now storage, written once in `initialize`. Nothing else writes them, and an invariant checks that after every call.
 
 ## Roles
 
 | Role | Can | Cannot |
 | --- | --- | --- |
-| Deployer | Choose the terms, the named artist and the initial payout address | Anything after the constructor. The deployer holds no role, cannot activate, and cannot make the contract accept ETH |
+| Factory owner | For projects created from now on: choose the implementation they are cloned from, set the fee recipient and rate (at most 10%), pause creation. Hand the role over in two steps | Anything at all in a project that exists: its code, its terms, its fee, its money, its artist. The factory holds no role in any project |
+| Creator | Choose the terms, the named artist and the initial payout address, and pay for the `create` call | Choose the fee. Anything after `create`. The creator holds no role, cannot activate, and cannot make the project accept ETH |
 | Artist | `activate` once, point the renderer, freeze the pointer, open the public sale once at or above the floor, call `lastCall` once, post notes, change the payout address, hand the role over in two steps | Change any term, mint for free, move a holder's token, touch `held` except through `claim`, extend the stream, close exits with less than `MIN_NOTICE` of warning, price the public sale below the early price, reopen remint, pause anything |
 | Holder of an early copy | `exit` while streaming, `refund` after a failed raise, transfer freely | Exit a public copy, exit after the stream ends |
 | Anyone | `mint`, `remint`, `mintPublic`, `finalize`, `claim` (pays the payout address), `claimFee` (pays the fee recipient), `refundBatch` (pays current owners) | Redirect any payout |
-| Fee recipient | Receive the fee: a fixed share of every primary sale, early, remint and public, at most 10% | Anything else. The recipient and the rate are immutable |
+| Fee recipient | Receive the fee: a fixed share of every primary sale, early, remint and public, at most 10% | Anything else. A project's recipient and rate are fixed when it is created |
 
-There is no owner beyond the artist, no pause, no rescue and no upgrade.
+A project has no owner beyond the artist, no pause, no rescue and no upgrade. The factory has an owner, a pause on creation, and nothing that touches a project.
+
+## The factory and the upgrade path
+
+| Question | Answer | Where to attack it |
+| --- | --- | --- |
+| Can a live project's code change? | No. Its bytecode is the 45 byte EIP-1167 proxy with the implementation address inlined. No admin slot, no beacon, no upgrade function | Any `delegatecall` or `selfdestruct` reachable in the implementation. There is none |
+| Can the implementation be taken over? | No. Its constructor calls `_disableInitializers()` | Any way to initialize the implementation itself, or to initialize a clone twice |
+| Can a clone be initialized by someone else first? | No. `create` clones and initializes in one transaction | Any path that leaves a clone uninitialized |
+| Can someone take the address of another creator's project? | No. The CREATE2 salt is the caller plus that caller's nonce | A collision between callers, or across an implementation change |
+| Can the fee be changed under a pending `create`? | The call reverts. The terms must carry the factory's current fee (`FeeMismatch`) | Any `create` that goes through at a fee other than the one in its own terms |
+| What does a new implementation reach? | Projects created after `setImplementation`. `implementationOf(project)` is recorded at creation and never changes | Any write to `implementationOf` other than in `create` |
+
+The trust this adds: the factory owner chooses the code that future projects run, and an artist or collector cannot realistically review bytecode. They rely on `implementationOf` pointing at a reviewed implementation. The owner should be a multisig. A timelock on `setImplementation` was considered and not built.
+
+Storage layout: OpenZeppelin's upgradeable bases keep their state in ERC-7201 namespaced slots, so Premint's own variables start at slot 0 and nothing overlaps. Because clones are never upgraded in place, layout compatibility between implementation versions does not matter.
 
 ## What each side can rely on
 
@@ -42,8 +62,8 @@ The review's frame, and the right one for this contract: not "is the ledger corr
 | --- | --- | --- |
 | The named artist consented | `mint` and `finalize` revert with `NotActivated` until the artist calls `activate` | Any path that puts ETH in, or sets `finalized`, while `windowEnd == 0` |
 | The window is its full length | `activate` sets the start to the later of the scheduled start and now | Any path to a window shorter than `windowLength`, or a second activation |
-| Exits cannot close without warning | Constructor rejects `noticeLength < MIN_NOTICE` (7 days). `lastCall` sets the end to now plus the notice, only if earlier | Any path where `streamEnd` moves to less than `noticeLength` after a `lastCall`, or moves without one |
-| The public sale does not undercut early collectors | Constructor rejects `minPublicPrice < earlyPrice`. `openPublic` rejects a price below the floor | Any public mint below `earlyPrice` |
+| Exits cannot close without warning | `initialize` rejects `noticeLength < MIN_NOTICE` (7 days). `lastCall` sets the end to now plus the notice, only if earlier | Any path where `streamEnd` moves to less than `noticeLength` after a `lastCall`, or moves without one |
+| The public sale does not undercut early collectors | `initialize` rejects `minPublicPrice < earlyPrice`. `openPublic` rejects a price below the floor | Any public mint below `earlyPrice` |
 | The artist cannot take what holders can exit for | The residual ledger, below | The six step argument |
 
 Not promised, and documented as such: the full nominal stream. The artist can call `lastCall` in the block of finalize. Holders then have exactly `noticeLength` on the unchanged curve. `earliestEnd()` exposes that date.
@@ -56,6 +76,8 @@ Not promised, and documented as such: the full nominal stream. The artist can ca
 | `claimFee` | ETH to the fee recipient | Same forced transfer. Guarded |
 | `claim` | ETH to the payout address | Plain transfer that reverts on failure. The artist can change the payout address. Guarded |
 | `tokenURI`, `contractURI` | Static call to the renderer | View only. A hostile or broken renderer can only break metadata |
+
+The factory's `create` calls `initialize` on the two clones it has just made, and nothing else. Neither initializer makes an external call.
 
 `mint`, `remint` and `mintPublic` use `_mint`, not `_safeMint`, so they make no callback. `finalize` makes no external call at all: the fee is booked, not sent.
 
@@ -87,7 +109,7 @@ Each is checked after every step of random action sequences, against an independ
 7. After the end, everything in `held` is claimable. Nothing strands
 8. A failed raise pays the artist and the fee recipient nothing, ever
 9. Public proceeds never count toward holder claims. The fee per public copy is exactly the public price times the fee rate, rounded down, and zero until the sale opens
-10. No term changes after deploy (all terms are `immutable`, except `cap` in uncapped mode, written once at finalize)
+10. No term changes after creation. Terms are storage, written once in `initialize`. Every term is compared with the terms the project was created with after every call. Only `cap` moves, once, in uncapped mode at a funded finalize
 11. Before the artist activates, the contract holds no ETH, has minted nothing and is not finalized, and every attempt by a stranger or by the artist to mint, finalize or send bare ETH fails. Once activated, the window is exactly `windowLength` long and does not open before the scheduled start
 
 ## What was run
@@ -124,17 +146,18 @@ Under Foundry 1.3.5 one unrelated suite, `test/surface/reference/PooledBacked.t.
 
 | Call | Gas |
 | --- | --- |
-| Deploy `Premint` | about 3.74 million |
-| Deploy `PremintRenderer` | about 1.28 million |
-| `activate` | about 56k |
-| `mint(1)` | about 120k |
-| `finalize`, success | about 82k |
-| `exit` | about 52k |
-| `remint` | about 121k |
-| `claim` | about 50k |
-| `mintPublic(1)` | about 160k for the first one, which writes the fee and the proceeds to empty slots. Less after |
+| Deploy the `Premint` implementation, once | about 4.03 million |
+| Deploy the `PremintRenderer` implementation, once | about 1.35 million |
+| Deploy the factory, once | about 1.01 million |
+| `create`, per project: token and renderer | about 650k |
+| `activate` | about 47k |
+| `mint(1)`, first mint of a project | about 160k |
+| `finalize`, success | about 50k |
+| `exit` | about 64k |
+| `claim` | about 62k |
+| `mintPublic(2)` | about 163k |
 
-No gas optimization pass was done. The numbers are from the unit tests.
+These are call costs read from test traces plus the 21,000 base. Inside a test much storage is already warm, so a real transaction will cost somewhat more. Creating a project used to cost about 5 million gas as two full contracts. As clones it costs about 650k, and each later call pays about 2,600 more for the proxy hop plus storage reads for terms that used to be inlined. No gas optimization pass was done.
 
 ### Slither findings and dispositions
 
@@ -176,7 +199,8 @@ Not a finding. A product decision, made after the review.
 | Change | Why | How |
 | --- | --- | --- |
 | The fee now applies to the public sale too | A fee on early copies only was easy to avoid: an early limit of one copy and a large cap paid a fee on one copy. It also meant the fee recipient earned on the raise and not on the project | `openPublic` fixes `publicFeePerToken` at the project's rate. `mintPublic` books it in `feeOwed` and credits the rest to `publicProceeds`. Holder escrow is untouched |
-| The fee rate is capped | The deployer chooses the rate | Constructor rejects `feeBps` above `MAX_FEE_BPS`, 10% |
+| The fee rate is capped | The fee is set outside the artist's hands | `initialize` rejects `feeBps` above `MAX_FEE_BPS`, 10%. The factory enforces the same cap on its own setting |
+| A factory, with a replaceable implementation | Nothing onchain announced a new project, so PND could neither discover one nor tell its own from a copy with another fee recipient. The owner also wanted a way to ship a fixed or improved implementation without touching live projects | `PremintFactory`. Projects became minimal proxy clones, terms moved from `immutable` to storage written once in `initialize`. The owner can repoint the factory. Live projects cannot be changed by anyone |
 
 ## Found and fixed while building
 
@@ -198,6 +222,9 @@ Recorded so a reviewer can see which classes of mistake already turned up.
 These are properties of the design, not bugs. Each is a decision recorded in issue #448.
 
 * Delivery is trust. The contract cannot tell whether an artwork was published
+* The factory owner chooses the implementation for future projects. A bad or hostile implementation would harm every project created after it, and none created before. `implementationOf` makes the choice visible. It does not make it safe
+* Anyone can clone the implementation outside the factory, with any fee and any terms the contract accepts. Such a project behaves the same and is not one the factory knows. Trust `isProject`, not the look of the contract
+* A new implementation must take the same `initialize(Terms, address)` call. A change to the shape of the terms needs a new factory
 * The stream length is nominal. The artist can call `lastCall` at any time after finalize, including at once, and holders then have `noticeLength` to exit, at least 7 days. A project should be read by both numbers
 * Activation proves the artist accepted the terms, payout and renderer that were in place. It does not prove the terms are good, and the artist can change the payout and the renderer afterwards
 * `activate()` takes no arguments. The artist's wallet shows a bare call, so reviewing the terms first is on the artist and the interface. The `Activated` event records the payout and renderer in force
@@ -222,10 +249,12 @@ These are properties of the design, not bugs. Each is a decision recorded in iss
 3. `lastCall` and `streamEnd`: any path where the end moves later, moves twice, or where an exit pays after it
 4. The early versus public split by id: any path that mints an early copy at or above `firstPublicId`, or a public copy below it
 5. `refundBatch`: effects and payouts interleave inside the loop under one reentrancy lock
-6. Constructor validation: any accepted set of terms under which `finalize` can revert, since a raise that cannot finalize can never refund
+6. `initialize` validation: any accepted set of terms under which `finalize` can revert, since a raise that cannot finalize can never refund
 7. Activation: `windowEnd == 0` is the only "not activated" signal. Look for any write to `windowEnd` outside `activate`, and any state reachable before it
 8. The deploy script's parsing: any environment value that ends up as a different term than was written
-9. The public sale split: any public mint where `publicProceeds` plus the booked fee differs from the payment, or where the fee exceeds the rate
+9. The clone design: initialization (once, atomically, never on the implementation), any write to a term outside `initialize`, and anything in the implementation a clone could be made to `delegatecall` into
+10. The factory: the fee echo, salt namespacing, and that no owner setting reaches a project that exists
+11. The public sale split: any public mint where `publicProceeds` plus the booked fee differs from the payment, or where the fee exceeds the rate
 
 ## Relation to FundingWorks
 
@@ -238,7 +267,8 @@ The mechanism follows FundingWorks v1 by TokenWorks as deployed in the Founding 
 | Fee pushed at finalize and remint | Fee booked and pulled |
 | Rounding dust swept after the stream | No dust. The residual absorbs it |
 | No delivery event | `lastCall` with a notice of at least 7 days, a public sale, and an art lifecycle that never moves money |
-| The creator deploys | Anyone can deploy. The artist must activate |
+| The creator deploys one contract | Anyone can create a project through a factory. The artist must activate |
+| Constructor and immutables | Minimal proxy clones, terms in storage written once |
 | Allowlist mint, pause, surrender, redemption contracts, mutable name and description | Removed |
 | Supply open ended, raise measured in wei | Edition cap, raise measured in copies |
 
@@ -246,14 +276,15 @@ The mechanism follows FundingWorks v1 by TokenWorks as deployed in the Founding 
 
 Not done, and required before real funds:
 
-1. A Sepolia rehearsal of the whole lifecycle with a deployer, an artist, a payout address, a fee recipient and a collector that are all different wallets. The local node run already uses a separate deployer
+1. A Sepolia rehearsal of the whole lifecycle with a factory owner, a creator, an artist, a payout address, a fee recipient and a collector that are all different wallets. The local node run already uses separate accounts for each, and swaps the implementation
 2. An independent review of the release candidate commit
-3. The owner's explicit confirmation of the fee recipient, the fee rate and the royalty rate
+3. The owner's explicit confirmation of the factory owner address, the fee recipient, the fee rate and the royalty rate
 
 No live deployment has been made or requested.
 
 ## Decisions still open for the owner
 
+* Who owns the factory. It should be a multisig. Whether `setImplementation` should sit behind a timelock
 * The fee: who receives it and at what rate. The contract supports any recipient and any rate from zero to 10%. The author's suggestion for a first project is 3%, the rate Founding Patron paid for the same mechanism
 * The royalty rate for the first real project
 * The notice floor. It is 7 days, one constant, `MIN_NOTICE`. The review called 7 a recommendation, not a settled number

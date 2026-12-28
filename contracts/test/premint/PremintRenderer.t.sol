@@ -17,7 +17,7 @@ contract PremintRendererTest is PremintBase {
 
     function setUp() public {
         p = _deploy(_terms(300));
-        r = new PremintRenderer(address(p));
+        r = _renderer(address(p));
         vm.prank(artist);
         p.setRenderer(address(r));
     }
@@ -30,7 +30,7 @@ contract PremintRendererTest is PremintBase {
 
     function test_setRenderer_onlyArtistEmitsAndDelegates() public {
         Premint q = _deploy(_terms(300));
-        PremintRenderer r2 = new PremintRenderer(address(q));
+        PremintRenderer r2 = _renderer(address(q));
         vm.prank(stranger);
         vm.expectRevert(IPremint.NotArtist.selector);
         q.setRenderer(address(r2));
@@ -50,7 +50,7 @@ contract PremintRendererTest is PremintBase {
 
     function test_setRenderer_canBeSwappedAndClearedUntilFrozen() public {
         _mintEach(p, 1);
-        PremintRenderer r2 = new PremintRenderer(address(p));
+        PremintRenderer r2 = _renderer(address(p));
         vm.startPrank(artist);
         r2.setArtwork("ipfs://two", "");
         p.setRenderer(address(r2));
@@ -123,8 +123,9 @@ contract PremintRendererTest is PremintBase {
     // ── the stock renderer ──────────────────────────────────────────────────
 
     function test_renderer_rejectsZeroToken() public {
+        PremintRenderer fresh = _rendererClone();
         vm.expectRevert(PremintRenderer.ZeroToken.selector);
-        new PremintRenderer(address(0));
+        fresh.initialize(address(0));
     }
 
     function test_renderer_pendingCardBeforeArtwork() public {
@@ -238,7 +239,7 @@ contract PremintRendererTest is PremintBase {
         IPremint.Terms memory t = _terms(300);
         t.name = 'the "work"';
         Premint q = _deploy(t);
-        PremintRenderer r2 = new PremintRenderer(address(q));
+        PremintRenderer r2 = _renderer(address(q));
         _mintEach(q, 1);
         assertEq(
             r2.tokenURI(1),
@@ -314,7 +315,7 @@ contract PremintRendererTest is PremintBase {
     }
 
     function test_renderer_settersStillWorkWhenNotCurrent() public {
-        PremintRenderer spare = new PremintRenderer(address(p));
+        PremintRenderer spare = _renderer(address(p));
         vm.recordLogs();
         vm.prank(artist);
         spare.setArtwork("ipfs://spare", ""); // the token rejects the ping, the setter must not revert
@@ -333,7 +334,7 @@ contract PremintRendererTest is PremintBase {
         vm.expectRevert(IPremint.NoRenderer.selector);
         q.freezeRenderer();
         assertFalse(q.rendererFrozen());
-        q.setRenderer(address(new PremintRenderer(address(q))));
+        q.setRenderer(address(_renderer(address(q))));
         q.freezeRenderer();
         vm.stopPrank();
         assertTrue(q.rendererFrozen());
@@ -350,7 +351,7 @@ contract PremintRendererTest is PremintBase {
         assertTrue(r.artworkLocked());
         assertFalse(p.rendererFrozen());
 
-        PremintRenderer other = new PremintRenderer(address(p));
+        PremintRenderer other = _renderer(address(p));
         other.setArtwork("ipfs://something-else", "");
         p.setRenderer(address(other));
         vm.stopPrank();

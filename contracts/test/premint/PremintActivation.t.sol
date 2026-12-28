@@ -177,9 +177,9 @@ contract PremintActivationTest is PremintBase {
         IPremint.Terms memory t = _terms(300);
         t.payout = deployer; // the deployer names themselves as payout
         vm.prank(deployer);
-        Premint q = new Premint(t);
+        Premint q = _deployInactive(t);
         vm.prank(deployer);
-        PremintRenderer r = new PremintRenderer(address(q));
+        PremintRenderer r = _renderer(address(q));
 
         vm.startPrank(deployer);
         vm.expectRevert(IPremint.NotArtist.selector);
@@ -223,7 +223,7 @@ contract PremintActivationTest is PremintBase {
     }
 
     function test_inactive_artistCanStillPrepare() public {
-        PremintRenderer r = new PremintRenderer(address(p));
+        PremintRenderer r = _renderer(address(p));
         vm.startPrank(artist);
         p.setRenderer(address(r));
         p.setPayout(stranger);

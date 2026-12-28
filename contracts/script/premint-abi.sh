@@ -15,9 +15,9 @@ done
 OUT="${1:-out/premint-abi}"
 mkdir -p "$OUT"
 forge build --quiet src/premint
-for name in Premint PremintRenderer; do
+for name in Premint PremintRenderer PremintFactory; do
   # Sorted keys and fixed indentation, so the bytes do not depend on the
   # forge version that produced them.
   jq -S '.abi' "out/$name.sol/$name.json" >"$OUT/$name.abi.json"
 done
-(cd "$OUT" && sha256sum Premint.abi.json PremintRenderer.abi.json)
+(cd "$OUT" && sha256sum Premint.abi.json PremintRenderer.abi.json PremintFactory.abi.json)

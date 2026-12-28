@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0
 pragma solidity ^0.8.24;
 
-import {ERC721} from "openzeppelin-contracts/contracts/token/ERC721/ERC721.sol";
+import {ERC721Upgradeable} from "openzeppelin-contracts-upgradeable/contracts/token/ERC721/ERC721Upgradeable.sol";
+import {
+    ReentrancyGuardUpgradeable
+} from "openzeppelin-contracts-upgradeable/contracts/utils/ReentrancyGuardUpgradeable.sol";
 import {IERC165} from "openzeppelin-contracts/contracts/utils/introspection/IERC165.sol";
 import {IERC2981} from "openzeppelin-contracts/contracts/interfaces/IERC2981.sol";
-import {ReentrancyGuard} from "openzeppelin-contracts/contracts/utils/ReentrancyGuard.sol";
 import {SafeTransferLib} from "solady/utils/SafeTransferLib.sol";
 import {LibString} from "solady/utils/LibString.sol";
 
@@ -18,12 +20,19 @@ import {IPremintRenderer} from "./interfaces/IPremintRenderer.sol";
 ///         an early copy can burn it and take back whatever has not. The
 ///         same token becomes the finished artwork.
 ///
-///         One contract per project. Every term is fixed in the constructor.
-///         There is no upgrade path, no admin besides the artist, and no
-///         function that changes a term. Delivery of the artwork is trust:
-///         nothing here can force it.
+///         One contract per project. Every term is written once, in
+///         `initialize`, and no function changes a term afterwards. There is
+///         no upgrade path and no admin besides the artist. Delivery of the
+///         artwork is trust: nothing here can force it.
 ///
-///         Anyone can deploy a project for an artist, so naming an artist
+///         A project is a minimal proxy clone (EIP-1167) of one shared
+///         implementation. The clone's code names that implementation as a
+///         constant, so a project's logic can never be swapped, by anyone.
+///         A newer implementation only ever reaches projects created after
+///         it. OpenZeppelin's upgradeable bases are used for the initializer
+///         pattern only.
+///
+///         Anyone can create a project for an artist, so naming an artist
 ///         proves nothing. The contract takes no ETH until that artist calls
 ///         `activate`, which is also what starts the window.
 ///
@@ -38,7 +47,7 @@ import {IPremintRenderer} from "./interfaces/IPremintRenderer.sol";
 ///      FundingWorks v1 by TokenWorks as deployed in ripe's Founding Patron
 ///      campaign (MIT, github.com/ripe0x/funding-works-ripe). The holder
 ///      side math is identical. The artist side is rewritten as a residual.
-contract Premint is ERC721, ReentrancyGuard, IERC2981, IPremint {
+contract Premint is ERC721Upgradeable, ReentrancyGuardUpgradeable, IERC2981, IPremint {
     uint256 internal constant BPS = 10_000;
     /// @notice Upper bound on `royaltyBps`, matching Surface.
     uint16 public constant MAX_ROYALTY_BPS = 5_000;
@@ -55,38 +64,38 @@ contract Premint is ERC721, ReentrancyGuard, IERC2981, IPremint {
     bytes4 internal constant ERC4906_INTERFACE_ID = 0x49064906;
 
     /// @dev ERC4906. Declared here because OpenZeppelin's IERC4906 also
-    ///      inherits IERC721, which ERC721 already brings in.
+    ///      inherits IERC721, which the ERC721 base already brings in.
     event MetadataUpdate(uint256 _tokenId);
     event BatchMetadataUpdate(uint256 _fromTokenId, uint256 _toTokenId);
 
     // ─────────────────────────────────────────────────────────────────────────
-    // Terms (immutable)
+    // Terms. Written once in `initialize`. Nothing else writes them.
     // ─────────────────────────────────────────────────────────────────────────
 
-    uint256 public immutable earlyPrice;
+    uint256 public earlyPrice;
     /// @notice Part of each early price the artist can claim at finalize.
-    uint256 public immutable advancePerToken;
+    uint256 public advancePerToken;
     /// @notice Part of each early price booked as the fee, at finalize and
     ///         on every remint.
-    uint256 public immutable feePerToken;
+    uint256 public feePerToken;
     /// @notice Part of each early price that streams, and the most an exit can ever pay.
-    uint256 public immutable lockedPerToken;
-    uint256 public immutable minPublicPrice;
-    uint256 public immutable minCopies;
+    uint256 public lockedPerToken;
+    uint256 public minPublicPrice;
+    uint256 public minCopies;
     /// @notice Max early copies. Zero means uncapped during the window.
-    uint256 public immutable earlyLimit;
-    uint256 public immutable publicAllotment;
-    uint256 public immutable maxPerAddress;
-    /// @notice The start the deployer asked for. The window opens here, or
+    uint256 public earlyLimit;
+    uint256 public publicAllotment;
+    uint256 public maxPerAddress;
+    /// @notice The start the creator asked for. The window opens here, or
     ///         at activation if that comes later.
-    uint64 public immutable scheduledStart;
-    uint64 public immutable windowLength;
-    uint64 public immutable streamLength;
-    uint64 public immutable noticeLength;
-    uint16 public immutable advanceBps;
-    uint16 public immutable feeBps;
-    uint16 public immutable royaltyBps;
-    address public immutable feeRecipient;
+    uint64 public scheduledStart;
+    uint64 public windowLength;
+    uint64 public streamLength;
+    uint64 public noticeLength;
+    address public feeRecipient;
+    uint16 public advanceBps;
+    uint16 public feeBps;
+    uint16 public royaltyBps;
 
     // ─────────────────────────────────────────────────────────────────────────
     // Roles
@@ -105,6 +114,9 @@ contract Premint is ERC721, ReentrancyGuard, IERC2981, IPremint {
     uint64 public windowStart;
     /// @notice Last second at which `mint` is accepted. Zero until the artist activates.
     uint64 public windowEnd;
+    uint64 public streamStart;
+    /// @notice Exits and remints stop here. Only `lastCall` moves it, once, and only earlier.
+    uint64 public streamEnd;
     bool public finalized;
     bool public failed;
     bool public lastCalled;
@@ -112,10 +124,9 @@ contract Premint is ERC721, ReentrancyGuard, IERC2981, IPremint {
     /// @notice True once the renderer pointer can no longer change. This
     ///         says nothing about what that renderer can still change itself.
     bool public rendererFrozen;
-    uint64 public streamStart;
-    /// @notice Exits and remints stop here. Only `lastCall` moves it, once, and only earlier.
-    uint64 public streamEnd;
-    /// @notice Max live copies. Fixed in the constructor, or at finalize in uncapped mode.
+    uint64 public noteCount;
+    uint64 public lastNoteAt;
+    /// @notice Max live copies. Fixed in `initialize`, or at finalize in uncapped mode.
     uint256 public cap;
     uint256 public publicPrice;
     /// @notice Part of each public price booked as the fee. Fixed when the
@@ -129,7 +140,7 @@ contract Premint is ERC721, ReentrancyGuard, IERC2981, IPremint {
     // ─────────────────────────────────────────────────────────────────────────
 
     /// @notice Next id to mint. Ids start at 1, only go up, and are never reused.
-    uint256 public nextId = 1;
+    uint256 public nextId;
     /// @notice Early copies sold during the window. Fixed once finalized.
     uint256 public earlyMinted;
     uint256 public liveEarly;
@@ -150,19 +161,28 @@ contract Premint is ERC721, ReentrancyGuard, IERC2981, IPremint {
     uint256 public feeOwed;
 
     // ─────────────────────────────────────────────────────────────────────────
-    // Art and notes
+    // Art
     // ─────────────────────────────────────────────────────────────────────────
 
     address public renderer;
-    uint64 public noteCount;
-    uint64 public lastNoteAt;
 
     modifier onlyArtist() {
         if (msg.sender != artist) revert NotArtist();
         _;
     }
 
-    constructor(Terms memory t) ERC721(t.name, t.symbol) {
+    /// @dev The implementation itself can never be initialized or used as a
+    ///      project. Only its clones can.
+    constructor() {
+        _disableInitializers();
+    }
+
+    /// @notice Set every term. Once only, in the transaction that creates
+    ///         the clone. `renderer_` is the starting renderer and may be
+    ///         zero. The artist can change it until `freezeRenderer`.
+    function initialize(Terms calldata t, address renderer_) external initializer {
+        __ERC721_init(t.name, t.symbol);
+        __ReentrancyGuard_init();
         if (t.artist == address(0)) revert ZeroAddress();
         if (t.earlyPrice == 0 || t.minCopies == 0 || t.windowLength == 0 || t.streamLength == 0) revert InvalidTerms();
         // Bounds that keep the stream math and every timestamp overflow free.
@@ -212,10 +232,13 @@ contract Premint is ERC721, ReentrancyGuard, IERC2981, IPremint {
         feeRecipient = t.feeRecipient;
 
         cap = t.cap;
+        nextId = 1;
         artist = t.artist;
         payout = t.payout == address(0) ? t.artist : t.payout;
+        renderer = renderer_;
         emit ArtistTransferred(address(0), t.artist);
         emit PayoutSet(payout);
+        emit RendererSet(renderer_);
     }
 
     // ─────────────────────────────────────────────────────────────────────────
@@ -605,7 +628,7 @@ contract Premint is ERC721, ReentrancyGuard, IERC2981, IPremint {
         return (payout, (salePrice * royaltyBps) / BPS);
     }
 
-    function supportsInterface(bytes4 interfaceId) public view override(ERC721, IERC165) returns (bool) {
+    function supportsInterface(bytes4 interfaceId) public view override(ERC721Upgradeable, IERC165) returns (bool) {
         return interfaceId == type(IERC2981).interfaceId || interfaceId == ERC4906_INTERFACE_ID
             || super.supportsInterface(interfaceId);
     }

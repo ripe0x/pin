@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Premint lifecycle against a local Anvil node, through the real deploy
-# script and real transactions. Never points at a public RPC and uses
+# scripts, the real factory and real transactions. Never points at a public RPC and uses
 # Anvil's unlocked accounts, so no key enters argv.
 #
 #   bash script/test/e2e-premint-anvil.sh
@@ -18,18 +18,22 @@ C1=0x70997970C51812dc3A010C7d01b50e0d17dc79C8
 C2=0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC
 C3=0x90F79bf6EB2c4f870365E785982E1f101E93b906
 PAYOUT=0x000000000000000000000000000000000000bEEF
-FEE_TO=0x000000000000000000000000000000000000FEE5
+FEE_TO=0x000000000000000000000000000000000000Fee5
 LATE=0x9965507D1a55bcC2695C58ba16FB37d819B0A4dc
 BUYER=0x15d34AAf54267DB7D7c367839AAf71A00a2C6A65
 # Deploys and pays for it. Distinct from the artist, and gets no role.
 DEPLOYER=0x976EA74026E726554dB657fA54763abd0C3a0aa9
+# Sends the factory deployment. Gets no role either.
+PND_DEPLOYER=0x14dC79964da2C08b23698B3D3cc7Ca32193d9955
+# Owns the factory: the implementation pointer, the fee, the pause.
+FACTORY_OWNER=0x23618e81E3f5cdF7f54C3d65f7FBc0aBf5B21E8f
 PRICE=50000000000000000
 PUBLIC_PRICE=120000000000000000
 TMP="$(mktemp -d)"
 ANVIL_PID=""
 cleanup() {
   if [ -n "$ANVIL_PID" ]; then kill "$ANVIL_PID" 2>/dev/null || true; fi
-  rm -rf "$TMP" broadcast/DeployPremint.s.sol/31337
+  rm -rf "$TMP" broadcast/DeployPremint.s.sol/31337 broadcast/DeployPremintFactory.s.sol/31337
 }
 trap cleanup EXIT
 fail() { echo "e2e-premint: $*" >&2; exit 1; }
@@ -68,12 +72,38 @@ for _ in $(seq 1 40); do
 done
 eq "$(cast chain-id --rpc-url "$RPC")" 31337 "Anvil chain"
 
-# The deploy script reads its terms from the environment. These are the
-# terms used below: 5 early of cap 8, minimum 3, one hour window, thirty
-# day stream, seven day notice, advance 40%, fee 3%.
+# The factory first, through its own script: 3% fee, a separate owner.
+deploy_factory() {
+  env PREMINT_FACTORY_OWNER="$FACTORY_OWNER" PREMINT_FEE_RECIPIENT="$FEE_TO" PREMINT_FEE_BPS=300 "$@" \
+    forge script script/DeployPremintFactory.s.sol --rpc-url "$RPC" --broadcast --unlocked --sender "$PND_DEPLOYER"
+}
+PND_NONCE="$(cast nonce "$PND_DEPLOYER" --rpc-url "$RPC")"
+# 65836 bps would wrap to 300. A fee above the cap and a missing recipient are refused too.
+if deploy_factory PREMINT_FEE_BPS=65836 >"$TMP/fbad1.log" 2>&1; then fail "an oversized factory fee was accepted"; fi
+grep -q 'ValueOutOfRange' "$TMP/fbad1.log" || { cat "$TMP/fbad1.log" >&2; fail "oversized factory fee: wrong failure"; }
+if deploy_factory PREMINT_FEE_BPS=1001 >"$TMP/fbad2.log" 2>&1; then fail "a fee above the cap was accepted"; fi
+if deploy_factory -u PREMINT_FEE_RECIPIENT >"$TMP/fbad3.log" 2>&1; then fail "a missing fee recipient was accepted"; fi
+eq "$(cast nonce "$PND_DEPLOYER" --rpc-url "$RPC")" "$PND_NONCE" "failed factory deploys sent nothing"
+
+deploy_factory >"$TMP/factory.log" 2>&1 || { cat "$TMP/factory.log" >&2; fail "factory deploy script failed"; }
+grep -q 'settings verified against chain state' "$TMP/factory.log" || fail "the factory script did not verify its settings"
+logged() { grep -E "^ *$2: 0x" "$1" | tail -1 | grep -oE '0x[0-9a-fA-F]{40}'; }
+FACTORY="$(cast to-check-sum-address "$(logged "$TMP/factory.log" 'PremintFactory')")"
+IMPL="$(cast to-check-sum-address "$(logged "$TMP/factory.log" 'Premint implementation')")"
+eq "$(call "$FACTORY" 'owner()(address)')" "$FACTORY_OWNER" "factory owner"
+eq "$(call "$FACTORY" 'implementation()(address)')" "$IMPL" "factory implementation"
+eq "$(call "$FACTORY" 'feeRecipient()(address)')" "$FEE_TO" "factory fee recipient"
+eq "$(call "$FACTORY" 'feeBps()(uint16)')" 300 "factory fee"
+# The implementation is not a project and can never be made into one.
+reverts_as "$C1" "$IMPL" 'activate()'
+eq "$(call "$FACTORY" 'isProject(address)(bool)' "$IMPL")" false "the implementation is not a project"
+
+# The project script reads its terms from the environment and the fee from
+# the factory. These are the terms used below: 5 early of cap 8, minimum 3,
+# one hour window, thirty day stream, seven day notice, advance 40%.
 deploy_env() {
-  env PREMINT_NAME="Future Work" PREMINT_SYMBOL=FUTURE PREMINT_ARTIST="$ARTIST" PREMINT_PAYOUT="$PAYOUT" \
-    PREMINT_FEE_RECIPIENT="$FEE_TO" PREMINT_FEE_BPS=300 PREMINT_EARLY_PRICE="$PRICE" \
+  env PREMINT_FACTORY="$FACTORY" PREMINT_NAME="Future Work" PREMINT_SYMBOL=FUTURE PREMINT_ARTIST="$ARTIST" \
+    PREMINT_PAYOUT="$PAYOUT" PREMINT_EARLY_PRICE="$PRICE" \
     PREMINT_MIN_PUBLIC_PRICE=100000000000000000 PREMINT_MIN_COPIES=3 PREMINT_EARLY_LIMIT=5 PREMINT_CAP=8 \
     PREMINT_WINDOW_LENGTH=3600 PREMINT_STREAM_LENGTH=2592000 PREMINT_NOTICE_LENGTH=604800 \
     PREMINT_ADVANCE_BPS=4000 PREMINT_ROYALTY_BPS=500 "$@"
@@ -92,36 +122,46 @@ if deploy PREMINT_NOTICE_LENGTH=0 >"$TMP/bad2.log" 2>&1; then fail "a zero notic
 if deploy PREMINT_MIN_PUBLIC_PRICE=49999999999999999 >"$TMP/bad3.log" 2>&1; then fail "a floor under the early price was accepted"; fi
 if deploy_env -u PREMINT_NOTICE_LENGTH forge script script/DeployPremint.s.sol --rpc-url "$RPC" --broadcast --unlocked \
   --sender "$DEPLOYER" >"$TMP/bad4.log" 2>&1; then fail "a missing notice was accepted"; fi
-eq "$(cast nonce "$DEPLOYER" --rpc-url "$RPC")" "$NONCE" "failed deploys sent nothing"
+eq "$(cast nonce "$DEPLOYER" --rpc-url "$RPC")" "$NONCE" "failed creates sent nothing"
+eq "$(call "$FACTORY" 'projectCount()(uint256)')" 0 "failed creates made no project"
 
-# Deploy through the real script, as a third party on the artist's behalf.
+# Create through the real script, as a third party on the artist's behalf.
 deploy >"$TMP/deploy.log" 2>&1 || { cat "$TMP/deploy.log" >&2; fail "deploy script failed"; }
 grep -q 'advance (bps): 4000' "$TMP/deploy.log" || fail "the script did not print the resolved terms"
+grep -q 'fee (bps, from the factory): 300' "$TMP/deploy.log" || fail "the script did not print the factory's fee"
 grep -q "payout (artist claims and royalties): $PAYOUT" "$TMP/deploy.log" || fail "the script did not print the payout"
 grep -q 'terms verified against chain state' "$TMP/deploy.log" || fail "the script did not verify the deployed terms"
 grep -q 'NOT ACTIVE' "$TMP/deploy.log" || fail "the script did not say the project is inactive"
-RUN=broadcast/DeployPremint.s.sol/31337/run-latest.json
-TOKEN="$(cast to-check-sum-address "$(jq -r '[.transactions[] | select(.contractName == "Premint")][0].contractAddress' "$RUN")")"
-RENDERER="$(cast to-check-sum-address "$(jq -r '[.transactions[] | select(.contractName == "PremintRenderer")][0].contractAddress' "$RUN")")"
-[ "$(cast code "$TOKEN" --rpc-url "$RPC")" != 0x ] || fail "token has no code"
+TOKEN="$(cast to-check-sum-address "$(logged "$TMP/deploy.log" 'Premint')")"
+RENDERER="$(cast to-check-sum-address "$(logged "$TMP/deploy.log" 'PremintRenderer')")"
+eq "$(call "$FACTORY" 'isProject(address)(bool)' "$TOKEN")" true "the factory knows the project"
+eq "$(call "$FACTORY" 'implementationOf(address)(address)' "$TOKEN")" "$IMPL" "recorded implementation"
+# A project is a 45 byte minimal proxy that hard codes its implementation.
+PROXY_CODE="0x363d3d373d3d3d363d73$(printf '%s' "${IMPL#0x}" | tr 'A-F' 'a-f')5af43d82803e903d91602b57fd5bf3"
+eq "$(cast code "$TOKEN" --rpc-url "$RPC")" "$PROXY_CODE" "the project is a minimal proxy of the implementation"
+eq "$(call "$TOKEN" 'feeRecipient()(address)')" "$FEE_TO" "the project carries the factory's fee recipient"
+eq "$(call "$TOKEN" 'feeBps()(uint16)')" 300 "the project carries the factory's fee"
 eq "$(call "$TOKEN" 'artist()(address)')" "$ARTIST" "artist"
 eq "$(call "$TOKEN" 'payout()(address)')" "$PAYOUT" "payout"
 eq "$(call "$TOKEN" 'advanceBps()(uint16)')" 4000 "advance"
 eq "$(call "$TOKEN" 'noticeLength()(uint64)')" 604800 "notice"
 eq "$(call "$TOKEN" 'lockedPerToken()(uint256)')" 28500000000000000 "locked per token"
 
-# Consent. Deployed for the artist, the project takes no ETH and cannot be
-# closed. The deployer has no role. Only the artist can wire and activate.
+# Consent. Created for the artist, the project takes no ETH and cannot be
+# closed. Neither the creator nor the factory owner has any role in it.
 eq "$(call "$TOKEN" 'state()(uint8)')" 0 "state inactive"
 eq "$(call "$TOKEN" 'activated()(bool)')" false "not activated"
-eq "$(call "$TOKEN" 'renderer()(address)')" 0x0000000000000000000000000000000000000000 "a third party deploy wires nothing"
+eq "$(call "$TOKEN" 'renderer()(address)')" "$RENDERER" "the factory wires the stock renderer"
+eq "$(call "$RENDERER" 'token()(address)')" "$TOKEN" "the renderer is bound to this token"
 reverts_as "$C1" "$TOKEN" 'mint(uint256)' 1 --value "$PRICE"
 reverts_as "$C1" "$TOKEN" 'finalize()'
 reverts_as "$DEPLOYER" "$TOKEN" 'activate()'
-reverts_as "$DEPLOYER" "$TOKEN" 'setRenderer(address)' "$RENDERER"
+reverts_as "$DEPLOYER" "$TOKEN" 'setRenderer(address)' "$DEPLOYER"
 reverts_as "$DEPLOYER" "$TOKEN" 'setPayout(address)' "$DEPLOYER"
+reverts_as "$FACTORY_OWNER" "$TOKEN" 'activate()'
+reverts_as "$FACTORY_OWNER" "$TOKEN" 'setPayout(address)' "$FACTORY_OWNER"
+reverts_as "$DEPLOYER" "$RENDERER" 'setArtwork(string,string)' 'ipfs://not-yours' ''
 eq "$(balance "$TOKEN")" 0 "no ETH before activation"
-send_as "$ARTIST" "$TOKEN" 'setRenderer(address)' "$RENDERER"
 send_as "$ARTIST" "$TOKEN" 'activate()'
 reverts_as "$ARTIST" "$TOKEN" 'activate()'
 eq "$(call "$TOKEN" 'activated()(bool)')" true "activated"
@@ -225,5 +265,29 @@ eq "$(call "$RENDERER" 'artworkLocked()(bool)')" true "artwork locked"
 eq "$(call "$TOKEN" 'rendererFrozen()(bool)')" true "renderer frozen"
 send_as "$ARTIST" "$TOKEN" 'note(string,string)' 'final' ''
 eq "$(call "$TOKEN" 'noteCount()(uint64)')" 2 "notes still work"
+
+# Upgrade path. The owner points the factory at a new implementation and
+# changes the fee. Neither reaches the project above.
+reverts_as "$DEPLOYER" "$FACTORY" 'setImplementation(address)' "$RENDERER"
+reverts_as "$DEPLOYER" "$FACTORY" 'setFee(address,uint16)' "$DEPLOYER" 1000
+forge create src/premint/Premint.sol:Premint --rpc-url "$RPC" --unlocked --from "$PND_DEPLOYER" --broadcast >"$TMP/impl2.log" 2>&1 ||
+  { cat "$TMP/impl2.log" >&2; fail "second implementation deploy failed"; }
+IMPL2="$(cast to-check-sum-address "$(grep -E 'Deployed to:' "$TMP/impl2.log" | grep -oE '0x[0-9a-fA-F]{40}')")"
+send_as "$FACTORY_OWNER" "$FACTORY" 'setImplementation(address)' "$IMPL2"
+send_as "$FACTORY_OWNER" "$FACTORY" 'setFee(address,uint16)' "$FEE_TO" 500
+eq "$(call "$FACTORY" 'implementation()(address)')" "$IMPL2" "factory points at the new implementation"
+eq "$(cast code "$TOKEN" --rpc-url "$RPC")" "$PROXY_CODE" "the existing project's code did not change"
+eq "$(call "$FACTORY" 'implementationOf(address)(address)' "$TOKEN")" "$IMPL" "the existing project keeps its implementation"
+eq "$(call "$TOKEN" 'feeBps()(uint16)')" 300 "the existing project keeps its fee"
+eq "$(call "$TOKEN" 'totalSupply()(uint256)')" 7 "the existing project still answers"
+deploy >"$TMP/deploy2.log" 2>&1 || { cat "$TMP/deploy2.log" >&2; fail "second create failed"; }
+TOKEN2="$(cast to-check-sum-address "$(logged "$TMP/deploy2.log" 'Premint')")"
+eq "$(call "$FACTORY" 'implementationOf(address)(address)' "$TOKEN2")" "$IMPL2" "a new project uses the new implementation"
+eq "$(call "$TOKEN2" 'feeBps()(uint16)')" 500 "a new project carries the new fee"
+eq "$(call "$FACTORY" 'projectCount()(uint256)')" 2 "two projects"
+# Paused: nothing new, nothing old affected.
+send_as "$FACTORY_OWNER" "$FACTORY" 'setPaused(bool)' true
+if deploy >"$TMP/deploy3.log" 2>&1; then fail "a paused factory created a project"; fi
+eq "$(call "$FACTORY" 'projectCount()(uint256)')" 2 "still two projects"
 
 echo "e2e-premint: ok"

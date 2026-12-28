@@ -6,6 +6,8 @@ import {IERC2981} from "openzeppelin-contracts/contracts/interfaces/IERC2981.sol
 import {IERC721} from "openzeppelin-contracts/contracts/token/ERC721/IERC721.sol";
 import {SafeTransferLib} from "solady/utils/SafeTransferLib.sol";
 
+import {Initializable} from "openzeppelin-contracts/contracts/proxy/utils/Initializable.sol";
+
 import {Premint} from "../../src/premint/Premint.sol";
 import {IPremint} from "../../src/premint/interfaces/IPremint.sol";
 import {PremintBase} from "./PremintBase.sol";
@@ -83,8 +85,9 @@ contract PremintTest is PremintBase {
     function test_constructor_rejectsBadTerms() public {
         IPremint.Terms memory t = _terms(300);
         t.artist = address(0);
+        Premint fresh = _clone();
         vm.expectRevert(IPremint.ZeroAddress.selector);
-        new Premint(t);
+        fresh.initialize(t, address(0));
 
         t = _terms(300);
         t.earlyPrice = 0;
@@ -166,9 +169,45 @@ contract PremintTest is PremintBase {
         assertEq(q.cap(), 20);
     }
 
+    function test_initialize_setsTheStartingRenderer() public {
+        Premint q = _clone();
+        address start = makeAddr("starting renderer");
+        vm.expectEmit();
+        emit IPremint.ArtistTransferred(address(0), artist);
+        vm.expectEmit();
+        emit IPremint.PayoutSet(payout);
+        vm.expectEmit();
+        emit IPremint.RendererSet(start);
+        q.initialize(_terms(300), start);
+        assertEq(q.renderer(), start);
+        assertEq(q.nextId(), 1, "ids start at 1");
+        assertFalse(q.rendererFrozen());
+        // The artist can still change it.
+        vm.prank(artist);
+        q.setRenderer(address(0));
+        assertEq(q.renderer(), address(0));
+    }
+
+    function test_initialize_onceOnly() public {
+        Premint q = _clone();
+        q.initialize(_terms(300), address(0));
+        IPremint.Terms memory other = _terms(300);
+        other.artist = stranger;
+        vm.expectRevert(Initializable.InvalidInitialization.selector);
+        q.initialize(other, address(0));
+        assertEq(q.artist(), artist);
+    }
+
+    function test_initialize_theImplementationIsLocked() public {
+        _clone();
+        vm.expectRevert(Initializable.InvalidInitialization.selector);
+        tokenImpl.initialize(_terms(300), address(0));
+    }
+
     function _expectInvalid(IPremint.Terms memory t) internal {
+        Premint fresh = _clone();
         vm.expectRevert(IPremint.InvalidTerms.selector);
-        new Premint(t);
+        fresh.initialize(t, address(0));
     }
 
     // ── mint ────────────────────────────────────────────────────────────────

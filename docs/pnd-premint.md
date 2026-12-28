@@ -4,20 +4,22 @@ Fund a future artwork. Collectors buy early copies of a work that does not exist
 
 Delivery is trust. Nothing in the contract can force the artist to make the work. What the contract does guarantee is the money: who can take what, and when.
 
-Status: built and tested on branch `premint-v1`. Not deployed. Not audited. Before mainnet it needs a Sepolia rehearsal with separate deployer, artist, recipient and collector wallets, an independent review of the release candidate, and the owner's confirmation of the fee recipient, the fee rate and the royalty. Spec and decision history are in issue #448. The reviewer brief is [pnd-premint-audit-brief.md](pnd-premint-audit-brief.md).
+Status: built and tested on branch `premint-v1`. Not deployed. Not audited. Before mainnet it needs a Sepolia rehearsal with separate factory owner, creator, artist, recipient and collector wallets, an independent review of the release candidate, and the owner's confirmation of the factory owner, the fee recipient, the fee rate and the royalty. Spec and decision history are in issue #448. The reviewer brief is [pnd-premint-audit-brief.md](pnd-premint-audit-brief.md).
 
 ## Where it lives
 
 | Path | What |
 | --- | --- |
-| `contracts/src/premint/Premint.sol` | The token and all of the money. One contract per project |
-| `contracts/src/premint/PremintRenderer.sol` | Stock renderer: project card before the artwork, the artwork after |
+| `contracts/src/premint/Premint.sol` | The token and all of the money. The implementation every project is cloned from |
+| `contracts/src/premint/PremintRenderer.sol` | Stock renderer: project card before the artwork, the artwork after. Cloned per project |
+| `contracts/src/premint/PremintFactory.sol` | Creates projects, announces them, and holds the fee and the implementation pointer for new ones |
 | `contracts/src/premint/interfaces/` | `IPremint` (terms, events, errors) and `IPremintRenderer` |
-| `contracts/script/DeployPremint.s.sol` | Deploys a project from environment values. Never activates it |
+| `contracts/script/DeployPremintFactory.s.sol` | One time: deploys the two implementations and the factory |
+| `contracts/script/DeployPremint.s.sol` | Creates a project through the factory from environment values. Never activates it |
 | `contracts/script/premint-abi.sh` | Writes the ABIs and prints their hashes |
-| `contracts/test/premint/` | Unit, activation, fixture, reentrancy, renderer, deploy and invariant tests |
+| `contracts/test/premint/` | Unit, activation, factory, fixture, reentrancy, renderer, deploy and invariant tests |
 | `contracts/test/premint/reference/` | Independent integer model (`premint_model.py`) and the script that prints the fixture values (`gen_fixtures.py`) |
-| `contracts/script/test/e2e-premint-anvil.sh` | Full lifecycle against a local node through the deploy script |
+| `contracts/script/test/e2e-premint-anvil.sh` | Full lifecycle against a local node through the factory and both deploy scripts, including an implementation swap |
 | `contracts/script/test/mutate-premint.py` | Curated mutation run |
 
 Premint does not depend on Surface. It is a standalone ERC721 with no proxy, no factory and no admin besides the artist.
@@ -30,7 +32,7 @@ Collector: pay the early price for a numbered copy. If the raise falls short you
 
 ## What a collector can rely on at mint
 
-These hold for every project, whatever its terms. They are enforced in the constructor or in the code path, not left to the artist.
+These hold for every project, whatever its terms. They are enforced when the project is created or in the code path, not left to the artist.
 
 | Promise | How it is enforced |
 | --- | --- |
@@ -38,7 +40,8 @@ These hold for every project, whatever its terms. They are enforced in the const
 | A failed raise refunds in full | `refund` pays the whole early price |
 | Exits cannot be closed without warning | `noticeLength` is at least 7 days. `lastCall` can never end exits sooner than that after it is called |
 | The public sale will not undercut the early price | `minPublicPrice` is at least `earlyPrice` |
-| Terms never change | Every term is immutable. There is no setter |
+| Terms never change | Every term is written once, when the project is created. There is no setter |
+| The code never changes | A project is a minimal proxy that hard codes its implementation. Nobody can swap it, the factory owner included |
 | The artist cannot take what holders can still exit for | `claimable` is computed after holders, always |
 
 What a collector cannot rely on: that the stream runs its full nominal length. The artist can call `lastCall` in the same block the raise is funded. Exits then stay open for exactly `noticeLength` on the unchanged curve. So the honest way to read a project is two numbers, not one: the nominal `streamLength`, and the earliest possible end of exits, which is `noticeLength` after funding. `earliestEnd()` returns the earliest possible end as things stand right now.
@@ -47,7 +50,7 @@ Worked example with the fixture terms (price 0.05, advance 40%, fee 3%, 12 early
 
 ## Terms
 
-Every term is fixed in the constructor and can never change.
+Every term is fixed when the project is created and can never change.
 
 | Term | Meaning |
 | --- | --- |
@@ -72,7 +75,7 @@ Per early copy: `advance = price * advanceBps / 10000`, `fee = price * feeBps / 
 
 | State | Enters when | What can happen |
 | --- | --- | --- |
-| Inactive | Deploy | The artist can set the renderer and the payout address, and `activate`. Nobody can mint or finalize |
+| Inactive | Creation | The artist can set the renderer and the payout address, and `activate`. Nobody can mint or finalize |
 | Pending | `activate`, if the scheduled start is still ahead | Nothing |
 | Open | The later of the scheduled start and `activate` | `mint` |
 | Closed | The window passes, or a capped early limit sells out | `finalize` |
@@ -84,11 +87,11 @@ Anyone can call `finalize`. The stream clock starts at finalize.
 
 ## Activation
 
-Anyone can deploy a project and name any address as its artist, with any payout address. So a deployed project proves nothing about the artist. `activate()` is the artist's consent: it can only be called by the artist, once, and until it is called `mint` and `finalize` revert and the contract holds no ETH.
+Anyone can create a project and name any address as its artist, with any payout address. So a project existing proves nothing about the artist. `activate()` is the artist's consent: it can only be called by the artist, once, and until it is called `mint` and `finalize` revert and the contract holds no ETH.
 
 The artist should read the terms, the payout address and the renderer before activating. All three are readable onchain, the payout and the renderer can only be changed by the artist, and the `Activated` event records the payout and renderer in force at that moment.
 
-A scheduled start in the future is kept. If activation comes after the scheduled start, the window opens at activation and still runs its full length. There is no way to end up with a shortened window, and no need to redeploy to reschedule.
+A scheduled start in the future is kept. If activation comes after the scheduled start, the window opens at activation and still runs its full length. There is no way to end up with a shortened window, and no need to create a new project to reschedule.
 
 Transfers are free in every state. Value follows the token, and the only way to take ETH out of a token is to burn it. So there is no way to drain a token and then sell it.
 
@@ -122,7 +125,7 @@ The fee is pulled, never pushed, so a broken fee recipient cannot block finalize
 
 ## The fee
 
-One rate, `feeBps`, on every primary sale. The recipient and the rate are fixed at deploy and can never change. The contract caps the rate at 10%.
+One rate, `feeBps`, on every primary sale. A project's recipient and rate are fixed when it is created and can never change. The contract caps the rate at 10%. Projects created through the factory carry the factory's current fee.
 
 | Moment | Fee |
 | --- | --- |
@@ -141,7 +144,7 @@ Three things to know:
 
 * The fee is earned on funding, not on delivery. It is booked when money comes in and never streams
 * A collector who exits gets the unstreamed locked part back. The advance and the fee on that copy stay where they went
-* The fee is a term of the project, not a referral. It applies wherever the mint happens. Whoever deploys chooses the rate, the artist accepts it by activating, and an artist who deploys their own can set it to zero
+* The fee is a term of the project, not a referral. It applies wherever the mint happens. The factory sets it for every project it creates, and the artist accepts it by activating. An artist who clones the implementation themselves, outside the factory, can set any fee including zero. Such a project is not one the factory knows
 
 ## Ending the stream
 
@@ -178,7 +181,7 @@ Opening the public sale:
 
 The token holds a renderer address. `tokenURI` and `contractURI` delegate to the renderer. With no renderer set, the token returns a minimal onchain name.
 
-A renderer is deployed for one token, stores that token's address itself, and takes only the id. The stock renderer shows a project card until the artist sets an artwork, then that artwork on every live copy. Name, id and early status are assembled onchain, so copies are numbered without per token files.
+A renderer serves one token, stores that token's address itself, and takes only the id. The stock renderer shows a project card until the artist sets an artwork, then that artwork on every live copy. Name, id and early status are assembled onchain, so copies are numbered without per token files.
 
 ## Permanence
 
@@ -205,21 +208,56 @@ Notes keep working after both locks.
 
 * It cannot force delivery. A collector's protection is the exit, and it shrinks with time
 * It does not guarantee the full stream length. The artist can end the stream early with `lastCall`. The guarantee is the notice, at least 7 days
-* It does not stop a deployer from choosing odd terms. Activation means the artist accepted them, not that they are good
+* It does not stop a creator from choosing odd terms. Activation means the artist accepted them, not that they are good
 * It does not stop an artist from selling more copies somewhere else, outside this contract and its fee
 * The wallet limit is per address and does not stop someone using many addresses
 * An artist can buy their own early copies to reach the minimum. It costs them the fee
 * There is no pause and no rescue function. ETH forced into the contract outside its functions stays there
 
+## The factory
+
+`PremintFactory` is one shared contract. It does three jobs.
+
+1. **Creates projects.** `create(terms)` clones the token and its stock renderer, sets every term, wires the two together, and emits `ProjectCreated(project, artist, creator, renderer, implementation)`. Anyone can call it for any artist. The caller gets no role. The project stays inactive until the artist calls `activate()`
+2. **Says which projects are PND's.** `isProject(address)` and `implementationOf(address)` answer for any address. The event is how the indexer finds new projects
+3. **Holds what the owner can change for new projects.** The implementation new projects are cloned from, the fee, and a pause
+
+| Owner setting | Call | Reaches existing projects |
+| --- | --- | --- |
+| Token implementation | `setImplementation(address)` | No |
+| Stock renderer implementation | `setRendererImplementation(address)` | No |
+| Fee recipient and rate, at most 10% | `setFee(address, uint16)` | No |
+| Pause creation | `setPaused(bool)` | No |
+
+Why none of it reaches an existing project: a project is an EIP-1167 minimal proxy, 45 bytes that hard code the address of the implementation it was created from. There is no admin slot and no upgrade function. The factory holds no role in any project, and neither does its owner. `implementationOf(project)` is recorded at creation and never changes, so anyone can check which code a project runs.
+
+So "upgrade" means this: the owner deploys a new implementation and points the factory at it. Projects created afterwards run the new code. Projects created before keep running the code their collectors minted against.
+
+The fee is passed in the terms and must equal the factory's current fee, or `create` reverts with `FeeMismatch`. That makes the caller acknowledge the fee, and means a fee change that lands first can never push a project through at a rate its creator did not see.
+
+Trust: the owner chooses the code that future projects run. An artist activating a project, and a collector minting from one, rely on that implementation being the reviewed one. Check `implementationOf`. The owner should be a multisig.
+
 ## Deploy
 
-No deployment has been made. Rehearse on Sepolia first, with a deployer, an artist, a payout address, a fee recipient and at least one collector that are all different wallets.
+No deployment has been made. Rehearse on Sepolia first, with a factory owner, a creator, an artist, a payout address, a fee recipient and at least one collector that are all different wallets.
+
+### Once: the factory
 
 ```bash
 cd contracts
+PREMINT_FACTORY_OWNER="$FACTORY_OWNER" PREMINT_FEE_RECIPIENT="$FEE_RECIPIENT" PREMINT_FEE_BPS="$FEE_BPS" \
+forge script script/DeployPremintFactory.s.sol --rpc-url https://sepolia.gateway.tenderly.co --account "$DEPLOYER_KEYSTORE" --broadcast
+```
+
+All three values are owner decisions and none has a default. A fee of zero must be written out as `0`. The script deploys the token implementation, the renderer implementation and the factory, prints the three addresses, and reads the factory back to check every setting.
+
+### Per project
+
+```bash
+cd contracts
+PREMINT_FACTORY="$FACTORY" \
 PREMINT_NAME="Future Work" PREMINT_SYMBOL=FUTURE \
 PREMINT_ARTIST="$ARTIST" PREMINT_PAYOUT="$PAYOUT" \
-PREMINT_FEE_RECIPIENT="$FEE_RECIPIENT" PREMINT_FEE_BPS="$FEE_BPS" \
 PREMINT_EARLY_PRICE=50000000000000000 PREMINT_MIN_PUBLIC_PRICE=100000000000000000 \
 PREMINT_MIN_COPIES=10 PREMINT_EARLY_LIMIT=20 PREMINT_CAP=30 \
 PREMINT_WINDOW_LENGTH=604800 PREMINT_STREAM_LENGTH=31536000 PREMINT_NOTICE_LENGTH=1209600 \
@@ -227,42 +265,39 @@ PREMINT_ADVANCE_BPS=4000 PREMINT_ROYALTY_BPS="$ROYALTY_BPS" \
 forge script script/DeployPremint.s.sol --rpc-url https://sepolia.gateway.tenderly.co --account "$DEPLOYER_KEYSTORE" --broadcast
 ```
 
-`ARTIST`, `PAYOUT`, `FEE_RECIPIENT`, `FEE_BPS` and `ROYALTY_BPS` are owner decisions and have no default here on purpose.
-
 What the script does:
 
-1. Reads every term from the environment. A value that does not fit its type stops the script. It is never cut down to a different valid term. `PREMINT_NOTICE_LENGTH` is required
-2. Prints the resolved terms and recipients before sending anything
-3. Deploys the token and the stock renderer. If the broadcaster is the artist it also wires the renderer
-4. Reads the deployed contracts back and compares every term and recipient with what was asked for
+1. Reads every term from the environment, and the fee from the factory. A value that does not fit its type stops the script. It is never cut down to a different valid term. `PREMINT_NOTICE_LENGTH` is required. A fee in the environment is ignored
+2. Prints the resolved terms, the fee and the recipients before sending anything
+3. Calls `create` on the factory: one transaction for the token and its renderer, already wired
+4. Reads the project back and compares every term and recipient with what was asked for, and checks the factory knows it
 5. Stops there. It never activates
 
 Then the artist, from the artist wallet:
 
 1. Reads the printed terms against `cast call` on the token
-2. Calls `setRenderer(renderer)` if the script did not wire it
+2. Changes the payout address or the renderer if they want
 3. Calls `activate()`
 
-Optional values and their defaults are listed at the top of the script.
+Optional values and their defaults are listed at the top of the script. Creating a project costs about 640k gas.
+
+### A new implementation later
+
+Deploy the new implementation, then have the factory owner call `setImplementation(newImplementation)`. Nothing else moves. The new implementation must accept the same `initialize(Terms, address)` call. If the terms themselves need to change shape, that is a new factory.
 
 ## Verify the source
 
-Compiler settings are pinned in `contracts/foundry.toml`: solc 0.8.24, optimizer on, 200 runs, no `via_ir`. With `ETHERSCAN_API_KEY` set:
+Compiler settings are pinned in `contracts/foundry.toml`: solc 0.8.24, optimizer on, 200 runs, no `via_ir`. Verify the three shared contracts once. With `ETHERSCAN_API_KEY` set:
 
 ```bash
 cd contracts
-forge verify-contract "$TOKEN" src/premint/Premint.sol:Premint \
+forge verify-contract "$IMPLEMENTATION" src/premint/Premint.sol:Premint --chain sepolia --watch
+forge verify-contract "$RENDERER_IMPLEMENTATION" src/premint/PremintRenderer.sol:PremintRenderer --chain sepolia --watch
+forge verify-contract "$FACTORY" src/premint/PremintFactory.sol:PremintFactory \
   --chain sepolia --rpc-url https://sepolia.gateway.tenderly.co --guess-constructor-args --watch
-forge verify-contract "$RENDERER" src/premint/PremintRenderer.sol:PremintRenderer \
-  --chain sepolia --constructor-args "$(cast abi-encode "constructor(address)" "$TOKEN")" --watch
 ```
 
-`--guess-constructor-args` reads the constructor arguments from the creation transaction. To pass them by hand, the token's constructor takes one tuple, in the order of `IPremint.Terms`:
-
-```bash
-cast abi-encode "constructor((string,string,address,address,address,uint256,uint256,uint256,uint256,uint256,uint256,uint256,uint64,uint64,uint64,uint64,uint16,uint16,uint16))" \
-  "(Future Work,FUTURE,$ARTIST,$PAYOUT,$FEE_RECIPIENT,50000000000000000,100000000000000000,10,20,30,0,0,0,604800,31536000,1209600,4000,$FEE_BPS,$ROYALTY_BPS)"
-```
+The two implementations take no constructor arguments. Projects need no verification of their own: each is a standard minimal proxy, which explorers recognize and link to the verified implementation.
 
 ## Export the ABI
 
@@ -271,7 +306,7 @@ cd contracts
 bash script/premint-abi.sh
 ```
 
-Writes `Premint.abi.json` and `PremintRenderer.abi.json` to `out/premint-abi` with sorted keys and prints their sha256. The hashes depend only on the sources and the pinned compiler settings, so the same commit gives the same hashes on any machine. The frontend and `packages/abi` are not wired to these yet.
+Writes `Premint.abi.json`, `PremintRenderer.abi.json` and `PremintFactory.abi.json` to `out/premint-abi` with sorted keys and prints their sha256. The hashes depend only on the sources and the pinned compiler settings, so the same commit gives the same hashes on any machine. The frontend and `packages/abi` are not wired to these yet.
 
 ## Test
 

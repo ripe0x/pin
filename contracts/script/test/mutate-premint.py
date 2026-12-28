@@ -1,6 +1,6 @@
 """Curated mutation run for the Premint contracts.
 
-Each mutant is one targeted edit to contracts/src/premint or to the deploy
+Each mutant is one targeted edit to contracts/src/premint or to a deploy
 script (a deleted or flipped check, a dropped ledger write, a wrong payee, a
 dropped modifier, a range check removed).
 For each, the premint suites run; a mutant must make at least one test fail.
@@ -27,7 +27,9 @@ UNIT = ["forge", "test", "--match-path", "test/premint/**", "--no-match-path", I
 DEEP = ["forge", "test", "--match-path", INV, "--fail-fast"]
 S = "src/premint/"
 P, R = S + "Premint.sol", S + "PremintRenderer.sol"
+F = S + "PremintFactory.sol"
 DS = "script/DeployPremint.s.sol"
+DF = "script/DeployPremintFactory.s.sol"
 NF = "if (!finalized || failed) revert NotFunded();\n"
 M = [
  # constructor
@@ -269,7 +271,7 @@ M = [
  ("wallet:limit removed", P, "if (maxPerAddress != 0 && count > maxPerAddress) revert WalletLimitReached();", ""),
  ("wallet:count not stored", P, "        mintedBy[account] = count;\n", ""),
  ("ids:nextId advances by one", P, "nextId = firstId + quantity;", "nextId = firstId + 1;"),
- ("ids:start at zero", P, "uint256 public nextId = 1;", "uint256 public nextId = 0;"),
+ ("ids:start at zero", P, "        nextId = 1;\n", ""),
  # stock renderer
  ("rend:zero token allowed", R, "if (token_ == address(0)) revert ZeroToken();", ""),
  ("rend:artist check removed", R, "if (msg.sender != token.artist()) revert NotArtist();", ""),
@@ -302,8 +304,58 @@ M = [
  ("deploy:u64 range > -> >=", DS, "if (value > type(uint64).max)", "if (value >= type(uint64).max)"),
  ("deploy:notice gets a default", DS, 'vm.envUint(_k(prefix, "NOTICE_LENGTH"))', 'vm.envOr(_k(prefix, "NOTICE_LENGTH"), uint256(0))'),
  ("deploy:mismatch does not revert", DS, "if (!ok) revert DeployedTermMismatch(name);", ""),
- ("deploy:renderer wired for any broadcaster", DS, "bool wired = broadcaster == t.artist;", "bool wired = true;"),
- ("deploy:renderer never wired", DS, "bool wired = broadcaster == t.artist;", "bool wired = false;"),
+ ("deploy:fee rate not read from the factory", DS, "t.feeBps = factory.feeBps();", "t.feeBps = 0;"),
+ ("deploy:fee recipient not read from the factory", DS, "t.feeRecipient = factory.feeRecipient();", "t.feeRecipient = address(0);"),
+ ("deploy:factory project check removed", DS, '        _same("factory project", factory.isProject(address(token)));\n', ""),
+ ("deployF:fee range check removed", DF, "if (bps > type(uint16).max) revert ValueOutOfRange(name, bps, type(uint16).max);", ""),
+ ("deployF:fee range > -> >=", DF, "if (bps > type(uint16).max)", "if (bps >= type(uint16).max)"),
+ ("deployF:mismatch does not revert", DF, "if (!ok) revert DeployedValueMismatch(name);", ""),
+ # initializers
+ ("init:token implementation not locked", P, "    constructor() {\n        _disableInitializers();\n", "    constructor() {\n"),
+ ("init:renderer implementation not locked", R, "    constructor() {\n        _disableInitializers();\n", "    constructor() {\n"),
+ ("init:token can be initialized twice", P, "external initializer {\n        __ERC721_init(t.name, t.symbol);\n        __ReentrancyGuard_init();", "external {"),
+ ("init:renderer can be initialized twice", R, "function initialize(address token_) external initializer {", "function initialize(address token_) external {"),
+ ("init:name and symbol swapped", P, "__ERC721_init(t.name, t.symbol);", "__ERC721_init(t.symbol, t.name);"),
+ ("init:starting renderer not set", P, "        renderer = renderer_;\n        emit ArtistTransferred", "        emit ArtistTransferred"),
+ ("init:starting renderer event dropped", P, "emit PayoutSet(payout);\n        emit RendererSet(renderer_);", "emit PayoutSet(payout);"),
+ ("init:renderer token not bound", R, "        token = IPremintToken(token_);\n", ""),
+ # factory
+ ("fac:pause check removed", F, "if (paused) revert FactoryPaused();", ""),
+ ("fac:fee echo check removed", F, "if (t.feeRecipient != feeRecipient || t.feeBps != feeBps) revert FeeMismatch(feeRecipient, feeBps);", ""),
+ ("fac:fee echo ignores the rate", F, "t.feeRecipient != feeRecipient || t.feeBps != feeBps", "t.feeRecipient != feeRecipient"),
+ ("fac:fee echo ignores the recipient", F, "t.feeRecipient != feeRecipient || t.feeBps != feeBps", "t.feeBps != feeBps"),
+ ("fac:fee echo || -> &&", F, "t.feeRecipient != feeRecipient || t.feeBps != feeBps", "t.feeRecipient != feeRecipient && t.feeBps != feeBps"),
+ ("fac:nonce not bumped", F, "createNonce[msg.sender]++", "createNonce[msg.sender]"),
+ ("fac:salt not namespaced by caller", F, "keccak256(abi.encode(msg.sender, createNonce[msg.sender]++))", "keccak256(abi.encode(createNonce[msg.sender]++))"),
+ ("fac:implementation not recorded", F, "        implementationOf[project] = implementation_;\n", ""),
+ ("fac:project count not bumped", F, "        projectCount += 1;\n", ""),
+ ("fac:renderer not initialized", F, "        PremintRenderer(renderer).initialize(project);\n", ""),
+ ("fac:renderer bound to itself", F, "PremintRenderer(renderer).initialize(project);", "PremintRenderer(renderer).initialize(renderer);"),
+ ("fac:token created with no renderer", F, "Premint(project).initialize(t, renderer);", "Premint(project).initialize(t, address(0));"),
+ ("fac:event names the creator as artist", F, "emit ProjectCreated(project, t.artist, msg.sender, renderer, implementation_);", "emit ProjectCreated(project, msg.sender, msg.sender, renderer, implementation_);"),
+ ("fac:event dropped", F, "        emit ProjectCreated(project, t.artist, msg.sender, renderer, implementation_);\n", ""),
+ ("fac:isProject inverted", F, "return implementationOf[project] != address(0);", "return implementationOf[project] == address(0);"),
+ ("fac:predict uses the wrong nonce", F, "keccak256(abi.encode(creator, createNonce[creator]))", "keccak256(abi.encode(creator, createNonce[creator] + 1))"),
+ ("fac:predict not namespaced", F, "keccak256(abi.encode(creator, createNonce[creator]))", "keccak256(abi.encode(createNonce[creator]))"),
+ ("fac:setImplementation not owner only", F, "function setImplementation(address implementation_) external onlyOwner {", "function setImplementation(address implementation_) external {"),
+ ("fac:setRendererImplementation not owner only", F, "function setRendererImplementation(address rendererImplementation_) external onlyOwner {", "function setRendererImplementation(address rendererImplementation_) external {"),
+ ("fac:setFee not owner only", F, "function setFee(address feeRecipient_, uint16 feeBps_) external onlyOwner {", "function setFee(address feeRecipient_, uint16 feeBps_) external {"),
+ ("fac:setPaused not owner only", F, "function setPaused(bool paused_) external onlyOwner {", "function setPaused(bool paused_) external {"),
+ ("fac:implementation code check removed", F, "if (implementation_.code.length == 0) revert NotAContract(implementation_);", ""),
+ ("fac:renderer implementation code check removed", F, "if (rendererImplementation_.code.length == 0) revert NotAContract(rendererImplementation_);", ""),
+ ("fac:implementation not stored", F, "        implementation = implementation_;\n", ""),
+ ("fac:renderer implementation not stored", F, "        rendererImplementation = rendererImplementation_;\n", ""),
+ ("fac:implementation event dropped", F, "        emit ImplementationSet(implementation, implementation_);\n", ""),
+ ("fac:renderer implementation event dropped", F, "        emit RendererImplementationSet(rendererImplementation, rendererImplementation_);\n", ""),
+ ("fac:fee cap removed", F, "if (feeBps_ > MAX_FEE_BPS) revert InvalidFee();", ""),
+ ("fac:fee cap > -> >=", F, "if (feeBps_ > MAX_FEE_BPS)", "if (feeBps_ >= MAX_FEE_BPS)"),
+ ("fac:fee cap raised", F, "MAX_FEE_BPS = 1_000;", "MAX_FEE_BPS = 1_001;"),
+ ("fac:fee recipient check removed", F, "if (feeBps_ != 0 && feeRecipient_ == address(0)) revert InvalidFee();", ""),
+ ("fac:fee recipient not stored", F, "        feeRecipient = feeRecipient_;\n", ""),
+ ("fac:fee rate not stored", F, "        feeBps = feeBps_;\n", ""),
+ ("fac:fee event dropped", F, "        emit FeeSet(feeRecipient_, feeBps_);\n", ""),
+ ("fac:pause not stored", F, "        paused = paused_;\n", ""),
+ ("fac:pause event dropped", F, "        emit PausedSet(paused_);\n", ""),
 ]
 results = []
 for index, (label, f, old, new) in enumerate(M):
