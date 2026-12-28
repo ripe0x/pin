@@ -81,6 +81,8 @@ PgBouncer (Railway add-on) or your provider's pooled endpoint and point
 
 ### Applying migrations
 
+The worker applies pending migrations when it starts. To apply them by hand:
+
 ```bash
 npm run db:migrate
 ```

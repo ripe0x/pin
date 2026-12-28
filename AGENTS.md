@@ -188,7 +188,12 @@ accidentally staged; delete the directory if you see it.
 
 ## Migrations
 
-- `db/migrations/*.sql`, applied by `db/migrate.mjs` via `pnpm db:migrate`.
+- `db/migrations/*.sql`, applied by `db/migrate.mjs`. The worker runs it when
+  it starts, so deploying the worker applies pending migrations.
+  `pnpm db:migrate` runs the same thing by hand.
+- A failed migration stops the new worker before its health check, so Railway
+  keeps the previous deploy running. Keep each migration well under the
+  30-second health check, and run longer ones by hand first.
 - Tracked in `public._migrations` (one row per applied filename). The
   runner globs `*.sql`, sorts, and applies any not already recorded — so
   a gap gets filled on the next run regardless of numeric order.
