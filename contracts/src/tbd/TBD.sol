@@ -2,8 +2,9 @@
 pragma solidity ^0.8.24;
 
 import {ERC721Upgradeable} from "openzeppelin-contracts-upgradeable/contracts/token/ERC721/ERC721Upgradeable.sol";
-import {ReentrancyGuardUpgradeable} from
-    "openzeppelin-contracts-upgradeable/contracts/utils/ReentrancyGuardUpgradeable.sol";
+import {
+    ReentrancyGuardUpgradeable
+} from "openzeppelin-contracts-upgradeable/contracts/utils/ReentrancyGuardUpgradeable.sol";
 import {IERC165} from "openzeppelin-contracts/contracts/utils/introspection/IERC165.sol";
 import {IERC2981} from "openzeppelin-contracts/contracts/interfaces/IERC2981.sol";
 import {SafeTransferLib} from "solady/utils/SafeTransferLib.sol";
@@ -538,12 +539,7 @@ contract TBD is ERC721Upgradeable, ReentrancyGuardUpgradeable, IERC2981, IERC721
 
     /// @notice `mintPublic`, with the copies going to `recipient`. The
     ///         caller pays. The wallet limit counts against `recipient`.
-    function mintPublicTo(uint256 quantity, address recipient)
-        external
-        payable
-        nonReentrant
-        returns (uint256 firstId)
-    {
+    function mintPublicTo(uint256 quantity, address recipient) external payable nonReentrant returns (uint256 firstId) {
         return _mintPublic(quantity, recipient);
     }
 

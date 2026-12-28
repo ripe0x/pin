@@ -60,7 +60,6 @@ interface ITBD {
         Failed, // minimum missed: full refunds
         Streaming, // funded: exits, remints and claims
         Ended // the stream ran out or the notice after `lastCall` ran out
-
     }
 
     event Activated(address indexed artist, address payout, address renderer, uint64 windowStart, uint64 windowEnd);

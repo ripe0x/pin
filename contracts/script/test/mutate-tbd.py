@@ -12,9 +12,11 @@ does not compile is reported apart and does not count as killed.
 `shard` is `i/n`: run only every n-th mutant starting at i, so n copies of
 the tree can split the work. Use an empty label-filter with it.
 
-Each mutant first meets the unit suites, which kill almost all of them in
-about a second. Only a mutant that gets past those meets the invariant
-suites, so no mutant is called a survivor without both having run.
+Each mutant meets up to three rounds, cheapest first. Round one compiles and
+runs only the one test file most likely to catch it (sparse mode), which
+kills almost all of them in a few seconds. A mutant that gets past it meets
+every unit suite, and one that gets past those meets the invariant suites.
+So no mutant is called a survivor without all three having run.
 
 Results: cache/tbd-mutation-results.json. Exit 1 if any mutant survives.
 """
@@ -24,6 +26,29 @@ FILTER = sys.argv[2] if len(sys.argv) > 2 else ""
 SHARD_I, SHARD_N = (int(x) for x in sys.argv[3].split("/")) if len(sys.argv) > 3 else (0, 1)
 INV = "test/tbd/invariants/*"
 UNIT = ["forge", "test", "--match-path", "test/tbd/**", "--no-match-path", INV, "--fail-fast"]
+T = "test/tbd/"
+
+
+def quick(label, f):
+    """The one test file most likely to kill this mutant. A wrong guess only costs time."""
+    if f == R: return T + "TBDRenderer.t.sol"
+    if f == F: return T + "TBDFactory.t.sol"
+    if f in (DS, DF): return T + "TBDDeploy.t.sol"
+    if "guard" in label: return T + "TBDReentrancy.t.sol"
+    if any(w in label for w in ("payer", "recipient", "origin")): return T + "TBDRecipient.t.sol"
+    by_prefix = {
+        "act": "TBDActivation.t.sol",
+        "art": "TBDRenderer.t.sol",
+        "burn": "TBDValue.t.sol",
+        "price": "TBDPublicPrice.t.sol",
+    }
+    return T + by_prefix.get(label.split(":")[0], "TBD.t.sol")
+
+
+def failed_to_compile(out):
+    return "Compiler run failed" in out or "Compilation failed" in out
+
+
 DEEP = ["forge", "test", "--match-path", INV, "--fail-fast"]
 S = "src/tbd/"
 P, R = S + "TBD.sol", S + "TBDRenderer.sol"
@@ -216,7 +241,7 @@ M = [
  ("pub:event names the payer", P, "emit PublicMinted(to, firstId, quantity);", "emit PublicMinted(msg.sender, firstId, quantity);"),
  ("pub:recipient ignored", P, "return _mintPublic(quantity, recipient);", "return _mintPublic(quantity, msg.sender);"),
  ("pub:caller form mints to the origin", P, "return _mintPublic(quantity, msg.sender);", "return _mintPublic(quantity, tx.origin);"),
- ("pub:recipient guard removed", P, "        payable\n        nonReentrant\n        returns (uint256 firstId)", "        payable\n        returns (uint256 firstId)"),
+ ("pub:recipient guard removed", P, "function mintPublicTo(uint256 quantity, address recipient) external payable nonReentrant returns", "function mintPublicTo(uint256 quantity, address recipient) external payable returns"),
  ("pub:livePublic not advanced", P, "        livePublic += quantity;\n", ""),
  ("pub:proceeds enter the escrow", P, "publicProceeds += msg.value - fee;", "held += msg.value - fee;"),
  ("pub:fee not set at open", P, "        publicFeePerToken = (price * feeBps) / BPS;\n", ""),
@@ -404,6 +429,7 @@ M = [
  ("fac:pause not stored", F, "        paused = paused_;\n", ""),
  ("fac:pause event dropped", F, "        emit PausedSet(paused_);\n", ""),
 ]
+SPARSE = dict(os.environ, FOUNDRY_SPARSE_MODE="true")
 results = []
 for index, (label, f, old, new) in enumerate(M):
     if FILTER and FILTER not in label: continue
@@ -415,13 +441,19 @@ for index, (label, f, old, new) in enumerate(M):
         results.append((label, f"BAD-PATTERN({n})")); print(f"{label}: BAD PATTERN ({n})", flush=True); continue
     open(path, "w").write(src.replace(old, new))
     try:
-        p = subprocess.run(UNIT, cwd=D, capture_output=True, text=True, timeout=900)
+        first = ["forge", "test", "--match-path", quick(label, f), "--fail-fast"]
+        p = subprocess.run(first, cwd=D, capture_output=True, text=True, timeout=900, env=SPARSE)
         out = p.stdout + p.stderr
-        if "Compiler run failed" in out or "Compilation failed" in out: verdict = "NO-COMPILE"
+        if failed_to_compile(out): verdict = "NO-COMPILE"
         elif p.returncode != 0: verdict = "killed"
         else:
-            p = subprocess.run(DEEP, cwd=D, capture_output=True, text=True, timeout=900)
-            verdict = "killed by invariants" if p.returncode != 0 else "SURVIVED"
+            p = subprocess.run(UNIT, cwd=D, capture_output=True, text=True, timeout=900)
+            out = p.stdout + p.stderr
+            if failed_to_compile(out): verdict = "NO-COMPILE"
+            elif p.returncode != 0: verdict = "killed by another unit suite"
+            else:
+                p = subprocess.run(DEEP, cwd=D, capture_output=True, text=True, timeout=900)
+                verdict = "killed by invariants" if p.returncode != 0 else "SURVIVED"
     finally:
         open(path, "w").write(src)
     results.append((label, verdict)); print(f"{label}: {verdict}", flush=True)
