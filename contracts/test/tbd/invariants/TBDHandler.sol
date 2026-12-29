@@ -21,7 +21,6 @@ contract TBDHandler is Test {
     uint256 internal immutable fee;
     uint256 internal immutable locked;
     uint256 internal immutable streamLength;
-    uint256 internal immutable exitGuarantee;
     uint256 internal immutable earlyLimit;
     uint256 internal immutable minCopies;
     uint256 internal immutable allotment;
@@ -43,8 +42,6 @@ contract TBDHandler is Test {
     bool public gFinalized;
     bool public gFailed;
     bool public gCompleted;
-    /// @dev Set if `complete` ever went through before the guarantee had passed.
-    bool public guaranteeBreach;
     bool public gPublicOpen;
 
     // ghost flows
@@ -84,7 +81,6 @@ contract TBDHandler is Test {
         fee = p_.feePerToken();
         locked = p_.lockedPerToken();
         streamLength = p_.streamLength();
-        exitGuarantee = p_.exitGuarantee();
         earlyLimit = p_.earlyLimit();
         minCopies = p_.minCopies();
         allotment = p_.publicAllotment();
@@ -392,22 +388,13 @@ contract TBDHandler is Test {
         done["claimFee"]++;
     }
 
-    /// @dev The artist marks the work complete. Inside the guaranteed
-    ///      window it must be refused, and that is tried every time. Outside
-    ///      it, it ends the stream on the spot. `complete` and `openPublic`
-    ///      both close remint for good, so the call that can succeed fires
-    ///      on one draw in four to leave the remint phase room to run.
+    /// @dev The artist marks the work complete, at any moment after the
+    ///      raise is funded, including the same block. `complete` and
+    ///      `openPublic` both close remint for good, so they fire on one
+    ///      draw in four to leave the remint phase room to run.
     function complete(uint256 draw) external observed("complete") {
-        if (!_funded() || gCompleted) return;
-        if (block.timestamp < gStart + exitGuarantee) {
-            vm.prank(artist);
-            try p.complete() {
-                guaranteeBreach = true;
-            } catch {}
-            done["completeRefused"]++;
-            return;
-        }
         if (draw % 4 != 0) return;
+        if (!_funded() || gCompleted) return;
         vm.prank(artist);
         p.complete();
         gCompleted = true;

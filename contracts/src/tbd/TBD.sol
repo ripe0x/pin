@@ -27,10 +27,10 @@ import {ITBDRenderer} from "./interfaces/ITBDRenderer.sol";
 ///         artwork is trust: nothing here can force it.
 ///
 ///         The exit is for the wait, not for judging the result. Once the
-///         artist says the work is done (`complete`), exits end. A term,
-///         `exitGuarantee`, fixes how long exits are certain to stay open
-///         whatever the artist does, so that call cannot empty the escrow
-///         on day one.
+///         artist says the work is done (`complete`), exits end. That call
+///         is the artist's word and nothing here checks it: the exit
+///         protects a holder from an artist who goes quiet, not from one
+///         who says they are done when they are not.
 ///
 ///         A project is a minimal proxy clone (EIP-1167) of one shared
 ///         implementation. The clone's code names that implementation as a
@@ -70,9 +70,6 @@ contract TBD is ERC721Upgradeable, ReentrancyGuardUpgradeable, IERC2981, IERC721
     /// @notice Upper bound on `feeBps`. The fee is set by whoever deploys,
     ///         so the contract caps it.
     uint16 public constant MAX_FEE_BPS = 1_000;
-    /// @notice Lower bound on `exitGuarantee`. No project can promise its
-    ///         early holders less than this much certain exit.
-    uint64 public constant MIN_EXIT_GUARANTEE = 7 days;
     /// @dev ERC4906 interface id. The events are declared below.
     bytes4 internal constant ERC4906_INTERFACE_ID = 0x49064906;
 
@@ -104,9 +101,6 @@ contract TBD is ERC721Upgradeable, ReentrancyGuardUpgradeable, IERC2981, IERC721
     uint64 public scheduledStart;
     uint64 public windowLength;
     uint64 public streamLength;
-    /// @notice Seconds after the stream starts during which exits cannot be
-    ///         closed by anyone. `complete` is refused until it has passed.
-    uint64 public exitGuarantee;
     address public feeRecipient;
     uint16 public advanceBps;
     uint16 public feeBps;
@@ -204,16 +198,11 @@ contract TBD is ERC721Upgradeable, ReentrancyGuardUpgradeable, IERC2981, IERC721
         __ERC721_init(t.name, t.symbol);
         __ReentrancyGuard_init();
         if (t.artist == address(0)) revert ZeroAddress();
-        // A zero stream needs no check of its own: the guarantee below is at
-        // least `MIN_EXIT_GUARANTEE` and at most the stream.
-        if (t.earlyPrice == 0 || t.minCopies == 0 || t.windowLength == 0) revert InvalidTerms();
+        if (t.earlyPrice == 0 || t.minCopies == 0 || t.windowLength == 0 || t.streamLength == 0) revert InvalidTerms();
         // Bounds that keep the stream math and every timestamp overflow free.
         if (t.earlyPrice > type(uint128).max) revert InvalidTerms();
         if (t.windowLength > MAX_LENGTH || t.streamLength > MAX_LENGTH) revert InvalidTerms();
         if (t.windowStart > block.timestamp + MAX_LENGTH) revert InvalidTerms();
-        // The stream is only a commitment if part of it is certain. And a
-        // guarantee longer than the stream would promise exits that never exist.
-        if (t.exitGuarantee < MIN_EXIT_GUARANTEE || t.exitGuarantee > t.streamLength) revert InvalidTerms();
         // The public sale never undercuts the people who came early.
         if (t.minPublicPrice < t.earlyPrice) revert InvalidTerms();
         if (t.royaltyBps > MAX_ROYALTY_BPS) revert InvalidTerms();
@@ -248,7 +237,6 @@ contract TBD is ERC721Upgradeable, ReentrancyGuardUpgradeable, IERC2981, IERC721
         scheduledStart = t.windowStart;
         windowLength = t.windowLength;
         streamLength = t.streamLength;
-        exitGuarantee = t.exitGuarantee;
         advanceBps = t.advanceBps;
         feeBps = t.feeBps;
         royaltyBps = t.royaltyBps;
@@ -502,14 +490,14 @@ contract TBD is ERC721Upgradeable, ReentrancyGuardUpgradeable, IERC2981, IERC721
     /// @notice The artist says the work is done. Once only, and never
     ///         undone. If the stream is still running it ends now: exits
     ///         and remints close and everything left in escrow is the
-    ///         artist's. Refused until `exitGuarantee` has passed since the
-    ///         stream started, so a holder always has that long to leave.
-    ///         It touches no art and no renderer. After the stream has run
-    ///         out it only records the moment.
+    ///         artist's. Available from the moment the raise is funded,
+    ///         with no waiting period and no notice: this is the artist's
+    ///         word, and trusting it is part of the deal. It touches no art
+    ///         and no renderer. After the stream has run out it only
+    ///         records the moment.
     function complete() external onlyArtist {
         if (!finalized || failed) revert NotFunded();
         if (completedAt != 0) revert AlreadyCompleted();
-        if (block.timestamp < uint256(streamStart) + exitGuarantee) revert ExitsGuaranteed();
         completedAt = uint64(block.timestamp);
         if (block.timestamp < streamEnd) streamEnd = uint64(block.timestamp);
         emit Completed(uint64(block.timestamp), streamEnd);
@@ -656,15 +644,6 @@ contract TBD is ERC721Upgradeable, ReentrancyGuardUpgradeable, IERC2981, IERC721
         if (block.timestamp >= streamEnd) return 0;
         uint256 locked = lockedPerToken;
         return locked - (locked * (block.timestamp - streamStart)) / streamLength;
-    }
-
-    /// @notice The moment before which exits cannot be closed, whatever the
-    ///         artist does. Fixed when the raise is funded. Zero until then
-    ///         and after a failed raise.
-    function exitsGuaranteedUntil() external view returns (uint256) {
-        // `streamEnd` is zero until a successful finalize.
-        if (streamEnd == 0) return 0;
-        return uint256(streamStart) + exitGuarantee;
     }
 
     /// @inheritdoc IERC721Value

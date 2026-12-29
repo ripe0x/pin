@@ -15,7 +15,6 @@ abstract contract TBDBase is Test {
     uint256 internal constant FLOOR = 0.1 ether;
     uint64 internal constant WINDOW = 7 days;
     uint64 internal constant STREAM = 365 days;
-    uint64 internal constant GUARANTEE = 30 days;
 
     address internal artist = makeAddr("artist");
     address internal payout = makeAddr("payout");
@@ -35,7 +34,6 @@ abstract contract TBDBase is Test {
         t.cap = 30;
         t.windowLength = WINDOW;
         t.streamLength = STREAM;
-        t.exitGuarantee = GUARANTEE;
         t.advanceBps = 4000;
         t.feeBps = feeBps;
         t.royaltyBps = 500;

@@ -100,12 +100,12 @@ eq "$(call "$FACTORY" 'isProject(address)(bool)' "$IMPL")" false "the implementa
 
 # The project script reads its terms from the environment and the fee from
 # the factory. These are the terms used below: 5 early of cap 8, minimum 3,
-# one hour window, thirty day stream, seven day exit guarantee, advance 40%.
+# one hour window, thirty day stream, advance 40%.
 deploy_env() {
   env TBD_FACTORY="$FACTORY" TBD_NAME="Future Work" TBD_SYMBOL=FUTURE TBD_ARTIST="$ARTIST" \
     TBD_EARLY_PRICE="$PRICE" \
     TBD_MIN_PUBLIC_PRICE=100000000000000000 TBD_MIN_COPIES=3 TBD_EARLY_LIMIT=5 TBD_CAP=8 \
-    TBD_WINDOW_LENGTH=3600 TBD_STREAM_LENGTH=2592000 TBD_EXIT_GUARANTEE=604800 \
+    TBD_WINDOW_LENGTH=3600 TBD_STREAM_LENGTH=2592000 \
     TBD_ADVANCE_BPS=4000 TBD_ROYALTY_BPS=500 "$@"
 }
 deploy() {
@@ -114,14 +114,14 @@ deploy() {
 NONCE="$(cast nonce "$DEPLOYER" --rpc-url "$RPC")"
 
 # Bad input fails closed: nothing is sent. 69536 bps would wrap to 4000 if
-# the script cut it down to sixteen bits. An exit guarantee under the floor, a
-# public floor under the early price and a missing guarantee are refused too.
+# the script cut it down to sixteen bits. A zero stream, a public floor
+# under the early price and a missing stream length are refused too.
 if deploy TBD_ADVANCE_BPS=69536 >"$TMP/bad1.log" 2>&1; then fail "an oversized advance was accepted"; fi
 grep -q 'ValueOutOfRange' "$TMP/bad1.log" || { cat "$TMP/bad1.log" >&2; fail "oversized advance: wrong failure"; }
-if deploy TBD_EXIT_GUARANTEE=0 >"$TMP/bad2.log" 2>&1; then fail "a zero exit guarantee was accepted"; fi
+if deploy TBD_STREAM_LENGTH=0 >"$TMP/bad2.log" 2>&1; then fail "a zero stream was accepted"; fi
 if deploy TBD_MIN_PUBLIC_PRICE=49999999999999999 >"$TMP/bad3.log" 2>&1; then fail "a floor under the early price was accepted"; fi
-if deploy_env -u TBD_EXIT_GUARANTEE forge script script/DeployTBD.s.sol --rpc-url "$RPC" --broadcast --unlocked \
-  --sender "$DEPLOYER" >"$TMP/bad4.log" 2>&1; then fail "a missing exit guarantee was accepted"; fi
+if deploy_env -u TBD_STREAM_LENGTH forge script script/DeployTBD.s.sol --rpc-url "$RPC" --broadcast --unlocked \
+  --sender "$DEPLOYER" >"$TMP/bad4.log" 2>&1; then fail "a missing stream length was accepted"; fi
 eq "$(cast nonce "$DEPLOYER" --rpc-url "$RPC")" "$NONCE" "failed creates sent nothing"
 eq "$(call "$FACTORY" 'projectCount()(uint256)')" 0 "failed creates made no project"
 
@@ -145,7 +145,6 @@ eq "$(call "$TOKEN" 'artist()(address)')" "$ARTIST" "artist"
 # Whoever creates a project cannot choose where the money goes.
 eq "$(call "$TOKEN" 'payout()(address)')" "$ARTIST" "payout is the artist until the artist names one"
 eq "$(call "$TOKEN" 'advanceBps()(uint16)')" 4000 "advance"
-eq "$(call "$TOKEN" 'exitGuarantee()(uint64)')" 604800 "exit guarantee"
 eq "$(call "$TOKEN" 'lockedPerToken()(uint256)')" 28500000000000000 "locked per token"
 
 # Consent. Created for the artist, the project takes no ETH and cannot be
@@ -193,10 +192,6 @@ eq "$(call "$TOKEN" 'streamStart()(uint64)')" "$T0" "stream start"
 eq "$(call "$TOKEN" 'feeOwed()(uint256)')" 6000000000000000 "fee booked"
 eq "$(call "$TOKEN" 'held()(uint256)')" 194000000000000000 "held after finalize"
 eq "$(call "$TOKEN" 'state()(uint8)')" 5 "state streaming"
-# Exits are certain for seven days. Inside that window even the artist
-# cannot mark the work complete.
-eq "$(call "$TOKEN" 'exitsGuaranteedUntil()(uint256)')" $((T0 + 604800)) "exits guaranteed until"
-reverts_as "$ARTIST" "$TOKEN" 'complete()'
 eq "$(call "$TOKEN" 'completedAt()(uint64)')" 0 "not complete"
 
 # The advance is claimable at once, by anyone, to the payout address. Ten

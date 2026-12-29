@@ -24,8 +24,6 @@ interface ITBD {
     ///        here, or when the artist activates if that is later. Zero means at activation.
     /// @param windowLength Seconds the early mint stays open, counted from the actual start.
     /// @param streamLength Seconds over which the locked part streams to the artist.
-    /// @param exitGuarantee Seconds after the stream starts during which exits cannot be
-    ///        closed. At least `MIN_EXIT_GUARANTEE`, at most `streamLength`.
     /// @param advanceBps Share of the price the artist can claim at once.
     /// @param feeBps Share of every primary sale booked as a fee: each early copy
     ///        at a successful finalize, each remint, and each public copy as it
@@ -46,7 +44,6 @@ interface ITBD {
         uint64 windowStart;
         uint64 windowLength;
         uint64 streamLength;
-        uint64 exitGuarantee;
         uint16 advanceBps;
         uint16 feeBps;
         uint16 royaltyBps;
@@ -110,7 +107,6 @@ interface ITBD {
     error NoOpenSpot();
     error NothingToClaim();
     error AlreadyCompleted();
-    error ExitsGuaranteed();
     error PublicAlreadyOpen();
     error PublicNotOpen();
     error BelowFloor();

@@ -43,7 +43,6 @@ contract TBDTest is TBDBase {
         assertEq(p.windowStart(), block.timestamp);
         assertEq(p.windowEnd(), block.timestamp + WINDOW);
         assertEq(p.streamLength(), STREAM);
-        assertEq(p.exitGuarantee(), GUARANTEE);
         assertEq(p.advanceBps(), 4000);
         assertEq(p.feeBps(), 300);
         assertEq(p.royaltyBps(), 500);
@@ -160,7 +159,6 @@ contract TBDTest is TBDBase {
         t.minPublicPrice = type(uint128).max;
         t.windowLength = 36_500 days;
         t.streamLength = 36_500 days;
-        t.exitGuarantee = 36_500 days;
         t.minCopies = 20;
         t.cap = 20; // the edition can be entirely early
         TBD q = _deploy(t);
@@ -755,9 +753,8 @@ contract TBDTest is TBDBase {
     }
 
     function test_remint_closesWhenTheArtistCompletes() public {
-        uint256 t0 = _fund(p, 12);
+        _fund(p, 12);
         _exit(p, 1);
-        vm.warp(t0 + GUARANTEE);
         assertEq(p.openSpots(), 1, "open until then");
         vm.prank(artist);
         p.complete();
@@ -891,7 +888,7 @@ contract TBDTest is TBDBase {
         vm.warp(uint256(p.windowEnd()) + 1);
         p.finalize();
         uint256 t0 = block.timestamp;
-        vm.warp(t0 + GUARANTEE);
+        vm.warp(t0 + 40 days);
         vm.prank(stranger);
         vm.expectRevert(ITBD.NotArtist.selector);
         p.complete();
@@ -902,12 +899,12 @@ contract TBDTest is TBDBase {
 
         vm.startPrank(artist);
         p.complete();
-        assertEq(p.completedAt(), t0 + GUARANTEE);
-        vm.warp(t0 + GUARANTEE + 1 days);
+        assertEq(p.completedAt(), t0 + 40 days);
+        vm.warp(t0 + 41 days);
         vm.expectRevert(ITBD.AlreadyCompleted.selector);
         p.complete();
         vm.stopPrank();
-        assertEq(p.completedAt(), t0 + GUARANTEE, "the first call stands");
+        assertEq(p.completedAt(), t0 + 40 days, "the first call stands");
     }
 
     function test_complete_notAfterAFailedRaise() public {
@@ -918,33 +915,8 @@ contract TBDTest is TBDBase {
         vm.prank(artist);
         vm.expectRevert(ITBD.NotFunded.selector);
         p.complete();
-        assertEq(p.exitsGuaranteedUntil(), 0);
-        assertEq(p.valueOf(1), PRICE, "refunds are untouched");
-    }
-
-    /// @dev The guarantee: whatever the artist does, exits stay open this long.
-    function test_complete_refusedUntilTheGuaranteeHasPassed() public {
-        uint256 t0 = _fund(p, 12);
-        assertEq(p.exitsGuaranteedUntil(), t0 + GUARANTEE);
-
-        vm.startPrank(artist);
-        vm.expectRevert(ITBD.ExitsGuaranteed.selector);
-        p.complete();
-        vm.warp(t0 + GUARANTEE - 1);
-        vm.expectRevert(ITBD.ExitsGuaranteed.selector);
-        p.complete();
-        vm.stopPrank();
-        assertEq(p.streamEnd(), t0 + STREAM, "nothing moved");
         assertEq(p.completedAt(), 0);
-
-        // The last guaranteed second still pays, on the unchanged curve.
-        uint256 onCurve = 0.0285 ether - (uint256(0.0285 ether) * (GUARANTEE - 1)) / STREAM;
-        assertEq(_exit(p, 1), onCurve);
-
-        vm.warp(t0 + GUARANTEE);
-        vm.prank(artist);
-        p.complete();
-        assertEq(p.streamEnd(), t0 + GUARANTEE);
+        assertEq(p.valueOf(1), PRICE, "refunds are untouched");
     }
 
     function test_complete_midStreamEndsExitsAtOnceAndSettles() public {
@@ -982,7 +954,49 @@ contract TBDTest is TBDBase {
         assertEq(payout.balance - paidBefore, left);
         assertEq(p.held(), 0);
         assertEq(p.ownerOf(2), _holder(2), "the copy stays as the artwork");
-        assertEq(p.exitsGuaranteedUntil(), t0 + GUARANTEE, "the guarantee is a fixed date");
+    }
+
+    /// @dev There is no waiting period. The artist's word is enough, from
+    ///      the block the raise is funded. This is the trust the product
+    ///      asks for, written down as a test so it is never a surprise.
+    function test_complete_inTheBlockTheRaiseIsFundedTakesEverythingButTheFee() public {
+        _mintEach(p, 12);
+        vm.warp(uint256(p.windowEnd()) + 1);
+        p.finalize();
+        uint256 t0 = block.timestamp;
+        assertEq(p.exitValue(), 0.0285 ether, "every holder could leave for the whole locked part");
+
+        vm.prank(artist);
+        p.complete();
+
+        assertEq(p.streamEnd(), t0);
+        assertEq(p.completedAt(), t0);
+        assertEq(p.exitValue(), 0, "and now nobody can");
+        vm.prank(_holder(1));
+        vm.expectRevert(ITBD.NothingToExit.selector);
+        p.exit(1);
+        assertEq(p.claim(), 0.582 ether, "0.6 raised, less the 0.018 fee");
+        assertEq(payout.balance, 0.582 ether);
+        assertEq(p.held(), 0);
+        assertEq(p.liveEarly(), 12, "the copies remain");
+    }
+
+    function testFuzz_complete_endsExitsWheneverItIsCalled(uint256 when) public {
+        uint256 t0 = _fund(p, 12);
+        when = bound(when, 0, 2 * uint256(STREAM));
+        vm.warp(t0 + when);
+        uint256 before = p.exitValue();
+        if (when < STREAM) assertGt(before, 0);
+
+        vm.prank(artist);
+        p.complete();
+
+        assertEq(p.completedAt(), t0 + when);
+        assertEq(p.streamEnd(), when < STREAM ? t0 + when : t0 + STREAM, "never later than the stream");
+        assertEq(p.exitValue(), 0);
+        assertEq(p.openSpots(), 0);
+        assertEq(p.claimable(), p.held(), "everything left is the artist's");
+        assertEq(address(p).balance, p.held() + p.publicProceeds() + p.feeOwed());
     }
 
     /// @dev After the stream has run out it is only a marker.
@@ -1022,7 +1036,7 @@ contract TBDTest is TBDBase {
         vm.prank(artist);
         p.openPublic(FLOOR);
         address rendererBefore = p.renderer();
-        vm.warp(t0 + GUARANTEE);
+        vm.warp(t0 + 20 days);
         vm.prank(artist);
         p.complete();
         assertEq(p.renderer(), rendererBefore);
@@ -1043,124 +1057,13 @@ contract TBDTest is TBDBase {
         p.transferArtist(next);
         vm.prank(next);
         p.acceptArtist();
-        vm.warp(t0 + GUARANTEE);
+        vm.warp(t0 + 20 days);
         vm.prank(artist);
         vm.expectRevert(ITBD.NotArtist.selector);
         p.complete();
         vm.prank(next);
         p.complete();
-        assertEq(p.completedAt(), t0 + GUARANTEE);
-    }
-
-    function test_constructor_exitGuaranteeHasAFloorAndFitsTheStream() public {
-        assertEq(p.MIN_EXIT_GUARANTEE(), 7 days);
-        ITBD.Terms memory t = _terms(300);
-        t.exitGuarantee = 0;
-        _expectInvalid(t);
-        t.exitGuarantee = 7 days - 1;
-        _expectInvalid(t);
-        t.exitGuarantee = 7 days;
-        assertEq(_deploy(t).exitGuarantee(), 7 days);
-
-        // It cannot promise more than the stream holds.
-        t.exitGuarantee = STREAM + 1;
-        _expectInvalid(t);
-        t.exitGuarantee = STREAM;
-        assertEq(_deploy(t).exitGuarantee(), STREAM);
-
-        // So no stream is shorter than the floor.
-        t.streamLength = 7 days - 1;
-        t.exitGuarantee = 7 days - 1;
-        _expectInvalid(t);
-        t.streamLength = 7 days;
-        t.exitGuarantee = 7 days;
-        assertEq(_deploy(t).streamLength(), 7 days);
-    }
-
-    /// @dev The worst case for holders: the shortest guarantee the contract
-    ///      allows, and an artist who completes the moment it lapses.
-    function test_complete_worstCaseStillLeavesTheWholeGuarantee() public {
-        ITBD.Terms memory t = _terms(300);
-        t.exitGuarantee = 7 days;
-        TBD q = _deploy(t);
-        uint256 t0 = _fund(q, 12);
-        q.claim();
-        assertEq(payout.balance, 12 * 0.02 ether, "only the advance can leave at once");
-
-        vm.prank(artist);
-        vm.expectRevert(ITBD.ExitsGuaranteed.selector);
-        q.complete();
-
-        // Day 6: every holder can still leave for almost the whole locked part.
-        vm.warp(t0 + 6 days);
-        uint256 value = q.exitValue();
-        assertGe(value * 100, uint256(0.0285 ether) * 98, "at least 98% of the locked part");
-        for (uint256 id = 1; id <= 12; id++) {
-            assertEq(_exit(q, id), value);
-        }
-        vm.warp(t0 + 7 days);
-        vm.prank(artist);
-        q.complete();
-        assertEq(q.liveEarly(), 0);
-        q.claim();
-        assertEq(q.held(), 0);
-    }
-
-    /// @dev A guarantee as long as the stream: the artist can never end exits early.
-    function test_complete_guaranteeEqualToTheStreamMeansNeverEarly() public {
-        ITBD.Terms memory t = _terms(300);
-        t.exitGuarantee = STREAM;
-        TBD q = _deploy(t);
-        uint256 t0 = _fund(q, 12);
-        vm.warp(t0 + STREAM - 1);
-        vm.prank(artist);
-        vm.expectRevert(ITBD.ExitsGuaranteed.selector);
-        q.complete();
-        assertGt(q.exitValue(), 0);
-        vm.warp(t0 + STREAM);
-        vm.prank(artist);
-        q.complete();
-        assertEq(q.streamEnd(), t0 + STREAM);
-    }
-
-    function test_exitsGuaranteedUntil_isFixedAtFunding() public {
-        assertEq(p.exitsGuaranteedUntil(), 0, "nothing to guarantee before the raise is funded");
-        _mintEach(p, 12);
-        assertEq(p.exitsGuaranteedUntil(), 0);
-        vm.warp(uint256(p.windowEnd()) + 1);
-        p.finalize();
-        uint256 t0 = block.timestamp;
-        assertEq(p.exitsGuaranteedUntil(), t0 + GUARANTEE);
-        vm.warp(t0 + 300 days);
-        assertEq(p.exitsGuaranteedUntil(), t0 + GUARANTEE, "it does not move with time");
-        vm.prank(artist);
-        p.complete();
-        assertEq(p.exitsGuaranteedUntil(), t0 + GUARANTEE, "or when the artist completes");
-    }
-
-    function testFuzz_complete_exitsNeverEndBeforeTheGuarantee(uint64 guarantee, uint256 when) public {
-        guarantee = uint64(bound(guarantee, 7 days, STREAM));
-        ITBD.Terms memory t = _terms(300);
-        t.exitGuarantee = guarantee;
-        TBD q = _deploy(t);
-        uint256 t0 = _fund(q, 12);
-        when = bound(when, 0, 2 * uint256(STREAM));
-        vm.warp(t0 + when);
-
-        vm.prank(artist);
-        if (when < guarantee) {
-            vm.expectRevert(ITBD.ExitsGuaranteed.selector);
-            q.complete();
-            assertEq(q.streamEnd(), t0 + STREAM);
-            if (when < STREAM) assertGt(q.exitValue(), 0);
-        } else {
-            q.complete();
-            assertEq(q.streamEnd(), when < STREAM ? t0 + when : t0 + STREAM);
-            assertEq(q.exitValue(), 0);
-            assertEq(q.claimable(), q.held(), "everything left is the artist's");
-        }
-        assertGe(q.streamEnd(), q.exitsGuaranteedUntil(), "exits never end before the guarantee");
-        assertLe(q.streamEnd(), t0 + STREAM, "and never after the stream");
+        assertEq(p.completedAt(), t0 + 20 days);
     }
 
     function test_constructor_publicFloorCannotUndercutTheEarlyPrice() public {

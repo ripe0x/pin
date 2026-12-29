@@ -1,9 +1,9 @@
 """TBD reference model. Integer wei, no shared code with the contract.
 
 Mirrors the ledger rules of contracts/src/tbd/TBD.sol as locked in
-issue #448: early mint, minimum, linear stream, exit, remint, a guaranteed
-exit window after which the artist can mark the work complete and end the
-stream, public sale with a price the artist can move, a fee on every
+issue #448: early mint, minimum, linear stream, exit, remint, the artist
+marking the work complete, which ends the stream on the spot, public sale
+with a price the artist can move, a fee on every
 primary sale, exited spots returning to the pool, and the draft ERC-8060
 burn that pays exactly the copy's value. Who receives a minted copy is not
 modelled: it changes no ledger value. Time is passed in explicitly as
@@ -14,9 +14,9 @@ invariant handler in ../invariants keeps its own port of this ledger.
 """
 ETH=10**18; DAY=86400
 class TBD:
-    def __init__(s,P,adv_bps,fee_bps,D,E,N,M,minPP,G,A=0):
+    def __init__(s,P,adv_bps,fee_bps,D,E,N,M,minPP,A=0):
         s.P=P; s.fee_bps=fee_bps; s.pfee=0; s.fee=P*fee_bps//10000; s.adv=P*adv_bps//10000; s.L=P-s.adv-s.fee
-        s.D=D; s.E=E; s.N=N; s.M=M; s.minPP=minPP; s.G=G; s.A=A
+        s.D=D; s.E=E; s.N=N; s.M=M; s.minPP=minPP; s.A=A
         s.held=0; s.artist=0; s.feeOut=0; s.holdersOut=0; s.early_in=0; s.public_in=0; s.public_bal=0
         s.next_id=1; s.early=set(); s.public=set(); s.early_minted=0; s.early_burned=0; s.reminted=0; s.public_sold=0
         s.t0=None; s.end=None; s.failed=False; s.completed=None; s.pp=None
@@ -55,7 +55,7 @@ class TBD:
         s.held+=s.P-s.fee; s.feeOut+=s.fee; s.early_in+=s.P
         return s.next_id-1
     def complete(s,t):
-        assert s.t0 is not None and s.completed is None and t>=s.t0+s.G
+        assert s.t0 is not None and s.completed is None
         s.completed=t; s.end=min(s.end,t)
     def open_public(s,price):
         assert s.t0 is not None and s.pp is None and price>=s.minPP; s.pp=price; s.pfee=price*s.fee_bps//10000

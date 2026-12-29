@@ -224,7 +224,7 @@ contract TBDFactoryTest is TBDBase {
 
     function test_create_invalidTermsRevertAndLeaveNothingBehind() public {
         ITBD.Terms memory t = _terms(300);
-        t.exitGuarantee = 0;
+        t.streamLength = 0;
         address predicted = factory.predict(creator);
         vm.prank(creator);
         vm.expectRevert(ITBD.InvalidTerms.selector);

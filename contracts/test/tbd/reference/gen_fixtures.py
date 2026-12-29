@@ -3,8 +3,8 @@
     python3 -I contracts/test/tbd/reference/gen_fixtures.py
 
 Every fixture shares the issue #448 terms: early price 0.05, floor 0.10,
-minimum 10, early limit 20, cap 30, stream 365 days, advance 40%, guarantee 30
-days, 12 early mints. Fixture A has no fee, fixtures B and C a 3% fee.
+minimum 10, early limit 20, cap 30, stream 365 days, advance 40%, 12 early
+mints. Fixture A has no fee, fixtures B and C a 3% fee.
 Fixture C adds what came after the issue: burns through the draft ERC-8060
 path, paid and unpaid, and a public price that moves. Times are seconds
 after finalize.
@@ -22,7 +22,7 @@ COMPLETE = 23284800  # day 269.5
 
 
 def run(name, fee_bps):
-    m = TBD(5 * 10**16, 4000, fee_bps, YEAR, 20, 30, 10, 10**17, 30 * DAY)
+    m = TBD(5 * 10**16, 4000, fee_bps, YEAR, 20, 30, 10, 10**17)
     m.mint(12)
     m.finalize(0)
     out = {}
@@ -52,7 +52,7 @@ def run(name, fee_bps):
 
 
 def run_c():
-    m = TBD(5 * 10**16, 4000, 300, YEAR, 20, 30, 10, 10**17, 30 * DAY)
+    m = TBD(5 * 10**16, 4000, 300, YEAR, 20, 30, 10, 10**17)
     m.mint(12)
     m.finalize(0)
     out = {}
