@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>TBD · Solidity renderer</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+*{box-sizing:border-box}body{font:14px Arial,Helvetica,sans-serif;margin:0;background:white;color:#171717;-webkit-text-size-adjust:100%}
+button,select,input,a{font:inherit;color:inherit;cursor:pointer}button,a.action,select,input{border:1px solid #ccc;border-radius:6px;background:white;padding:9px 12px;color:#121212;text-decoration:none;min-width:0}
+button:hover,a.action:hover{background:#eee}button:focus-visible,a:focus-visible,select:focus-visible{outline:2px solid blue}
+header,nav,.row,figcaption,.right{display:flex;align-items:center;justify-content:space-between;gap:12px}
+header{border-bottom:1px solid #ddd;padding:16px 2.7vw}header strong{font-size:23px;letter-spacing:-1.2px}header h1{margin:0;font-size:19px;letter-spacing:-.65px;font-weight:400;color:#555}
+header nav{gap:3px;background:#eee;border-radius:7px;padding:3px}nav button{border:0;background:none;padding:8px 14px}nav button[aria-pressed=true]{background:white;box-shadow:0 1px 4px #0002}
+main{max-width:1580px;margin:auto;padding:25px 2.7vw 32px}.pair{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(285px,23%);gap:1.5vw;align-items:start}
+figure{margin:0;min-width:0}figcaption{font-weight:bold;font-size:16px;letter-spacing:-.4px;height:32px;margin-bottom:9px}figcaption small{color:#666;font-weight:normal;letter-spacing:0;font-size:13px}
+img{display:block;width:100%;aspect-ratio:10/13;height:auto}aside{min-width:0;padding-left:8px}aside .row{height:32px;margin:0 0 9px}
+.passed{color:#116233;font-weight:600;font-size:14px}.passed:before{content:"";display:inline-block;margin-right:7px;width:8px;height:8px;border-radius:50%;background:#168341}
+select{width:100%;font-size:15px;font-weight:600;padding:10px 8px;text-overflow:ellipsis}aside h2{font-size:14px;margin:21px 0 10px}
+#ids{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}#ids button{font:13px ui-monospace,monospace;padding:9px 1px}#ids button[aria-pressed=true]{background:#171717;border-color:#171717;color:white}
+dl{margin:14px 0 0}dl div{display:flex;gap:8px;justify-content:space-between;padding:9px 0;border-bottom:1px solid #e5e5e5}dt{color:#575757}dd{margin:0;font-variant-numeric:tabular-nums;font-weight:500}
+p{color:#5e5e5e;line-height:1.46;font-size:14px;margin:13px 0}.download{display:block;text-align:center;font-weight:600}
+.rail{margin-top:26px;border-top:1px solid #ddd;padding:19px 0 0}.rail .row{margin:0 0 15px}.rail button{font-size:13px}
+#thumbs{display:grid;grid-template-columns:repeat(9,minmax(0,1fr));gap:9px}#thumbs button{padding:0;border:none;background:none;border-radius:0}
+#thumbs button[aria-pressed=true]{outline:2px solid navy;outline-offset:2px}
+#bench{max-width:880px;margin:auto}#bench h2{font-size:24px;letter-spacing:-.8px;margin:30px 0 5px}#bench h2:first-child{margin-top:0}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}th,td{text-align:right;border-bottom:1px solid #dedede;padding:12px 4px}
+th{font-weight:500;color:#666;font-size:13px}td:first-child,th:first-child{text-align:left}td:first-child{font-weight:600}
+input{width:82px;text-align:right}small{color:#666}footer{max-width:1580px;margin:0 auto;padding:0 2.7vw 25px;color:#626262;font-size:13px;line-height:1.45}
+[hidden]{display:none!important}
+@media(min-width:1050px){.pair{max-width:min(100%,calc(111vh + 350px));margin:auto}.rail{max-width:min(100%,calc(111vh + 350px));margin-left:auto;margin-right:auto}}
+@media(max-width:980px){.pair{grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}.pair aside{grid-column:1/-1;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px;padding:0}#metrics{margin:0}#thumbs{grid-template-columns:repeat(6,minmax(0,1fr))}}
+@media(max-width:630px){header{padding:12px}.row,header{gap:6px}header h1{font-size:0}header strong{font-size:21px}header nav button{padding:7px 10px}main{padding:10px 12px 20px}.pair{gap:8px}.pair aside{display:block}#metrics{margin-top:12px}figcaption{font-size:14px;margin:0 0 4px}figcaption small{display:none}aside .row{margin-bottom:5px}aside h2{margin:13px 0 8px}#ids button{padding:7px 0}.rail{margin-top:16px}.rail .row{flex-wrap:wrap}#thumbs{grid-template-columns:repeat(3,minmax(0,1fr))}td,th{padding:10px 1px;font-size:12px}#bench h2{font-size:21px}#bench{padding:13px 0}.right{gap:4px}.rail button{padding:7px}#summary{font-size:12px}}
+</style>
+</head>
+<body>
+<header>
+<h1><strong>TBD</strong> &nbsp; Solidity renderer</h1>
+<nav aria-label="View"><button id="compareTab" aria-pressed="true">Compare</button><button id="benchTab" aria-pressed="false">Gas costs</button></nav>
+</header>
+<main>
+<section id="compare">
+<div class="pair">
+<figure><figcaption>Playground <small>JavaScript SVG</small></figcaption><img id="ref" alt="Playground reference"></figure>
+<figure><figcaption>Solidity <small>SVG from tokenURI</small></figcaption><img id="evm" alt="Solidity output"></figure>
+<aside>
+<div>
+<div class="row"><span id="match" class="passed" role="status"></span><small id="count"></small></div>
+<select id="project" aria-label="Project"></select>
+<h2>Token ID</h2>
+<div id="ids"></div>
+</div>
+<div>
+<dl id="metrics"></dl>
+<p>The full tokenURI read includes SVG generation. Viewing a card costs the collector nothing.</p>
+<a class="action download" id="download">Save Solidity SVG</a>
+</div>
+</aside>
+</div>
+<div class="rail">
+<div class="row"><strong id="summary"></strong><div class="right"><button id="low">Lowest gas</button><button id="high">Highest gas</button></div></div>
+<div id="thumbs"></div>
+</div>
+</section>
+<section id="bench" hidden>
+<h2>What a collector pays</h2>
+<p>Two fresh copies of Intervals, identical project terms and wallet. The first two mints were for one edition each. Gas units exclude the price of the artwork.</p>
+<table id="paired"></table>
+<h2>What it costs to set up</h2>
+<p>The contracts are shared by all projects. Each project stores its artist credit and seed once. Change the illustrative gas price to see the ETH equivalent.</p>
+<label>Gas price &nbsp;<input type="number" id="price" value="1" min="0" max="100000" step="0.1" inputmode="decimal"> &nbsp;gwei</label>
+<table id="costs"></table>
+<p id="setup"></p>
+<h2>What the viewer computes</h2>
+<p>Gas shown as if each read were a transaction, including the transaction overhead. A normal eth_call carries no network fee. Each row measures the entire call, so the rows shouldn’t be added together.</p>
+<table id="reads"></table>
+<p id="detail"></p>
+</section>
+</main>
+<footer id="foot"></footer>
+<script id="dataset" type="application/json">DATASET_HERE</script>
+<script>
+const {samples,summary,controls,verification,projects,stress}=JSON.parse(document.getElementById('dataset').textContent);
+const el=id=>document.getElementById(id),n=x=>Math.round(x).toLocaleString('en-US');
+const image=b64=>'data:image/svg+xml;base64,'+b64;
+const inputs=samples.filter(x=>x.index%9===0);
+let current;
+function button(id,label,text){
+ const b=document.createElement('button');b.onclick=()=>show(id);b.setAttribute('aria-label',label);b.title=label;b.textContent=text;return b
+}
+for(const c of inputs){
+ el('project').add(new Option(c.title+' / '+c.artist,c.projectIndex));
+ const b=button(c.index,c.title+' by '+c.artist,'');
+ const im=new Image();im.alt='';im.src=image(c.evm);b.append(im);el('thumbs').append(b)
+}
+el('project').onchange=()=>show(9*Number(el('project').value));
+function show(index){
+ const c=samples[index]||samples[54];current=c;
+ for(const k of ['evm','ref']){el(k).src=image(c[k]);el(k).alt=c.title+' #'+c.id+(k==='evm'?' Solidity':' JavaScript')}
+ el('match').textContent=c.evm===c.ref?'Byte for byte match':'Different bytes';
+ el('match').className=c.evm===c.ref?'passed':'';
+ el('download').href=image(c.evm);el('download').download='TBD-'+c.seed+'-'+c.id+'.svg';
+ el('count').textContent='Project '+(c.projectIndex+1)+' / '+inputs.length;
+ el('project').value=c.projectIndex;
+ el('ids').replaceChildren(...samples.slice(9*c.projectIndex,9*c.projectIndex+9).map(t=>{
+   const b=button(t.index,'Token #'+t.id+' · '+t.motif,'#'+t.id);b.setAttribute('aria-pressed',t.index===c.index);return b
+ }));
+ Array.from(el('thumbs').children).forEach((b,i)=>b.setAttribute('aria-pressed',i===c.projectIndex));
+ el('metrics').replaceChildren();
+ for(const [name,v] of [['Frame',c.motif+' · '+c.cells+' cells'],['Title size',c.size+' px'],['SVG size',n(c.bytes)+' bytes'],['Generate SVG',n(c.svgGas)+' gas'],['Full tokenURI',n(c.tokenURIGas)+' gas'],['Card setup',n(projects[c.projectIndex].configureCard)+' gas']]){
+   const r=document.createElement('div');for(const [tag,t] of [['dt',name],['dd',v]]){const d=document.createElement(tag);d.textContent=t;r.append(d)}el('metrics').append(r)
+ }
+ updateURL()
+}
+function updateURL(){history.replaceState(null,'','#'+(el('bench').hidden?current.index:'gas'))}
+function tab(gas){el('compare').hidden=gas;el('bench').hidden=!gas;el('compareTab').setAttribute('aria-pressed',!gas);el('benchTab').setAttribute('aria-pressed',gas);updateURL()}
+el('compareTab').onclick=()=>tab(false);el('benchTab').onclick=()=>tab(true);
+function jump(i){show(i);window.scrollTo(0,0)}
+const sorted=samples.slice().sort((x,y)=>x.tokenURIGas-y.tokenURIGas);
+el('low').onclick=()=>jump(sorted[0].index);el('high').onclick=()=>jump(sorted.at(-1).index);
+el('summary').textContent=summary.identical+' of '+summary.tested+' SVGs matched';
+function table(id,head,rows){
+ const t=el(id);t.replaceChildren();
+ [head,...rows].forEach((cells,i)=>{const tr=t.insertRow();for(const v of cells){const td=document.createElement(i?'td':'th');td.textContent=v;tr.append(td)}})
+}
+table('paired',['Transaction','Stock','Silver','Added'],[['First mint','firstMint'],['Next mint','nextMint'],['Transfer','transfer']].map(([name,key])=>[name,n(controls.stock[key]),n(controls.silver[key]),n(controls.silver[key]-controls.stock[key])]));
+const setup=summary.projects.configureCard;
+function cost(){
+ const price=Math.max(0,Number(el('price').value)||0);
+ table('costs',['Operation','Gas','ETH'],[['Shared deployment',summary.shared],['Extra over stock',summary.incremental],['Median card setup',setup.median],['Added per mint',0]].map(([name,x])=>[name,n(x),(x*price/1e9).toLocaleString('en-US',{maximumFractionDigits:9})]))
+}
+el('price').oninput=cost;cost();
+el('setup').textContent='Setup ranged from '+n(setup.min)+' to '+n(setup.max)+' gas across 18 projects. Figures assume execution fees only. The stock factory and token deployment are common to both versions and excluded.';
+table('reads',['Read','Median','95th %','Max'],[['SVG',summary.cards.svgGas],['Pending URI',summary.cards.tokenURIGas],['Published URI',summary.projects.publishedRead]].map(([name,s])=>[name,n(s.median),n(s.p95),n(s.max)]));
+el('detail').textContent='With a 2 million gas limit, '+summary.readAt2m+' of '+summary.tested+' pending reads succeeded. At 3 million all '+summary.readAt3m+' succeeded. We also tested 18 published reads. A separate stress test with a title of 180 Chinese characters and an artist credit of 72 emoji reached '+n(stress.find(c=>c.label==='Unicode').tokenURIGasAtId1)+' gas for token #1.';
+el('foot').textContent='Local Anvil benchmark · Solidity 0.8.24 · Cancun · 200 optimizer runs · via IR. Compared '+n(verification.totalPixels)+' pixels at 400 × 520 with Liberation fonts. '+n(verification.changedPixels)+' pixels differed. The comparison uses saved contract results.';
+const hash=location.hash.slice(1);show(hash!==''&&Number.isInteger(+hash)?+hash:54);tab(hash==='gas');
+</script>
+</body></html>

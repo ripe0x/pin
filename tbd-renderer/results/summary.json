@@ -1,0 +1,206 @@
+{
+  "tested": 162,
+  "readAt2m": 143,
+  "readAt3m": 162,
+  "identical": 162,
+  "shared": 10358031,
+  "incremental": 8797730,
+  "cards": {
+    "svgGas": {
+      "min": 484783,
+      "median": 854336.5,
+      "p95": 1269073,
+      "max": 1464137
+    },
+    "tokenURIGas": {
+      "min": 912334,
+      "median": 1480087.5,
+      "p95": 2164093,
+      "max": 2440077
+    },
+    "bytes": {
+      "min": 2366,
+      "median": 3623.5,
+      "p95": 5287,
+      "max": 5748
+    },
+    "uriBytes": {
+      "min": 4505,
+      "median": 6765,
+      "p95": 9741,
+      "max": 10565
+    },
+    "frameInternalGas": {
+      "min": 92008,
+      "median": 134891.5,
+      "p95": 235988,
+      "max": 288336
+    },
+    "typeInternalGas": {
+      "min": 33851,
+      "median": 87241,
+      "p95": 313584,
+      "max": 355098
+    }
+  },
+  "projects": {
+    "configureCard": {
+      "min": 107888,
+      "median": 120282,
+      "p95": 221067,
+      "max": 221067
+    },
+    "create": {
+      "min": 578707,
+      "median": 578959,
+      "p95": 669228,
+      "max": 669228
+    },
+    "firstMint": {
+      "min": 183281,
+      "median": 183281,
+      "p95": 183281,
+      "max": 183281
+    },
+    "nextMint": {
+      "min": 97781,
+      "median": 97781,
+      "p95": 97781,
+      "max": 97781
+    },
+    "publishedRead": {
+      "min": 81202,
+      "median": 86477,
+      "p95": 117793,
+      "max": 117793
+    }
+  },
+  "byMotif": {
+    "Courts": {
+      "cells": {
+        "min": 53,
+        "median": 70,
+        "p95": 92,
+        "max": 92
+      },
+      "tokenURIGas": {
+        "min": 1212096,
+        "median": 1513530.5,
+        "p95": 1668542,
+        "max": 1668542
+      }
+    },
+    "Steps": {
+      "cells": {
+        "min": 36,
+        "median": 82,
+        "p95": 108,
+        "max": 108
+      },
+      "tokenURIGas": {
+        "min": 912334,
+        "median": 1455387.5,
+        "p95": 2120669,
+        "max": 2120669
+      }
+    },
+    "Pinwheel": {
+      "cells": {
+        "min": 46,
+        "median": 50,
+        "p95": 88,
+        "max": 88
+      },
+      "tokenURIGas": {
+        "min": 1005159,
+        "median": 1269079.5,
+        "p95": 1870781,
+        "max": 1870781
+      }
+    },
+    "Registers": {
+      "cells": {
+        "min": 42,
+        "median": 57,
+        "p95": 75,
+        "max": 75
+      },
+      "tokenURIGas": {
+        "min": 1007374,
+        "median": 1265361,
+        "p95": 1593352,
+        "max": 1593352
+      }
+    },
+    "Joints": {
+      "cells": {
+        "min": 52,
+        "median": 94,
+        "p95": 138,
+        "max": 138
+      },
+      "tokenURIGas": {
+        "min": 1096666,
+        "median": 1687129.5,
+        "p95": 2440077,
+        "max": 2440077
+      }
+    },
+    "Stacks": {
+      "cells": {
+        "min": 84,
+        "median": 102,
+        "p95": 129,
+        "max": 129
+      },
+      "tokenURIGas": {
+        "min": 1532435,
+        "median": 1781232,
+        "p95": 2334802,
+        "max": 2334802
+      }
+    },
+    "Inlay": {
+      "cells": {
+        "min": 53,
+        "median": 77,
+        "p95": 113,
+        "max": 113
+      },
+      "tokenURIGas": {
+        "min": 1223574,
+        "median": 1581250.5,
+        "p95": 2201423,
+        "max": 2201423
+      }
+    },
+    "Partitions": {
+      "cells": {
+        "min": 52,
+        "median": 80.5,
+        "p95": 103,
+        "max": 103
+      },
+      "tokenURIGas": {
+        "min": 1147520,
+        "median": 1590374,
+        "p95": 2027197,
+        "max": 2027197
+      }
+    },
+    "Fold": {
+      "cells": {
+        "min": 52,
+        "median": 62,
+        "p95": 83,
+        "max": 83
+      },
+      "tokenURIGas": {
+        "min": 1088256,
+        "median": 1291471,
+        "p95": 1754245,
+        "max": 1754245
+      }
+    }
+  }
+}

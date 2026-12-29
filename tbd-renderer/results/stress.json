@@ -1,0 +1,44 @@
+[
+  {
+    "label": "long Latin",
+    "svgGas": 1570251,
+    "bytes": 4785,
+    "same": true,
+    "tokenURIGasAtId1": 2381409,
+    "readAt3m": true,
+    "readAt5m": true
+  },
+  {
+    "label": "max ID",
+    "svgGas": 1139347,
+    "bytes": 4882,
+    "same": true
+  },
+  {
+    "label": "Unicode",
+    "svgGas": 3354946,
+    "bytes": 6131,
+    "same": true,
+    "tokenURIGasAtId1": 4077585,
+    "readAt3m": false,
+    "readAt5m": true
+  },
+  {
+    "label": "escaping",
+    "svgGas": 887667,
+    "bytes": 4055,
+    "same": true
+  },
+  {
+    "label": "accents",
+    "svgGas": 681472,
+    "bytes": 3071,
+    "same": true
+  },
+  {
+    "label": "mixed",
+    "svgGas": 810751,
+    "bytes": 3553,
+    "same": true
+  }
+]

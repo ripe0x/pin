@@ -1,0 +1,108 @@
+{
+  "compiler": "0.8.24+commit.e11b9ed9.Emscripten.clang",
+  "settings": {
+    "optimizer": {
+      "enabled": true,
+      "runs": 200
+    },
+    "viaIR": true,
+    "evmVersion": "cancun",
+    "outputSelection": {
+      "*": {
+        "*": [
+          "abi",
+          "evm.bytecode.object",
+          "evm.deployedBytecode.object",
+          "storageLayout"
+        ]
+      }
+    }
+  },
+  "client": "anvil/v1.7.1",
+  "deployed": {
+    "SilverFrames": {
+      "gas": 2906954,
+      "runtime": 13195,
+      "init": 13222
+    },
+    "SilverType": {
+      "gas": 2540221,
+      "runtime": 11510,
+      "init": 11537
+    },
+    "SilverArt": {
+      "gas": 2828181,
+      "runtime": 12798,
+      "init": 13010
+    },
+    "TBD": {
+      "gas": 3617800,
+      "runtime": 16366,
+      "init": 16560
+    },
+    "TBDRenderer": {
+      "gas": 1560301,
+      "runtime": 6853,
+      "init": 7042
+    },
+    "TBDRendererSilver": {
+      "gas": 2082675,
+      "runtime": 9248,
+      "init": 9557
+    },
+    "TBDFactory": {
+      "gas": 860735,
+      "runtime": 3301,
+      "init": 3935
+    }
+  },
+  "controls": {
+    "stock": {
+      "create": 612858,
+      "setProject": 91965,
+      "configureCard": 0,
+      "activate": 61876,
+      "firstMint": 183281,
+      "nextMint": 97781,
+      "pendingRead": 85508,
+      "transfer": 62396,
+      "publish": 91754,
+      "publishedRead": 82906
+    },
+    "silver": {
+      "create": 613003,
+      "setProject": 92052,
+      "configureCard": 112335,
+      "activate": 61876,
+      "firstMint": 183281,
+      "nextMint": 97781,
+      "pendingRead": 1543239,
+      "transfer": 62396,
+      "publish": 91819,
+      "publishedRead": 83230
+    }
+  },
+  "description": "An edition in progress.",
+  "pending": "ipfs://collection-card",
+  "published": "ipfs://finished-work",
+  "terms": {
+    "name": "sample",
+    "symbol": "TBD",
+    "artist": "0xf39fd6e51aad88f6f4ce6ab8827279cfffb92266",
+    "feeRecipient": "0x0000000000000000000000000000000000000000",
+    "earlyPrice": "1000000000000000",
+    "minPublicPrice": "1000000000000000",
+    "minCopies": 1,
+    "earlyLimit": 0,
+    "cap": 0,
+    "publicAllotment": 100,
+    "maxPerAddress": 0,
+    "windowStart": 0,
+    "windowLength": 604800,
+    "streamLength": 2592000,
+    "advanceBps": 2000,
+    "feeBps": 0,
+    "royaltyBps": 500
+  },
+  "payment": "1000000000000000"
+}

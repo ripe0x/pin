@@ -1,0 +1,25 @@
+{
+  "name": "tbd-onchain-renderer-bench",
+  "version": "1.0.0",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "build": "node scripts/compile.mjs",
+    "bench": "node scripts/bench.mjs",
+    "test": "npm run build && npm run bench && npm run compare && npm run viewer",
+    "compare": "node scripts/compare.mjs",
+    "viewer": "node scripts/viewer.mjs"
+  },
+  "license": "GPL-3.0",
+  "dependencies": {
+    "@openzeppelin/contracts": "5.1.0",
+    "@openzeppelin/contracts-upgradeable": "5.1.0",
+    "@resvg/resvg-js": "2.6.2",
+    "ethers": "6.15.0",
+    "solady": "0.1.26",
+    "solc": "0.8.24"
+  },
+  "optionalDependencies": {
+    "@foundry-rs/anvil-linux-amd64": "1.7.1"
+  }
+}
