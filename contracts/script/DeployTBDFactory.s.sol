@@ -12,12 +12,13 @@ import {TBDRenderer} from "../src/tbd/TBDRenderer.sol";
 ///         Projects are then created with `DeployTBD.s.sol`.
 ///
 /// @dev    Required, with no defaults, because each is an owner decision:
-///         TBD_FACTORY_OWNER, TBD_FEE_RECIPIENT, TBD_FEE_BPS.
+///         TBD_FACTORY_OWNER, TBD_FEE_RECIPIENT, TBD_FEE_BPS, TBD_EXIT_GRACE
+///         (seconds exits stay open after an artist calls `complete`).
 ///         A fee of zero is allowed and must be written out as 0.
 ///
 ///         The owner can later point the factory at a new implementation,
-///         change the fee, or pause it. All three apply to later projects
-///         only. No project that exists can be changed from here.
+///         change the fee or the exit grace, or pause it. All of these
+///         apply to later projects only. No project that exists can be changed from here.
 contract DeployTBDFactory is Script {
     error ValueOutOfRange(string name, uint256 value, uint256 max);
     error DeployedValueMismatch(string name);
@@ -26,6 +27,7 @@ contract DeployTBDFactory is Script {
         address owner;
         address feeRecipient;
         uint16 feeBps;
+        uint64 exitGrace;
     }
 
     /// @dev CLI entrypoint: broadcasts as the sender forge supplies.
@@ -39,12 +41,14 @@ contract DeployTBDFactory is Script {
         console2.log("owner:", c.owner);
         console2.log("fee recipient:", c.feeRecipient);
         console2.log("fee (bps):", c.feeBps);
+        console2.log("exit grace (s):", c.exitGrace);
 
         vm.startBroadcast(broadcaster);
         TBD implementation = new TBD();
         TBDRenderer rendererImplementation = new TBDRenderer();
-        factory =
-            new TBDFactory(c.owner, address(implementation), address(rendererImplementation), c.feeRecipient, c.feeBps);
+        factory = new TBDFactory(
+            c.owner, address(implementation), address(rendererImplementation), c.feeRecipient, c.feeBps, c.exitGrace
+        );
         vm.stopBroadcast();
 
         verifyDeployed(factory, address(implementation), address(rendererImplementation), c);
@@ -64,6 +68,10 @@ contract DeployTBDFactory is Script {
         uint256 bps = vm.envUint(name);
         if (bps > type(uint16).max) revert ValueOutOfRange(name, bps, type(uint16).max);
         c.feeBps = uint16(bps);
+        name = string.concat(prefix, "EXIT_GRACE");
+        uint256 grace = vm.envUint(name);
+        if (grace > type(uint64).max) revert ValueOutOfRange(name, grace, type(uint64).max);
+        c.exitGrace = uint64(grace);
     }
 
     function verifyDeployed(TBDFactory factory, address implementation, address rendererImplementation, Config memory c)
@@ -75,6 +83,7 @@ contract DeployTBDFactory is Script {
         _same("rendererImplementation", factory.rendererImplementation() == rendererImplementation);
         _same("feeRecipient", factory.feeRecipient() == c.feeRecipient);
         _same("feeBps", factory.feeBps() == c.feeBps);
+        _same("exitGrace", factory.exitGrace() == c.exitGrace);
         _same("paused", !factory.paused());
     }
 

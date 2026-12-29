@@ -21,6 +21,7 @@ contract TBDHandler is Test {
     uint256 internal immutable fee;
     uint256 internal immutable locked;
     uint256 internal immutable streamLength;
+    uint256 internal immutable exitGrace;
     uint256 internal immutable earlyLimit;
     uint256 internal immutable minCopies;
     uint256 internal immutable allotment;
@@ -81,6 +82,7 @@ contract TBDHandler is Test {
         fee = p_.feePerToken();
         locked = p_.lockedPerToken();
         streamLength = p_.streamLength();
+        exitGrace = p_.exitGrace();
         earlyLimit = p_.earlyLimit();
         minCopies = p_.minCopies();
         allotment = p_.publicAllotment();
@@ -390,17 +392,18 @@ contract TBDHandler is Test {
 
     /// @dev The artist marks the work complete, at any moment after the
     ///      raise is funded, including the same block. Exits and remints
-    ///      run three more days, written out here and not read from the
-    ///      contract. `complete` and `openPublic` both end the remint
-    ///      phase, so they fire on one draw in four to leave it room to run.
+    ///      run for the project's grace after it, read once at the start:
+    ///      the invariants check separately that the term never changes.
+    ///      `complete` and `openPublic` both end the remint phase, so they
+    ///      fire on one draw in four to leave it room to run.
     function complete(uint256 draw) external observed("complete") {
         if (draw % 4 != 0) return;
         if (!_funded() || gCompleted) return;
         vm.prank(artist);
         p.complete();
         gCompleted = true;
-        if (block.timestamp + 3 days < gEnd) {
-            gEnd = block.timestamp + 3 days;
+        if (block.timestamp + exitGrace < gEnd) {
+            gEnd = block.timestamp + exitGrace;
             endMoves++;
         }
         if (p.streamEnd() > gStart + streamLength) endMovedLater = true;

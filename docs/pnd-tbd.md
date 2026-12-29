@@ -14,7 +14,7 @@ Status: built and tested on branch `premint-v1`. Not deployed. Not audited. Befo
 | --- | --- |
 | `contracts/src/tbd/TBD.sol` | The token and all of the money. The implementation every project is cloned from |
 | `contracts/src/tbd/TBDRenderer.sol` | Stock renderer: project card before the artwork, the artwork after. Cloned per project |
-| `contracts/src/tbd/TBDFactory.sol` | Creates projects, announces them, and holds the fee and the implementation pointer for new ones |
+| `contracts/src/tbd/TBDFactory.sol` | Creates projects, announces them, and holds the fee, the exit grace and the implementation pointer for new ones |
 | `contracts/src/tbd/interfaces/` | `ITBD` (terms, events, errors), `ITBDRenderer`, and `IERC721Value` (draft ERC-8060) |
 | `contracts/script/DeployTBDFactory.s.sol` | One time: deploys the two implementations and the factory |
 | `contracts/script/DeployTBD.s.sol` | Creates a project through the factory from environment values. Never activates it |
@@ -41,7 +41,7 @@ These hold for every project, whatever its terms. They are enforced when the pro
 | The artist agreed to this project | No ETH is accepted until the named artist calls `activate` |
 | The artist chose where the money goes | Whoever creates a project cannot set the payout address. The artist names it in `activate(payout)` |
 | A failed raise refunds in full | `refund` pays the whole early price |
-| Exits end only at the stream's end or three days after the artist's word | `streamEnd` is written by `finalize` and by `complete`, which only the artist can call, once, and which can only shorten it, to `EXIT_GRACE` (3 days) after the call |
+| Exits end only at the stream's end or three days after the artist's word | `streamEnd` is written by `finalize` and by `complete`, which only the artist can call, once, and which can only shorten it, to the project's `exitGrace` after the call. The factory sets that term, 3 days as launched, and it is fixed once the project exists |
 | The public sale will not undercut the early price | `minPublicPrice` is at least `earlyPrice`, and the public price can never be set below it, at opening or later |
 | Nobody pays a price they did not send | Every mint takes the exact price or reverts, so a price change that lands first refuses the mint instead of overcharging |
 | Terms never change | Every term is written once, when the project is created. There is no setter |
@@ -64,6 +64,7 @@ Every term is fixed when the project is created and can never change.
 | `cap` | Max live copies. In uncapped mode it is fixed at finalize as early copies sold plus `publicAllotment` |
 | `windowStart`, `windowLength` | The scheduled start, and how long the early mint runs. The window opens at the scheduled start or at activation, whichever is later, and always runs its full length from there |
 | `streamLength` | Seconds over which the locked part streams |
+| `exitGrace` | Seconds exits stay open after the artist calls `complete`. Set by the factory, not by whoever creates the project. 3 days as launched. Between 1 and 30 days (`MIN_EXIT_GRACE`, `MAX_EXIT_GRACE`) |
 | `advanceBps` | Share of the price the artist can claim at once |
 | `feeBps`, `feeRecipient` | Share of every primary sale booked as a fee: each early copy at a successful finalize, each remint, each public copy as it sells. At most 10% (`MAX_FEE_BPS`). Zero allowed |
 | `minPublicPrice` | Floor for the public sale price. At least `earlyPrice`. Equal keeps the artist free to price the public sale the same. Higher promises early collectors a discount |
@@ -157,7 +158,7 @@ Three things to know:
 
 ## Ending the stream
 
-The stream ends one of two ways. It runs out at `streamStart + streamLength`. Or the artist calls `complete`, which ends it three days later (`EXIT_GRACE`), or on its own date if that is sooner. After the end, everything left in escrow is the artist's.
+The stream ends one of two ways. It runs out at `streamStart + streamLength`. Or the artist calls `complete`, which ends it one `exitGrace` later, or on its own date if that is sooner. The grace is three days as launched, and this document says three days throughout. A project created after the factory owner changes the setting carries its own value: read `exitGrace()`. After the end, everything left in escrow is the artist's.
 
 `complete()` is the artist saying the work is done. It is its own call. It reads nothing from the renderer and changes nothing about the art, so publishing an image, swapping a renderer or locking the artwork never ends exits by accident, and ending exits never touches the art.
 
@@ -165,7 +166,7 @@ The stream ends one of two ways. It runs out at `streamStart + streamLength`. Or
 * If the stream has more than three days left, it now ends three days after the call. Until then exits and remint stay open on the same curve, and the call itself moves no money. It can only shorten the stream, never extend it
 * With three days or less of stream left, or after the stream has run out, it is only a marker and moves nothing
 * It needs no artwork. It can be called from the block the raise is funded. It is the artist's word
-* The three days are a constant in the contract, the same for every project. They are not a term, and nobody can change them
+* The three days are the project's `exitGrace`, a term written once at creation like every other. The factory owner sets the value new projects get, between 1 and 30 days. Changing it never reaches a project that exists, and the artist and the creator have no say in it
 
 Why three days, and not none or more: the exit protects a collector while they wait for work that does not exist yet. It is not a review period for work that does. With no grace at all, an artist could close every exit in the block the raise is funded and holders would have no move. Three days makes that impossible and stays short. An artist who wants no one leaving after seeing the piece calls `complete`, waits the three days, then publishes. An artist who publishes first gives holders up to three days to leave after seeing it.
 
@@ -281,20 +282,21 @@ Notes keep working after both locks.
 
 1. **Creates projects.** `create(terms)` clones the token and its stock renderer, sets every term, wires the two together, and emits `ProjectCreated(project, artist, creator, renderer, implementation)`. Anyone can call it for any artist. The caller gets no role and cannot set the payout. The project stays inactive until the artist calls `activate(payout)`
 2. **Says which projects are PND's.** `isProject(address)` and `implementationOf(address)` answer for any address. The event is how the indexer finds new projects
-3. **Holds what the owner can change for new projects.** The implementation new projects are cloned from, the fee, and a pause
+3. **Holds what the owner can change for new projects.** The implementation new projects are cloned from, the fee, the exit grace, and a pause
 
 | Owner setting | Call | Reaches existing projects |
 | --- | --- | --- |
 | Token implementation | `setImplementation(address)` | No |
 | Stock renderer implementation | `setRendererImplementation(address)` | No |
 | Fee recipient and rate, at most 10% | `setFee(address, uint16)` | No |
+| Exit grace after `complete`, 1 to 30 days | `setExitGrace(uint64)` | No |
 | Pause creation | `setPaused(bool)` | No |
 
 Why none of it reaches an existing project: a project is an EIP-1167 minimal proxy, 45 bytes that hard code the address of the implementation it was created from. There is no admin slot and no upgrade function. The factory holds no role in any project, and neither does its owner. `implementationOf(project)` is recorded at creation and never changes, so anyone can check which code a project runs.
 
 So "upgrade" means this: the owner deploys a new implementation and points the factory at it. Projects created afterwards run the new code. Projects created before keep running the code their collectors minted against.
 
-The fee is passed in the terms and must equal the factory's current fee, or `create` reverts with `FeeMismatch`. That makes the caller acknowledge the fee, and means a fee change that lands first can never push a project through at a rate its creator did not see.
+The fee is passed in the terms and must equal the factory's current fee, or `create` reverts with `FeeMismatch`. That makes the caller acknowledge the fee, and means a fee change that lands first can never push a project through at a rate its creator did not see. The exit grace works the same way: `exitGrace` in the terms must equal the factory's, or `create` reverts with `ExitGraceMismatch`.
 
 Trust: the owner chooses the code that future projects run. An artist activating a project, and a collector minting from one, rely on that implementation being the reviewed one. Check `implementationOf`. There is no timelock on the owner's settings: a change applies to the next project created, and to no project that already exists.
 
@@ -309,6 +311,7 @@ Settled for mainnet (December 28, 2026):
 | Factory owner | `0xcb43078c32423f5348cab5885911c3b5fae217f9` (ripe0x.eth) |
 | Fee recipient | `0xea194A186EBe76A84E2B2027f5f23F81939c05AD` |
 | Fee | 3% (`300` bps) on every primary sale |
+| Exit grace | 3 days (`259200` seconds) after the artist calls `complete` |
 | Timelock | None. The owner is a single address and its settings apply to the next project created |
 | Royalty | Not a factory setting. Each project sets its own `royaltyBps` |
 
@@ -318,7 +321,7 @@ The Sepolia rehearsal:
 
 ```bash
 cd contracts
-TBD_FACTORY_OWNER=0xcb43078c32423f5348cab5885911c3b5fae217f9 TBD_FEE_RECIPIENT=0xea194A186EBe76A84E2B2027f5f23F81939c05AD TBD_FEE_BPS=300 \
+TBD_FACTORY_OWNER=0xcb43078c32423f5348cab5885911c3b5fae217f9 TBD_FEE_RECIPIENT=0xea194A186EBe76A84E2B2027f5f23F81939c05AD TBD_FEE_BPS=300 TBD_EXIT_GRACE=259200 \
 forge script script/DeployTBDFactory.s.sol --rpc-url https://sepolia.gateway.tenderly.co --account ripe0x --broadcast
 ```
 
@@ -326,11 +329,11 @@ Mainnet, only after the rehearsal and an independent review:
 
 ```bash
 cd contracts
-TBD_FACTORY_OWNER=0xcb43078c32423f5348cab5885911c3b5fae217f9 TBD_FEE_RECIPIENT=0xea194A186EBe76A84E2B2027f5f23F81939c05AD TBD_FEE_BPS=300 \
+TBD_FACTORY_OWNER=0xcb43078c32423f5348cab5885911c3b5fae217f9 TBD_FEE_RECIPIENT=0xea194A186EBe76A84E2B2027f5f23F81939c05AD TBD_FEE_BPS=300 TBD_EXIT_GRACE=259200 \
 forge script script/DeployTBDFactory.s.sol --rpc-url https://mainnet.gateway.tenderly.co --account ripe0x --broadcast
 ```
 
-All three values are required and none has a default. A fee of zero must be written out as `0`. The script deploys the token implementation, the renderer implementation and the factory, prints the three addresses, and reads the factory back to check every setting.
+All four values are required and none has a default. A fee of zero must be written out as `0`. The exit grace is in seconds. The script deploys the token implementation, the renderer implementation and the factory, prints the three addresses, and reads the factory back to check every setting.
 
 ### Per project
 
@@ -341,7 +344,7 @@ TBD_NAME="Future Work" TBD_SYMBOL=FUTURE \
 TBD_ARTIST="$ARTIST" \
 TBD_EARLY_PRICE=50000000000000000 TBD_MIN_PUBLIC_PRICE=100000000000000000 \
 TBD_MIN_COPIES=10 TBD_EARLY_LIMIT=20 TBD_CAP=30 \
-TBD_WINDOW_LENGTH=604800 TBD_STREAM_LENGTH=31536000 TBD_EXIT_GUARANTEE=2592000 \
+TBD_WINDOW_LENGTH=604800 TBD_STREAM_LENGTH=31536000 \
 TBD_ADVANCE_BPS=4000 TBD_ROYALTY_BPS="$ROYALTY_BPS" \
 forge script script/DeployTBD.s.sol --rpc-url https://sepolia.gateway.tenderly.co --account ripe0x --broadcast
 ```
@@ -350,7 +353,7 @@ forge script script/DeployTBD.s.sol --rpc-url https://sepolia.gateway.tenderly.c
 
 What the script does:
 
-1. Reads every term from the environment, and the fee from the factory. A value that does not fit its type stops the script. It is never cut down to a different valid term. `TBD_EXIT_GUARANTEE` is required. A fee in the environment is ignored
+1. Reads every term from the environment, and the fee and the exit grace from the factory. A value that does not fit its type stops the script. It is never cut down to a different valid term. A fee or an exit grace in the environment is ignored
 2. Prints the resolved terms and the fee before sending anything
 3. Calls `create` on the factory: one transaction for the token and its renderer, already wired
 4. Reads the project back and compares every term with what was asked for, checks the payout is still the artist, and checks the factory knows it

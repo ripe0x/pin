@@ -74,7 +74,7 @@ eq "$(cast chain-id --rpc-url "$RPC")" 31337 "Anvil chain"
 
 # The factory first, through its own script: 3% fee, a separate owner.
 deploy_factory() {
-  env TBD_FACTORY_OWNER="$FACTORY_OWNER" TBD_FEE_RECIPIENT="$FEE_TO" TBD_FEE_BPS=300 "$@" \
+  env TBD_FACTORY_OWNER="$FACTORY_OWNER" TBD_FEE_RECIPIENT="$FEE_TO" TBD_FEE_BPS=300 TBD_EXIT_GRACE=259200 "$@" \
     forge script script/DeployTBDFactory.s.sol --rpc-url "$RPC" --broadcast --unlocked --sender "$PND_DEPLOYER"
 }
 PND_NONCE="$(cast nonce "$PND_DEPLOYER" --rpc-url "$RPC")"
@@ -83,6 +83,10 @@ if deploy_factory TBD_FEE_BPS=65836 >"$TMP/fbad1.log" 2>&1; then fail "an oversi
 grep -q 'ValueOutOfRange' "$TMP/fbad1.log" || { cat "$TMP/fbad1.log" >&2; fail "oversized factory fee: wrong failure"; }
 if deploy_factory TBD_FEE_BPS=1001 >"$TMP/fbad2.log" 2>&1; then fail "a fee above the cap was accepted"; fi
 if deploy_factory -u TBD_FEE_RECIPIENT >"$TMP/fbad3.log" 2>&1; then fail "a missing fee recipient was accepted"; fi
+# The exit grace is required and bounded: no default, not zero, not past thirty days.
+if deploy_factory -u TBD_EXIT_GRACE >"$TMP/fbad4.log" 2>&1; then fail "a missing exit grace was accepted"; fi
+if deploy_factory TBD_EXIT_GRACE=0 >"$TMP/fbad5.log" 2>&1; then fail "a zero exit grace was accepted"; fi
+if deploy_factory TBD_EXIT_GRACE=2592001 >"$TMP/fbad6.log" 2>&1; then fail "an exit grace past the bound was accepted"; fi
 eq "$(cast nonce "$PND_DEPLOYER" --rpc-url "$RPC")" "$PND_NONCE" "failed factory deploys sent nothing"
 
 deploy_factory >"$TMP/factory.log" 2>&1 || { cat "$TMP/factory.log" >&2; fail "factory deploy script failed"; }
@@ -94,6 +98,7 @@ eq "$(call "$FACTORY" 'owner()(address)')" "$FACTORY_OWNER" "factory owner"
 eq "$(call "$FACTORY" 'implementation()(address)')" "$IMPL" "factory implementation"
 eq "$(call "$FACTORY" 'feeRecipient()(address)')" "$FEE_TO" "factory fee recipient"
 eq "$(call "$FACTORY" 'feeBps()(uint16)')" 300 "factory fee"
+eq "$(call "$FACTORY" 'exitGrace()(uint64)')" 259200 "factory exit grace"
 # The implementation is not a project and can never be made into one.
 reverts_as "$C1" "$IMPL" 'activate(address)' "$C1"
 eq "$(call "$FACTORY" 'isProject(address)(bool)' "$IMPL")" false "the implementation is not a project"
@@ -268,7 +273,7 @@ reverts_as "$C1" "$TOKEN" 'complete()'
 eq "$(call "$TOKEN" 'streamEnd()(uint64)')" $((T0 + 2592000)) "the stream still has its full length"
 at $((T0 + 2104800))
 send_as "$ARTIST" "$TOKEN" 'complete()'
-eq "$(call "$TOKEN" 'EXIT_GRACE()(uint64)')" 259200 "the grace is three days"
+eq "$(call "$TOKEN" 'exitGrace()(uint64)')" 259200 "the project's grace is the factory's three days"
 eq "$(call "$TOKEN" 'streamEnd()(uint64)')" $((T0 + 2364000)) "exits end three days after the artist completed"
 eq "$(call "$TOKEN" 'completedAt()(uint64)')" $((T0 + 2104800)) "completed at"
 reverts_as "$ARTIST" "$TOKEN" 'complete()'
@@ -314,23 +319,28 @@ send_as "$ARTIST" "$TOKEN" 'note(string,string)' 'final' ''
 eq "$(call "$TOKEN" 'noteCount()(uint64)')" 2 "notes still work"
 
 # Upgrade path. The owner points the factory at a new implementation and
-# changes the fee. Neither reaches the project above.
+# changes the fee and the exit grace. None of it reaches the project above.
 reverts_as "$DEPLOYER" "$FACTORY" 'setImplementation(address)' "$RENDERER"
 reverts_as "$DEPLOYER" "$FACTORY" 'setFee(address,uint16)' "$DEPLOYER" 1000
+reverts_as "$DEPLOYER" "$FACTORY" 'setExitGrace(uint64)' 604800
+reverts_as "$FACTORY_OWNER" "$FACTORY" 'setExitGrace(uint64)' 0
 forge create src/tbd/TBD.sol:TBD --rpc-url "$RPC" --unlocked --from "$PND_DEPLOYER" --broadcast >"$TMP/impl2.log" 2>&1 ||
   { cat "$TMP/impl2.log" >&2; fail "second implementation deploy failed"; }
 IMPL2="$(cast to-check-sum-address "$(grep -E 'Deployed to:' "$TMP/impl2.log" | grep -oE '0x[0-9a-fA-F]{40}')")"
 send_as "$FACTORY_OWNER" "$FACTORY" 'setImplementation(address)' "$IMPL2"
 send_as "$FACTORY_OWNER" "$FACTORY" 'setFee(address,uint16)' "$FEE_TO" 500
+send_as "$FACTORY_OWNER" "$FACTORY" 'setExitGrace(uint64)' 604800
 eq "$(call "$FACTORY" 'implementation()(address)')" "$IMPL2" "factory points at the new implementation"
 eq "$(cast code "$TOKEN" --rpc-url "$RPC")" "$PROXY_CODE" "the existing project's code did not change"
 eq "$(call "$FACTORY" 'implementationOf(address)(address)' "$TOKEN")" "$IMPL" "the existing project keeps its implementation"
 eq "$(call "$TOKEN" 'feeBps()(uint16)')" 300 "the existing project keeps its fee"
+eq "$(call "$TOKEN" 'exitGrace()(uint64)')" 259200 "the existing project keeps its exit grace"
 eq "$(call "$TOKEN" 'totalSupply()(uint256)')" 5 "the existing project still answers"
 deploy >"$TMP/deploy2.log" 2>&1 || { cat "$TMP/deploy2.log" >&2; fail "second create failed"; }
 TOKEN2="$(cast to-check-sum-address "$(logged "$TMP/deploy2.log" 'TBD')")"
 eq "$(call "$FACTORY" 'implementationOf(address)(address)' "$TOKEN2")" "$IMPL2" "a new project uses the new implementation"
 eq "$(call "$TOKEN2" 'feeBps()(uint16)')" 500 "a new project carries the new fee"
+eq "$(call "$TOKEN2" 'exitGrace()(uint64)')" 604800 "a new project carries the new exit grace"
 eq "$(call "$FACTORY" 'projectCount()(uint256)')" 2 "two projects"
 # Paused: nothing new, nothing old affected.
 send_as "$FACTORY_OWNER" "$FACTORY" 'setPaused(bool)' true

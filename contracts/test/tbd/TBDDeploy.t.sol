@@ -22,7 +22,8 @@ contract TBDDeployTest is TBDBase {
         script = new DeployTBD();
         factoryScript = new DeployTBDFactory();
         // The factory itself goes out through its own script, at a 3% fee.
-        factory = factoryScript.runWith(DeployTBDFactory.Config(factoryOwner, feeTo, 300), makeAddr("pnd deployer"));
+        factory =
+            factoryScript.runWith(DeployTBDFactory.Config(factoryOwner, feeTo, 300, 3 days), makeAddr("pnd deployer"));
     }
 
     function _set(string memory prefix, string memory name, string memory value) internal {
@@ -120,6 +121,30 @@ contract TBDDeployTest is TBDBase {
         assertEq(token.feeBps(), 500);
     }
 
+    function test_deploy_exitGraceComesFromTheFactory() public {
+        _setRequired("PMT_GR_");
+        _set("PMT_GR_", "EXIT_GRACE", "86400"); // ignored: only the factory sets it
+        ITBD.Terms memory t = script.termsFromEnv("PMT_GR_", factory);
+        assertEq(t.exitGrace, 3 days);
+
+        vm.prank(factoryOwner);
+        factory.setExitGrace(7 days);
+
+        // Terms read before the change no longer match, and the create reverts.
+        vm.expectRevert(abi.encodeWithSelector(TBDFactory.ExitGraceMismatch.selector, uint64(7 days)));
+        script.runWith(t, factory, stranger);
+    }
+
+    function test_deploy_picksUpAnExitGraceChange() public {
+        vm.prank(factoryOwner);
+        factory.setExitGrace(7 days);
+        _setRequired("PMT_GR2_");
+        ITBD.Terms memory t = script.termsFromEnv("PMT_GR2_", factory);
+        assertEq(t.exitGrace, 7 days);
+        (TBD token,) = script.runWith(t, factory, stranger);
+        assertEq(token.exitGrace(), 7 days);
+    }
+
     /// @dev A fee variable in the environment is ignored. Only the factory sets it.
     function test_deploy_ignoresAFeeInTheEnvironment() public {
         _setRequired("PMT_FEE3_");
@@ -149,6 +174,7 @@ contract TBDDeployTest is TBDBase {
         assertEq(t.windowStart, 1_900_000_000);
         assertEq(t.windowLength, 7 days);
         assertEq(t.streamLength, 365 days);
+        assertEq(t.exitGrace, 3 days, "from the factory");
         assertEq(t.advanceBps, 4000);
         assertEq(t.feeBps, 300);
         assertEq(t.royaltyBps, 500);
@@ -396,6 +422,9 @@ contract TBDDeployTest is TBDBase {
         t.streamLength += 1;
         _expectMismatch(token, renderer, t, "streamLength");
         t = _copy(base);
+        t.exitGrace += 1;
+        _expectMismatch(token, renderer, t, "exitGrace");
+        t = _copy(base);
         t.advanceBps += 1;
         _expectMismatch(token, renderer, t, "advanceBps");
         t = _copy(base);
@@ -440,6 +469,7 @@ contract TBDDeployTest is TBDBase {
         assertEq(factory.owner(), factoryOwner);
         assertEq(factory.feeRecipient(), feeTo);
         assertEq(factory.feeBps(), 300);
+        assertEq(factory.exitGrace(), 3 days);
         assertFalse(factory.paused());
         assertGt(factory.implementation().code.length, 0);
         assertGt(factory.rendererImplementation().code.length, 0);
@@ -450,19 +480,22 @@ contract TBDDeployTest is TBDBase {
         _set("PMF_OK_", "FACTORY_OWNER", vm.toString(factoryOwner));
         _set("PMF_OK_", "FEE_RECIPIENT", vm.toString(feeTo));
         _set("PMF_OK_", "FEE_BPS", "300");
+        _set("PMF_OK_", "EXIT_GRACE", "259200");
         DeployTBDFactory.Config memory c = factoryScript.configFromEnv("PMF_OK_");
         assertEq(c.owner, factoryOwner);
         assertEq(c.feeRecipient, feeTo);
         assertEq(c.feeBps, 300);
+        assertEq(c.exitGrace, 3 days);
         TBDFactory made = factoryScript.runWith(c, stranger);
         assertEq(made.owner(), factoryOwner, "the broadcaster does not become the owner");
         assertEq(made.feeBps(), 300);
+        assertEq(made.exitGrace(), 3 days);
     }
 
-    /// @dev Owner, fee recipient and fee rate are owner decisions. None has a default.
+    /// @dev Owner, fee recipient, fee rate and exit grace are owner decisions. None has a default.
     function test_factoryScript_everySettingIsRequired() public {
-        string[3] memory names = ["FACTORY_OWNER", "FEE_RECIPIENT", "FEE_BPS"];
-        string[3] memory values = [vm.toString(factoryOwner), vm.toString(feeTo), "300"];
+        string[4] memory names = ["FACTORY_OWNER", "FEE_RECIPIENT", "FEE_BPS", "EXIT_GRACE"];
+        string[4] memory values = [vm.toString(factoryOwner), vm.toString(feeTo), "300", "259200"];
         for (uint256 skip = 0; skip < names.length; skip++) {
             string memory prefix = string.concat("PMF_REQ", vm.toString(skip), "_");
             for (uint256 i = 0; i < names.length; i++) {
@@ -476,6 +509,7 @@ contract TBDDeployTest is TBDBase {
     function test_factoryScript_oversizedFeeRevertsInsteadOfWrapping() public {
         _set("PMF_BIG_", "FACTORY_OWNER", vm.toString(factoryOwner));
         _set("PMF_BIG_", "FEE_RECIPIENT", vm.toString(feeTo));
+        _set("PMF_BIG_", "EXIT_GRACE", "259200");
         _set("PMF_BIG_", "FEE_BPS", "65836"); // would wrap to 300
         vm.expectRevert(
             abi.encodeWithSelector(
@@ -490,25 +524,51 @@ contract TBDDeployTest is TBDBase {
         );
     }
 
+    function test_factoryScript_oversizedExitGraceRevertsInsteadOfWrapping() public {
+        _set("PMF_BIGG_", "FACTORY_OWNER", vm.toString(factoryOwner));
+        _set("PMF_BIGG_", "FEE_RECIPIENT", vm.toString(feeTo));
+        _set("PMF_BIGG_", "FEE_BPS", "300");
+        _set("PMF_BIGG_", "EXIT_GRACE", "18446744073709810816"); // 2^64 + 259200: would wrap to three days
+        vm.expectRevert(
+            abi.encodeWithSelector(
+                DeployTBDFactory.ValueOutOfRange.selector, "PMF_BIGG_EXIT_GRACE", 18446744073709810816, type(uint64).max
+            )
+        );
+        factoryScript.configFromEnv("PMF_BIGG_");
+    }
+
+    function test_factoryScript_exitGraceBelowTheBoundStopsTheDeploy() public {
+        vm.expectRevert(TBDFactory.InvalidExitGrace.selector);
+        factoryScript.runWith(DeployTBDFactory.Config(factoryOwner, feeTo, 300, 0), stranger);
+    }
+
+    function test_factoryScript_exitGraceAboveTheBoundStopsTheDeploy() public {
+        vm.expectRevert(TBDFactory.InvalidExitGrace.selector);
+        factoryScript.runWith(DeployTBDFactory.Config(factoryOwner, feeTo, 300, 30 days + 1), stranger);
+    }
+
     function test_factoryScript_feeAboveTheCapStopsTheDeploy() public {
         vm.expectRevert(TBDFactory.InvalidFee.selector);
-        factoryScript.runWith(DeployTBDFactory.Config(factoryOwner, feeTo, 1001), stranger);
+        factoryScript.runWith(DeployTBDFactory.Config(factoryOwner, feeTo, 1001, 3 days), stranger);
     }
 
     function test_factoryScript_verifyCatchesAnySettingThatDiffers() public {
         address impl = factory.implementation();
         address rend = factory.rendererImplementation();
-        factoryScript.verifyDeployed(factory, impl, rend, DeployTBDFactory.Config(factoryOwner, feeTo, 300));
+        factoryScript.verifyDeployed(factory, impl, rend, DeployTBDFactory.Config(factoryOwner, feeTo, 300, 3 days));
 
-        _expectFactoryMismatch(impl, rend, DeployTBDFactory.Config(stranger, feeTo, 300), "owner");
-        _expectFactoryMismatch(rend, rend, DeployTBDFactory.Config(factoryOwner, feeTo, 300), "implementation");
-        _expectFactoryMismatch(impl, impl, DeployTBDFactory.Config(factoryOwner, feeTo, 300), "rendererImplementation");
-        _expectFactoryMismatch(impl, rend, DeployTBDFactory.Config(factoryOwner, stranger, 300), "feeRecipient");
-        _expectFactoryMismatch(impl, rend, DeployTBDFactory.Config(factoryOwner, feeTo, 301), "feeBps");
+        _expectFactoryMismatch(impl, rend, DeployTBDFactory.Config(stranger, feeTo, 300, 3 days), "owner");
+        _expectFactoryMismatch(rend, rend, DeployTBDFactory.Config(factoryOwner, feeTo, 300, 3 days), "implementation");
+        _expectFactoryMismatch(
+            impl, impl, DeployTBDFactory.Config(factoryOwner, feeTo, 300, 3 days), "rendererImplementation"
+        );
+        _expectFactoryMismatch(impl, rend, DeployTBDFactory.Config(factoryOwner, stranger, 300, 3 days), "feeRecipient");
+        _expectFactoryMismatch(impl, rend, DeployTBDFactory.Config(factoryOwner, feeTo, 301, 3 days), "feeBps");
+        _expectFactoryMismatch(impl, rend, DeployTBDFactory.Config(factoryOwner, feeTo, 300, 3 days + 1), "exitGrace");
 
         vm.prank(factoryOwner);
         factory.setPaused(true);
-        _expectFactoryMismatch(impl, rend, DeployTBDFactory.Config(factoryOwner, feeTo, 300), "paused");
+        _expectFactoryMismatch(impl, rend, DeployTBDFactory.Config(factoryOwner, feeTo, 300, 3 days), "paused");
     }
 
     function _expectFactoryMismatch(address impl, address rend, DeployTBDFactory.Config memory c, string memory name)

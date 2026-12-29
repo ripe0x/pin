@@ -78,9 +78,10 @@ contract DeployTBD is Script {
         t.name = vm.envString(_k(prefix, "NAME"));
         t.symbol = vm.envString(_k(prefix, "SYMBOL"));
         t.artist = vm.envAddress(_k(prefix, "ARTIST"));
-        // The fee comes from the factory, never from the environment.
+        // The fee and the exit grace come from the factory, never from the environment.
         t.feeRecipient = factory.feeRecipient();
         t.feeBps = factory.feeBps();
+        t.exitGrace = factory.exitGrace();
         t.earlyPrice = vm.envUint(_k(prefix, "EARLY_PRICE"));
         t.minPublicPrice = vm.envUint(_k(prefix, "MIN_PUBLIC_PRICE"));
         t.minCopies = vm.envUint(_k(prefix, "MIN_COPIES"));
@@ -91,7 +92,6 @@ contract DeployTBD is Script {
         t.windowStart = _u64(_k(prefix, "WINDOW_START"), vm.envOr(_k(prefix, "WINDOW_START"), uint256(0)));
         t.windowLength = _u64(_k(prefix, "WINDOW_LENGTH"), vm.envUint(_k(prefix, "WINDOW_LENGTH")));
         t.streamLength = _u64(_k(prefix, "STREAM_LENGTH"), vm.envUint(_k(prefix, "STREAM_LENGTH")));
-        // No default: how much warning holders get is a choice, not an omission.
         t.advanceBps = _u16(_k(prefix, "ADVANCE_BPS"), vm.envUint(_k(prefix, "ADVANCE_BPS")));
         t.royaltyBps = _u16(_k(prefix, "ROYALTY_BPS"), vm.envOr(_k(prefix, "ROYALTY_BPS"), uint256(0)));
     }
@@ -118,6 +118,7 @@ contract DeployTBD is Script {
         console2.log("scheduled start (unix, 0 = at activation):", t.windowStart);
         console2.log("window length (s):", t.windowLength);
         console2.log("stream length (s):", t.streamLength);
+        console2.log("exit grace after complete (s, from the factory):", t.exitGrace);
         console2.log("advance (bps):", t.advanceBps);
         console2.log("fee (bps, from the factory):", t.feeBps);
         console2.log("royalty (bps):", t.royaltyBps);
@@ -142,6 +143,7 @@ contract DeployTBD is Script {
         _same("scheduledStart", token.scheduledStart() == t.windowStart);
         _same("windowLength", token.windowLength() == t.windowLength);
         _same("streamLength", token.streamLength() == t.streamLength);
+        _same("exitGrace", token.exitGrace() == t.exitGrace);
         _same("advanceBps", token.advanceBps() == t.advanceBps);
         _same("feeBps", token.feeBps() == t.feeBps);
         _same("royaltyBps", token.royaltyBps() == t.royaltyBps);

@@ -15,7 +15,7 @@ abstract contract TBDBase is Test {
     uint256 internal constant FLOOR = 0.1 ether;
     uint64 internal constant WINDOW = 7 days;
     uint64 internal constant STREAM = 365 days;
-    /// @dev Written out here, not read from the contract, so a changed constant fails the tests.
+    /// @dev The exit grace every test project is created with unless it sets its own.
     uint64 internal constant GRACE = 3 days;
 
     address internal artist = makeAddr("artist");
@@ -36,6 +36,7 @@ abstract contract TBDBase is Test {
         t.cap = 30;
         t.windowLength = WINDOW;
         t.streamLength = STREAM;
+        t.exitGrace = GRACE;
         t.advanceBps = 4000;
         t.feeBps = feeBps;
         t.royaltyBps = 500;

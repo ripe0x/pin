@@ -28,10 +28,10 @@ import {ITBDRenderer} from "./interfaces/ITBDRenderer.sol";
 ///
 ///         The exit is for the wait, not for judging the result. Once the
 ///         artist says the work is done (`complete`), exits stay open for
-///         `EXIT_GRACE` more and then end. That call is the artist's word
-///         and nothing here checks it. The grace is the same for every
-///         project: a holder who is paying attention always has that long
-///         to leave, whatever the artist does.
+///         `exitGrace` more and then end. That call is the artist's word
+///         and nothing here checks it. The grace is a term, written once
+///         like the others: a holder who is paying attention always has
+///         that long to leave, whatever the artist does.
 ///
 ///         A project is a minimal proxy clone (EIP-1167) of one shared
 ///         implementation. The clone's code names that implementation as a
@@ -71,9 +71,12 @@ contract TBD is ERC721Upgradeable, ReentrancyGuardUpgradeable, IERC2981, IERC721
     /// @notice Upper bound on `feeBps`. The fee is set by whoever deploys,
     ///         so the contract caps it.
     uint16 public constant MAX_FEE_BPS = 1_000;
-    /// @notice How long exits stay open after the artist calls `complete`.
-    ///         The same for every project, so a holder has one rule to learn.
-    uint64 public constant EXIT_GRACE = 3 days;
+    /// @notice Bounds on `exitGrace`. It is set by whoever deploys, so the
+    ///         contract bounds it: never so short that `complete` closes
+    ///         exits before a holder can act, never so long that it becomes
+    ///         a review period for the finished work.
+    uint64 public constant MIN_EXIT_GRACE = 1 days;
+    uint64 public constant MAX_EXIT_GRACE = 30 days;
     /// @dev ERC4906 interface id. The events are declared below.
     bytes4 internal constant ERC4906_INTERFACE_ID = 0x49064906;
 
@@ -105,6 +108,8 @@ contract TBD is ERC721Upgradeable, ReentrancyGuardUpgradeable, IERC2981, IERC721
     uint64 public scheduledStart;
     uint64 public windowLength;
     uint64 public streamLength;
+    /// @notice How long exits stay open after the artist calls `complete`.
+    uint64 public exitGrace;
     address public feeRecipient;
     uint16 public advanceBps;
     uint16 public feeBps;
@@ -130,7 +135,7 @@ contract TBD is ERC721Upgradeable, ReentrancyGuardUpgradeable, IERC2981, IERC721
     uint64 public windowEnd;
     uint64 public streamStart;
     /// @notice Exits and remints stop here. Only `complete` moves it, once, and only earlier,
-    ///         to `EXIT_GRACE` after the call.
+    ///         to `exitGrace` after the call.
     uint64 public streamEnd;
     /// @notice When the artist marked the work as done. Zero until then.
     uint64 public completedAt;
@@ -214,6 +219,7 @@ contract TBD is ERC721Upgradeable, ReentrancyGuardUpgradeable, IERC2981, IERC721
         if (uint256(t.advanceBps) + uint256(t.feeBps) >= BPS) revert InvalidTerms();
         if (t.feeBps > MAX_FEE_BPS) revert InvalidTerms();
         if (t.feeBps != 0 && t.feeRecipient == address(0)) revert InvalidTerms();
+        if (t.exitGrace < MIN_EXIT_GRACE || t.exitGrace > MAX_EXIT_GRACE) revert InvalidTerms();
         if (t.earlyLimit == 0) {
             // Uncapped window: the cap is fixed at finalize as copies sold
             // plus the allotment, so the allotment is bounded to keep that
@@ -242,6 +248,7 @@ contract TBD is ERC721Upgradeable, ReentrancyGuardUpgradeable, IERC2981, IERC721
         scheduledStart = t.windowStart;
         windowLength = t.windowLength;
         streamLength = t.streamLength;
+        exitGrace = t.exitGrace;
         advanceBps = t.advanceBps;
         feeBps = t.feeBps;
         royaltyBps = t.royaltyBps;
@@ -493,7 +500,7 @@ contract TBD is ERC721Upgradeable, ReentrancyGuardUpgradeable, IERC2981, IERC721
     // ─────────────────────────────────────────────────────────────────────────
 
     /// @notice The artist says the work is done. Once only, and never
-    ///         undone. Exits and remints stay open for `EXIT_GRACE` after
+    ///         undone. Exits and remints stay open for `exitGrace` after
     ///         the call, on the same curve as before, and then close, and
     ///         everything left in escrow is the artist's. If the stream had
     ///         less than that left, it ends on its own date. Available from
@@ -504,7 +511,7 @@ contract TBD is ERC721Upgradeable, ReentrancyGuardUpgradeable, IERC2981, IERC721
         if (!finalized || failed) revert NotFunded();
         if (completedAt != 0) revert AlreadyCompleted();
         completedAt = uint64(block.timestamp);
-        uint64 end = uint64(block.timestamp) + EXIT_GRACE;
+        uint64 end = uint64(block.timestamp) + exitGrace;
         if (end < streamEnd) streamEnd = end;
         emit Completed(uint64(block.timestamp), streamEnd);
     }

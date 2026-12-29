@@ -927,8 +927,49 @@ contract TBDTest is TBDBase {
         assertEq(p.valueOf(1), PRICE, "refunds are untouched");
     }
 
-    function test_exitGrace_isThreeDays() public view {
-        assertEq(p.EXIT_GRACE(), 3 days);
+    function test_exitGrace_isATermWithBounds() public {
+        assertEq(p.exitGrace(), 3 days);
+        assertEq(p.MIN_EXIT_GRACE(), 1 days);
+        assertEq(p.MAX_EXIT_GRACE(), 30 days);
+
+        ITBD.Terms memory t = _terms(300);
+        t.exitGrace = 0;
+        _expectInvalidTerms(t);
+        t.exitGrace = 1 days - 1;
+        _expectInvalidTerms(t);
+        t.exitGrace = 30 days + 1;
+        _expectInvalidTerms(t);
+        t.exitGrace = 1 days;
+        assertEq(_deploy(t).exitGrace(), 1 days);
+        t.exitGrace = 30 days;
+        assertEq(_deploy(t).exitGrace(), 30 days);
+    }
+
+    function _expectInvalidTerms(ITBD.Terms memory t) internal {
+        TBD q = _clone();
+        vm.expectRevert(ITBD.InvalidTerms.selector);
+        q.initialize(t, address(0));
+    }
+
+    /// @dev Each project ends its exits on the grace it was created with.
+    function testFuzz_complete_usesTheProjectsOwnGrace(uint64 grace, uint256 when) public {
+        grace = uint64(bound(grace, 1 days, 30 days));
+        ITBD.Terms memory t = _terms(300);
+        t.exitGrace = grace;
+        TBD q = _deploy(t);
+        uint256 t0 = _fund(q, 12);
+        when = bound(when, 0, uint256(STREAM) + 10 days);
+        vm.warp(t0 + when);
+        vm.prank(artist);
+        q.complete();
+        uint256 end = when + grace < STREAM ? t0 + when + grace : t0 + STREAM;
+        assertEq(q.streamEnd(), end);
+        if (end > block.timestamp) {
+            vm.warp(end - 1);
+            assertGt(q.exitValue(), 0, "open to the last second of its own grace");
+        }
+        vm.warp(end);
+        assertEq(q.exitValue(), 0);
     }
 
     function test_complete_midStreamKeepsExitsOpenForTheGraceThenSettles() public {

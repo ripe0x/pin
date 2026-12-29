@@ -33,7 +33,7 @@ contract TBDFactoryTest is TBDBase {
         vm.warp(1_700_000_000);
         impl = new TBD();
         rImpl = new TBDRenderer();
-        factory = new TBDFactory(owner, address(impl), address(rImpl), feeTo, 300);
+        factory = new TBDFactory(owner, address(impl), address(rImpl), feeTo, 300, GRACE);
     }
 
     function _create(ITBD.Terms memory t) internal returns (TBD p, TBDRenderer r) {
@@ -63,25 +63,33 @@ contract TBDFactoryTest is TBDBase {
         emit TBDFactory.RendererImplementationSet(address(0), address(rImpl));
         vm.expectEmit();
         emit TBDFactory.FeeSet(feeTo, 300);
-        new TBDFactory(owner, address(impl), address(rImpl), feeTo, 300);
+        vm.expectEmit();
+        emit TBDFactory.ExitGraceSet(GRACE);
+        new TBDFactory(owner, address(impl), address(rImpl), feeTo, 300, GRACE);
     }
 
     function test_constructor_rejectsBadSettings() public {
         address eoa = makeAddr("not a contract");
         vm.expectRevert(abi.encodeWithSelector(TBDFactory.NotAContract.selector, eoa));
-        new TBDFactory(owner, eoa, address(rImpl), feeTo, 300);
+        new TBDFactory(owner, eoa, address(rImpl), feeTo, 300, GRACE);
         vm.expectRevert(abi.encodeWithSelector(TBDFactory.NotAContract.selector, eoa));
-        new TBDFactory(owner, address(impl), eoa, feeTo, 300);
+        new TBDFactory(owner, address(impl), eoa, feeTo, 300, GRACE);
         vm.expectRevert(TBDFactory.InvalidFee.selector);
-        new TBDFactory(owner, address(impl), address(rImpl), feeTo, 1001);
+        new TBDFactory(owner, address(impl), address(rImpl), feeTo, 1001, GRACE);
         vm.expectRevert(TBDFactory.InvalidFee.selector);
-        new TBDFactory(owner, address(impl), address(rImpl), address(0), 1);
+        new TBDFactory(owner, address(impl), address(rImpl), address(0), 1, GRACE);
         vm.expectRevert(abi.encodeWithSelector(Ownable.OwnableInvalidOwner.selector, address(0)));
-        new TBDFactory(address(0), address(impl), address(rImpl), feeTo, 300);
+        new TBDFactory(address(0), address(impl), address(rImpl), feeTo, 300, GRACE);
+        vm.expectRevert(TBDFactory.InvalidExitGrace.selector);
+        new TBDFactory(owner, address(impl), address(rImpl), feeTo, 300, 0);
+        vm.expectRevert(TBDFactory.InvalidExitGrace.selector);
+        new TBDFactory(owner, address(impl), address(rImpl), feeTo, 300, 1 days - 1);
+        vm.expectRevert(TBDFactory.InvalidExitGrace.selector);
+        new TBDFactory(owner, address(impl), address(rImpl), feeTo, 300, 30 days + 1);
     }
 
     function test_constructor_allowsNoFee() public {
-        TBDFactory free = new TBDFactory(owner, address(impl), address(rImpl), address(0), 0);
+        TBDFactory free = new TBDFactory(owner, address(impl), address(rImpl), address(0), 0, GRACE);
         assertEq(free.feeBps(), 0);
         vm.prank(creator);
         (address p_,) = free.create(_terms(0));
@@ -219,6 +227,28 @@ contract TBDFactoryTest is TBDBase {
         factory.setFee(feeTo, 1000);
         vm.prank(creator);
         vm.expectRevert(abi.encodeWithSelector(TBDFactory.FeeMismatch.selector, feeTo, uint16(1000)));
+        factory.create(t);
+    }
+
+    function test_create_requiresTheCurrentExitGraceInTheTerms() public {
+        ITBD.Terms memory t = _terms(300);
+        t.exitGrace = GRACE + 1;
+        vm.expectRevert(abi.encodeWithSelector(TBDFactory.ExitGraceMismatch.selector, GRACE));
+        factory.create(t);
+        t.exitGrace = 0;
+        vm.expectRevert(abi.encodeWithSelector(TBDFactory.ExitGraceMismatch.selector, GRACE));
+        factory.create(t);
+        assertEq(factory.projectCount(), 0);
+    }
+
+    /// @dev A change to the grace that lands before a pending create makes
+    ///      it revert. It never goes through on a grace the creator did not see.
+    function test_create_revertsWhenTheExitGraceChangedUnderneathIt() public {
+        ITBD.Terms memory t = _terms(300);
+        vm.prank(owner);
+        factory.setExitGrace(7 days);
+        vm.prank(creator);
+        vm.expectRevert(abi.encodeWithSelector(TBDFactory.ExitGraceMismatch.selector, uint64(7 days)));
         factory.create(t);
     }
 
@@ -393,6 +423,61 @@ contract TBDFactoryTest is TBDBase {
         assertEq(fresh.feeRecipient(), newRecipient);
     }
 
+    function test_exitGrace_startsAtTheConstructorValueAndReachesEveryProject() public {
+        assertEq(factory.exitGrace(), GRACE);
+        assertEq(factory.MIN_EXIT_GRACE(), 1 days);
+        assertEq(factory.MAX_EXIT_GRACE(), 30 days);
+        assertEq(factory.MIN_EXIT_GRACE(), impl.MIN_EXIT_GRACE(), "the factory mirrors the token");
+        assertEq(factory.MAX_EXIT_GRACE(), impl.MAX_EXIT_GRACE());
+        (TBD p,) = _create(_terms(300));
+        assertEq(p.exitGrace(), GRACE);
+    }
+
+    function test_setExitGrace_onlyAffectsLaterProjects() public {
+        (TBD old,) = _create(_terms(300));
+        vm.expectEmit();
+        emit TBDFactory.ExitGraceSet(7 days);
+        vm.prank(owner);
+        factory.setExitGrace(7 days);
+        assertEq(factory.exitGrace(), 7 days);
+        assertEq(old.exitGrace(), GRACE, "an existing project keeps its grace");
+
+        ITBD.Terms memory t = _terms(300);
+        t.exitGrace = 7 days;
+        (TBD fresh,) = _create(t);
+        assertEq(fresh.exitGrace(), 7 days);
+
+        // Each one ends its exits on its own grace.
+        vm.prank(artist);
+        old.activate(payout);
+        uint256 t0old = _fund(old, 12);
+        vm.prank(artist);
+        old.complete();
+        assertEq(old.streamEnd(), t0old + GRACE);
+        vm.prank(artist);
+        fresh.activate(payout);
+        uint256 t0new = _fund(fresh, 12);
+        vm.prank(artist);
+        fresh.complete();
+        assertEq(fresh.streamEnd(), t0new + 7 days);
+    }
+
+    function test_setExitGrace_isBounded() public {
+        vm.startPrank(owner);
+        vm.expectRevert(TBDFactory.InvalidExitGrace.selector);
+        factory.setExitGrace(0);
+        vm.expectRevert(TBDFactory.InvalidExitGrace.selector);
+        factory.setExitGrace(1 days - 1);
+        vm.expectRevert(TBDFactory.InvalidExitGrace.selector);
+        factory.setExitGrace(30 days + 1);
+        assertEq(factory.exitGrace(), GRACE, "a refused value changes nothing");
+        factory.setExitGrace(1 days);
+        assertEq(factory.exitGrace(), 1 days);
+        factory.setExitGrace(30 days);
+        assertEq(factory.exitGrace(), 30 days);
+        vm.stopPrank();
+    }
+
     function test_setFee_isCappedAndNeedsARecipient() public {
         vm.startPrank(owner);
         vm.expectRevert(TBDFactory.InvalidFee.selector);
@@ -445,6 +530,8 @@ contract TBDFactoryTest is TBDBase {
             factory.setRendererImplementation(address(impl));
             vm.expectRevert(abi.encodeWithSelector(Ownable.OwnableUnauthorizedAccount.selector, others[i]));
             factory.setFee(others[i], 1000);
+            vm.expectRevert(abi.encodeWithSelector(Ownable.OwnableUnauthorizedAccount.selector, others[i]));
+            factory.setExitGrace(7 days);
             vm.expectRevert(abi.encodeWithSelector(Ownable.OwnableUnauthorizedAccount.selector, others[i]));
             factory.setPaused(true);
             vm.stopPrank();

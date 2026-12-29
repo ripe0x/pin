@@ -40,8 +40,9 @@ abstract contract TBDInvariantsBase is StdInvariant, TBDBase {
             // The inactive suite is created through a real factory, the way
             // a project reaches mainnet.
             ITBD.Terms memory t = _config();
-            TBDFactory factory =
-                new TBDFactory(address(this), address(new TBD()), address(new TBDRenderer()), t.feeRecipient, t.feeBps);
+            TBDFactory factory = new TBDFactory(
+                address(this), address(new TBD()), address(new TBDRenderer()), t.feeRecipient, t.feeBps, t.exitGrace
+            );
             (address project,) = factory.create(t);
             p = TBD(project);
         } else {
@@ -116,6 +117,7 @@ abstract contract TBDInvariantsBase is StdInvariant, TBDBase {
         assertEq(p.scheduledStart(), t.windowStart, "scheduledStart");
         assertEq(p.windowLength(), t.windowLength, "windowLength");
         assertEq(p.streamLength(), t.streamLength, "streamLength");
+        assertEq(p.exitGrace(), t.exitGrace, "exitGrace");
         assertEq(p.advanceBps(), t.advanceBps, "advanceBps");
         assertEq(p.feeBps(), t.feeBps, "feeBps");
         assertEq(p.royaltyBps(), t.royaltyBps, "royaltyBps");
@@ -245,8 +247,8 @@ abstract contract TBDInvariantsBase is StdInvariant, TBDBase {
     }
 
     /// @dev 6. The end moves at most once, only earlier, and only when the
-    ///      artist completes, to three days after that call. An unfunded
-    ///      project is never complete.
+    ///      artist completes, to the grace it was created with after that
+    ///      call. An unfunded project is never complete.
     function invariant_endOnlyMovesEarlierOnce() public view {
         assertLe(handler.endMoves(), 1, "end moved twice");
         assertFalse(handler.endMovedLater(), "end moved later");
@@ -257,7 +259,7 @@ abstract contract TBDInvariantsBase is StdInvariant, TBDBase {
             } else {
                 assertGe(p.completedAt(), p.streamStart(), "completed before the stream");
                 uint256 full = uint256(p.streamStart()) + p.streamLength();
-                uint256 graced = uint256(p.completedAt()) + 3 days;
+                uint256 graced = uint256(p.completedAt()) + created.exitGrace;
                 assertEq(p.streamEnd(), graced < full ? graced : full, "end is not the grace after complete");
             }
         } else {
@@ -313,6 +315,7 @@ contract TBDInvariantsFromWindowTest is TBDInvariantsBase {
         t.minCopies = 2;
         t.windowLength = 1 hours;
         t.streamLength = 20 days;
+        t.exitGrace = 1 days;
     }
 }
 
@@ -329,6 +332,7 @@ contract TBDInvariantsUncappedTest is TBDInvariantsBase {
         t.publicAllotment = 4;
         t.windowLength = 1 hours;
         t.streamLength = 30 days + 7919;
+        t.exitGrace = 7 days + 13;
         t.advanceBps = 1000;
     }
 
@@ -350,6 +354,8 @@ contract TBDInvariantsAllEarlyTest is TBDInvariantsBase {
         t.maxPerAddress = 5;
         t.windowLength = 1 days;
         t.streamLength = 30 days;
+        // As long as the stream itself: `complete` can never move the end.
+        t.exitGrace = 30 days;
         t.advanceBps = 5000;
     }
 
