@@ -223,7 +223,7 @@ eq "$(call "$TOKEN" 'ownerOf(uint256)(address)' 5)" "$LATE" "remint id 5, bought
 eq "$(call "$TOKEN" 'valueOf(uint256)(uint256)' 5)" "$(call "$TOKEN" 'valueOf(uint256)(uint256)' 2)" "reminted copy matches the others"
 eq "$(call "$TOKEN" 'feeOwed()(uint256)')" 7500000000000000 "remint fee booked"
 
-# Art, public sale and last call. None of the art calls move ETH.
+# Art and the public sale. None of the art calls move ETH.
 HELD="$(call "$TOKEN" 'held()(uint256)')"
 send_as "$ARTIST" "$RENDERER" 'setArtwork(string,string)' 'ipfs://art' ''
 send_as "$ARTIST" "$TOKEN" 'note(string,string)' 'done' ''

@@ -8,16 +8,18 @@ The design had one outside read, the contract review on pull request #449, which
 
 Four things were added after that review and after the factory, at the owner's request, and have had no outside read at all: the recipient forms of every mint path, the draft ERC-8060 value interface with its `burn`, a public price the artist can move, and a payout address named by the artist in `activate`. They are listed under "Changed after the review" and each has its own row in the tables below.
 
+A fifth change came after those, also at the owner's request, and it replaces one of the review's own fixes. `lastCall` and its notice are gone. In their place every project fixes an `exitGuarantee` at creation, and the artist ends the stream with `complete()` once that window has passed. The reasoning is in "Ending the stream" in the guide. This is the newest code in the contract and the part of the collector's promise that changed most, so it deserves the first look.
+
 The target is a production v1 that artists use with real funds. It is not there yet: see "Before mainnet".
 
 ## Scope
 
 | File | Lines | nSLOC |
 | --- | --- | --- |
-| `contracts/src/tbd/TBD.sol` | 761 | 441 |
+| `contracts/src/tbd/TBD.sol` | 769 | 439 |
 | `contracts/src/tbd/TBDFactory.sol` | 171 | 93 |
 | `contracts/src/tbd/TBDRenderer.sol` | 160 | 99 |
-| `contracts/src/tbd/interfaces/ITBD.sol` | 118 | 82 |
+| `contracts/src/tbd/interfaces/ITBD.sol` | 121 | 82 |
 | `contracts/src/tbd/interfaces/ITBDRenderer.sol` | 11 | 5 |
 | `contracts/src/tbd/interfaces/IERC721Value.sol` | 18 | 5 |
 | `contracts/script/DeployTBD.s.sol` | 173 | 116 |
@@ -25,13 +27,13 @@ The target is a production v1 that artists use with real funds. It is not there 
 
 The two deploy scripts are in scope for input handling only: they turn environment values into terms and settings that cannot be changed afterwards, so a parsing mistake becomes permanent. Out of scope: tests and everything else in the repository. TBD imports nothing from Surface.
 
-Build: solc 0.8.24, optimizer 200 runs, no via IR (the repository default profile). Dependencies: OpenZeppelin Contracts 5.1.0 (`Clones`, `Initializable`, `Ownable2Step`, `IERC2981`), OpenZeppelin Contracts Upgradeable 5.1.0 (`ERC721Upgradeable`, `ReentrancyGuardUpgradeable`, used for the initializer pattern only), Solady 0.1.26 (`SafeTransferLib`, `LibString`, `Base64`). Runtime size: TBD 19,262 bytes, renderer 5,887 bytes, factory 3,839 bytes, against the 24,576 byte limit.
+Build: solc 0.8.24, optimizer 200 runs, no via IR (the repository default profile). Dependencies: OpenZeppelin Contracts 5.1.0 (`Clones`, `Initializable`, `Ownable2Step`, `IERC2981`), OpenZeppelin Contracts Upgradeable 5.1.0 (`ERC721Upgradeable`, `ReentrancyGuardUpgradeable`, used for the initializer pattern only), Solady 0.1.26 (`SafeTransferLib`, `LibString`, `Base64`). Runtime size: TBD 19,229 bytes, renderer 5,887 bytes, factory 3,839 bytes, against the 24,576 byte limit.
 
 Deployment model: one shared `TBD` implementation, one shared `TBDRenderer` implementation, and one `TBDFactory`. Each project is a pair of EIP-1167 minimal proxy clones, created and initialized in one `create` call. A clone hard codes its implementation, so a project has no upgrade path. The factory owner can point the factory at a new implementation, which only projects created afterwards use.
 
 What changed from the earlier revision and deserves a fresh look: terms used to be `immutable` and set in a constructor. They are now storage, written once in `initialize`. Nothing else writes them, and an invariant checks that after every call.
 
-What changed in this revision: `Terms` lost its `payout` field and `activate` gained a `payout` argument. Each mint path was split into a caller form and a recipient form over one internal function. `exit` was split the same way so `burn` can share its paying half. `openPublic` and the new `setPublicPrice` share one internal price setter. The token now advertises `IERC721Value`.
+What changed in this revision: `Terms` lost its `payout` field and `activate` gained a `payout` argument. Each mint path was split into a caller form and a recipient form over one internal function. `exit` was split the same way so `burn` can share its paying half. `openPublic` and the new `setPublicPrice` share one internal price setter. The token now advertises `IERC721Value`. `lastCall`, `noticeLength`, `MIN_NOTICE`, `lastCalled` and `earliestEnd` were removed. `exitGuarantee`, `MIN_EXIT_GUARANTEE`, `complete`, `completedAt` and `exitsGuaranteedUntil` were added. `streamEnd` is still written in exactly two places: `finalize`, and now `complete`.
 
 ## Roles
 
@@ -39,7 +41,7 @@ What changed in this revision: `Terms` lost its `payout` field and `activate` ga
 | --- | --- | --- |
 | Factory owner | For projects created from now on: choose the implementation they are cloned from, set the fee recipient and rate (at most 10%), pause creation. Hand the role over in two steps | Anything at all in a project that exists: its code, its terms, its fee, its money, its artist. The factory holds no role in any project |
 | Creator | Choose the terms and the named artist, and pay for the `create` call | Choose the fee or the payout address. Anything after `create`. The creator holds no role, cannot activate, and cannot make the project accept ETH |
-| Artist | `activate` once and name the payout address there, point the renderer, freeze the pointer, open the public sale once at or above the floor, move the public price while the sale is open and never below the floor, call `lastCall` once, post notes, change the payout address, hand the role over in two steps | Change any term, mint for free, move a holder's token, touch `held` except through `claim`, extend the stream, close exits with less than `MIN_NOTICE` of warning, price the public sale below the floor at any time, reprice a copy already sold, reopen remint, pause anything |
+| Artist | `activate` once and name the payout address there, point the renderer, freeze the pointer, open the public sale once at or above the floor, move the public price while the sale is open and never below the floor, call `complete` once after the guaranteed window, post notes, change the payout address, hand the role over in two steps | Change any term, mint for free, move a holder's token, touch `held` except through `claim`, extend the stream, close exits before `exitGuarantee` has passed, price the public sale below the floor at any time, reprice a copy already sold, reopen remint, pause anything |
 | Holder of an early copy | `exit` or `burn` while streaming, `refund` or `burn` after a failed raise, transfer freely | Be paid anything for a public copy, or for any copy after the stream ends. Burn during the raise |
 | Holder of any copy | `burn` it once the raise is settled. It pays exactly `valueOf`, which can be zero | Burn a copy they do not own, even with approval |
 | Anyone | `mint`, `remint`, `mintPublic` and their recipient forms, `finalize`, `claim` (pays the payout address), `claimFee` (pays the fee recipient), `refundBatch` (pays current owners) | Redirect any payout. Mint a copy to someone without paying its full price |
@@ -70,7 +72,8 @@ The review's frame, and the right one for this contract: not "is the ledger corr
 | --- | --- | --- |
 | The named artist consented | `mint` and `finalize` revert with `NotActivated` until the artist calls `activate` | Any path that puts ETH in, or sets `finalized`, while `windowEnd == 0` |
 | The window is its full length | `activate` sets the start to the later of the scheduled start and now | Any path to a window shorter than `windowLength`, or a second activation |
-| Exits cannot close without warning | `initialize` rejects `noticeLength < MIN_NOTICE` (7 days). `lastCall` sets the end to now plus the notice, only if earlier | Any path where `streamEnd` moves to less than `noticeLength` after a `lastCall`, or moves without one |
+| Exits stay open for a fixed, known time | `initialize` rejects `exitGuarantee` under `MIN_EXIT_GUARANTEE` (7 days) or over `streamLength`. `complete` is the only call that can move `streamEnd`, and it reverts until `streamStart + exitGuarantee` | Any path where `streamEnd` ends up below `streamStart + exitGuarantee`, or moves other than through `complete` |
+| Marking the work done never touches the art, and the art never ends exits | `complete` reads and writes no renderer state. No renderer or art call writes `streamEnd` | Any art call that changes money, or any way `complete` changes what a copy shows |
 | The artist chose the payout address | `Terms` has no payout. `initialize` sets it to the artist. `activate(payout)` sets it, zero meaning the caller, who is the artist | Any way for the creator, the factory or its owner to set `payout`, or any ETH accepted before the artist has named it |
 | The public sale does not undercut early collectors | `initialize` rejects `minPublicPrice < earlyPrice`. One internal setter writes `publicPrice`, from `openPublic` and from `setPublicPrice`, and rejects a price below the floor | Any public mint below `earlyPrice`. Any write to `publicPrice` that skips the floor check |
 | Nobody pays a price they did not send | Every mint requires `msg.value` to equal the current price times the quantity | A public mint that succeeds at a price other than the one its sender paid per copy |
@@ -78,7 +81,7 @@ The review's frame, and the right one for this contract: not "is the ledger corr
 | `burn` pays exactly `valueOf` | `burn` computes the same value `valueOf` returns and routes to the refund or exit code, or destroys the copy when the value is zero | Any state where `burn` pays more or less than `valueOf`, pays for a public copy, or destroys a copy while its price is still unsettled |
 | The artist cannot take what holders can exit for | The residual ledger, below | The six step argument |
 
-Not promised, and documented as such: the full nominal stream. The artist can call `lastCall` in the block of finalize. Holders then have exactly `noticeLength` on the unchanged curve. `earliestEnd()` exposes that date.
+Not promised, and documented as such: the full nominal stream, or any warning before it ends. Once the guarantee has passed the artist can call `complete` and exits end in that block. `exitsGuaranteedUntil()` exposes the date before which that is impossible. The contract does not check that any work exists when `complete` is called.
 
 ## External calls
 
@@ -93,7 +96,7 @@ The factory's `create` calls `initialize` on the two clones it has just made, an
 
 `mint`, `remint`, `mintPublic` and their recipient forms use `_mint`, not `_safeMint`, so they make no callback, to the caller or to the recipient. `finalize` makes no external call at all: the fee is booked, not sent.
 
-Functions without `nonReentrant` are the ones that send no ETH and take none: `finalize`, `lastCall`, `openPublic`, `setPublicPrice`, `activate`, the art and role setters, `note`, and the inherited ERC721 transfers and approvals. A callback can therefore transfer other tokens mid payout. That is safe because a transfer changes no ledger value, and there is a test for it.
+Functions without `nonReentrant` are the ones that send no ETH and take none: `finalize`, `complete`, `openPublic`, `setPublicPrice`, `activate`, the art and role setters, `note`, and the inherited ERC721 transfers and approvals. A callback can therefore transfer other tokens mid payout. That is safe because a transfer changes no ledger value, and there is a test for it.
 
 ## The one argument that carries the money
 
@@ -117,7 +120,7 @@ Each is checked after every step of random action sequences, against an independ
 3. `exitValue()` is one number for every early copy, never rises, never exceeds `lockedPerToken`, and is zero outside the stream
 4. A token pays out once, only by being burned. A transfer changes no ledger value
 5. Live supply never exceeds `cap`. Live early copies never exceed early copies sold. The public price is never below the floor, through any number of changes
-6. `streamEnd` moves at most once, only earlier
+6. `streamEnd` moves at most once, only earlier, and never to before `streamStart + exitGuarantee`. `complete` is tried inside the guaranteed window on every draw there and must be refused every time. `completedAt` is never before the guarantee date and never set on an unfunded project
 7. After the end, everything in `held` is claimable. Nothing strands
 8. A failed raise pays the artist and the fee recipient nothing, ever
 9. Public proceeds never count toward holder claims. The fee per public copy is exactly the current public price times the fee rate, rounded down, and zero until the sale opens. The public price and that fee equal the model's after every call
@@ -147,7 +150,7 @@ All numbers are from the session that built this. Commands run from `contracts/`
 
 The mutation run on this revision. All 354 mutants were run on the code as it stood before two files were reformatted with the CI toolchain's formatter, a whitespace only change. Every mutant's pattern was then checked against the reformatted source. One pattern needed rewriting, and that mutant and the nine other reentrancy guard mutants were run again on the final source, all killed. The script now tries one targeted test file first, in sparse compile mode, then every unit suite, then the invariant suites, so a full run takes about 50 minutes on two cores instead of several hours.
 
-The six invariant suites differ in terms: the issue fixture already funded; the same fixture from an open window; a project created through a real factory that starts before the artist has activated, with a scheduled start two days out; an uncapped window with no fee, the shortest notice allowed, an odd stream length and an awkward price; an edition that is entirely early with a wallet limit, a 2.5% fee on a 10,001 wei price and a notice longer than the stream; and a raise that fails.
+The six invariant suites differ in terms: the issue fixture already funded; the same fixture from an open window; a project created through a real factory that starts before the artist has activated, with a scheduled start two days out; an uncapped window with no fee, the shortest guarantee allowed, an odd stream length and an awkward price; an edition that is entirely early with a wallet limit, a 2.5% fee on a 10,001 wei price and a guarantee as long as the stream, so `complete` can never end it early; and a raise that fails.
 
 Skipped or weaker than it sounds:
 
@@ -192,7 +195,7 @@ These are call costs read from test traces plus the 21,000 base. Inside a test m
 | Medium, strict equality | `claim`: `amount == 0` | Same |
 | Medium, strict equality | `finalize`, `state` and the early mint: `windowEnd == 0` | Intended. It is the "not activated" signal. `windowEnd` is written once, by `activate`, to a start plus a nonzero length. Three findings. The early mint's was not listed before because the check sat in an external function |
 | Medium, unused return | Renderer `tokenURI` calls `token.ownerOf(id)` | Intended. The call is an existence check that reverts for a missing token |
-| Low, timestamp | Window, stream and notice comparisons | By design. A validator's few seconds of drift move an exit value by a few seconds of stream |
+| Low, timestamp | Window, stream and guarantee comparisons | By design. A validator's few seconds of drift move an exit value by a few seconds of stream |
 | Low, missing zero check | `setRenderer`, `transferArtist`, the starting renderer in `initialize` | Intended. Zero means the onchain fallback, and cancel the handover |
 | Low, missing zero check | `activate`: the resolved payout | False positive. A zero argument is replaced by the caller before it is stored |
 
@@ -211,7 +214,7 @@ The contract review on pull request #449, at commit `ebe50f9`. Each was a real g
 | Finding | What was wrong | Fix |
 | --- | --- | --- |
 | No artist consent | Anyone could deploy a project naming a real artist, with their own payout address, and it accepted ETH with no action from that artist | `activate()`, artist only, once. `mint` and `finalize` revert before it. A late activation opens a full window. The deploy script never activates |
-| The exit window was not a commitment | `lastCall` could be called in the block of finalize, and `noticeLength` could be zero. In fixture B that moved 0.582 ETH to the artist at once instead of 0.24 | `MIN_NOTICE` of 7 days, enforced in the constructor. `earliestEnd()` view. The deploy script requires the notice and has no default |
+| The exit window was not a commitment | `lastCall` could be called in the block of finalize, and `noticeLength` could be zero. In fixture B that moved 0.582 ETH to the artist at once instead of 0.24 | First fixed with `MIN_NOTICE` of 7 days. Since replaced: there is no `lastCall`. `exitGuarantee`, at least 7 days and required by the deploy script with no default, is the commitment, and `complete` cannot run inside it. The case the review found is still impossible |
 | The early price was not protected | `minPublicPrice` could be below `earlyPrice` | Constructor requires `minPublicPrice >= earlyPrice` |
 | Permanence was ambiguous | `freeze` fixed a pointer and `lock` fixed the stock renderer's inputs, under names that suggested either was final. The pointer could be frozen onto an address with no code. Clearing the artwork erased any sign it had been published | `freezeRenderer` and `lockArtwork`, with `rendererFrozen` and `artworkLocked`. `freezeRenderer` needs code at the renderer. `lockArtwork` needs an artwork. `firstPublishedAt` is set once and never cleared |
 | Deploy input could wrap | The script cast environment values to uint64 and uint16 before validation. An advance of 69536 bps deployed as 4000 | Checked casts that revert. Tests run the real environment parsing. The script prints the resolved terms before sending and verifies the deployed state after |
@@ -228,6 +231,7 @@ Not a finding. A product decision, made after the review.
 | Draft ERC-8060, `IERC721Value` | The owner's Shapes token already exposes `valueOf` and `burn` under this interface. TBD had `valueOf` with the same meaning and no `burn`. One interface lets any client treat both as a token with a redeemable floor | `burn(tokenId)`, holder only, pays exactly `valueOf`. Interface id `0x88495fe7` advertised. Refused before finalize, where the draft's zero value burn would strand the copy's price |
 | The public price can be changed | It was set once at opening. An artist who misjudged it had no way to correct it except never selling the rest | `setPublicPrice`, artist only, only while the sale is open, never below `minPublicPrice`. The fee per copy follows the price. Exact payment protects a buyer whose mint lands after a change |
 | The artist names the payout in `activate` | The creator chose the initial payout, and `activate()` took no arguments. An artist who activated without reading it consented to someone else's address | `Terms` has no `payout`. `activate(payout)` sets it, zero meaning the artist. It replaces any earlier `setPayout` |
+| Last call replaced by a guaranteed window and `complete()` | The owner's rule: the exit is for the wait, not a refund for someone who has seen the work and does not like it. Last call left exits open for the notice after the artist announced the end. And the stream length is meant to be the creator's one number, as on Founding Patron | `exitGuarantee` is a term, at least 7 days and at most the stream. `complete()` is artist only, once, refused inside the guarantee, and ends the stream in its block. It is its own call and touches no art. Both dates a collector needs are fixed when the raise is funded. Fixtures A, B and C keep every number: completing on the day the old notice ran out gives the same result to the wei |
 | The fee now applies to the public sale too | A fee on early copies only was easy to avoid: an early limit of one copy and a large cap paid a fee on one copy. It also meant the fee recipient earned on the raise and not on the project | `openPublic` fixes `publicFeePerToken` at the project's rate. `mintPublic` books it in `feeOwed` and credits the rest to `publicProceeds`. Holder escrow is untouched |
 | The fee rate is capped | The fee is set outside the artist's hands | `initialize` rejects `feeBps` above `MAX_FEE_BPS`, 10%. The factory enforces the same cap on its own setting |
 | A factory, with a replaceable implementation | Nothing onchain announced a new project, so PND could neither discover one nor tell its own from a copy with another fee recipient. The owner also wanted a way to ship a fixed or improved implementation without touching live projects | `TBDFactory`. Projects became minimal proxy clones, terms moved from `immutable` to storage written once in `initialize`. The owner can repoint the factory. Live projects cannot be changed by anyone |
@@ -240,11 +244,11 @@ Recorded so a reviewer can see which classes of mistake already turned up.
 | --- | --- | --- |
 | Self review of `finalize` | An unbounded `streamLength` could overflow the stream end, so `finalize` would revert forever. A raise that cannot finalize can never refund | Window and stream bounded to 100 years, price to uint128 |
 | Walking every accepted set of terms through `finalize` | In uncapped mode an unbounded `publicAllotment` could overflow the cap at finalize, with the same result | Allotment bounded to uint128 |
-| Self review of `lastCall` | A very large `noticeLength` overflowed a uint64 addition and made `lastCall` revert | The sum is done in uint256 |
+| Self review of `lastCall` | A very large `noticeLength` overflowed a uint64 addition and made `lastCall` revert | Fixed then. The function no longer exists. `complete` adds `streamStart` and `exitGuarantee` in uint256, and `exitGuarantee` is bounded by `streamLength` |
 | Mutation run | Two guards in `exitValue` and `openSpots` could never change a result, because `streamEnd` is zero until a successful finalize | Removed, with a comment and a test |
 | Mutation run | The renderer's image only branch of `published` had no test | Test added |
 | CI | The node lifecycle script assumed an unpinned block keeps the previous timestamp. Foundry 1.11 advances it | Every time sensitive block is pinned |
-| Mutation run, this revision | A `lastCalled` check in the new `earliestEnd` view could never change its result, because after `lastCall` the end is already at most the call time plus the notice | Removed, with a comment |
+| Mutation run, earlier revision | A `lastCalled` check in the `earliestEnd` view could never change its result | Removed then. The view no longer exists |
 | Deep invariant run, this revision | The test handler tried to mint between activation and a scheduled start, which the contract rightly refuses. A harness bug, not a contract bug. The CI seed did not reach it. The longer local run did | The handler waits for the window |
 
 ## Known limits and accepted risks
@@ -255,7 +259,10 @@ These are properties of the design, not bugs. Each is a decision recorded in iss
 * The factory owner chooses the implementation for future projects. A bad or hostile implementation would harm every project created after it, and none created before. `implementationOf` makes the choice visible. It does not make it safe
 * Anyone can clone the implementation outside the factory, with any fee and any terms the contract accepts. Such a project behaves the same and is not one the factory knows. Trust `isProject`, not the look of the contract
 * A new implementation must take the same `initialize(Terms, address)` call. A change to the shape of the terms needs a new factory
-* The stream length is nominal. The artist can call `lastCall` at any time after finalize, including at once, and holders then have `noticeLength` to exit, at least 7 days. A project should be read by both numbers
+* The stream length is nominal. Once `exitGuarantee` has passed the artist can call `complete` at any time and exits end in that block, with no notice. A collector who is not watching has only the guarantee to rely on. A project should be read by both numbers
+* `complete` needs no artwork. An artist can call it the moment the guarantee lapses with nothing made and take the rest of the escrow. The guarantee bounds that, it does not prevent it. At the 7 day floor a holder who leaves on the last guaranteed day gets 98.1% of the locked part on a 365 day stream
+* Exits ending at `complete` and not some days later is the owner's product decision, not an oversight. It trades a warning for the rule that nobody exits after seeing the work
+* `exitGuarantee` cannot exceed `streamLength`, so no project can have a stream shorter than 7 days
 * Activation proves the artist accepted the terms and the renderer that were in place, and chose the payout. It does not prove the terms are good, and the artist can change the payout and the renderer afterwards
 * `activate(payout)` commits the artist's signature to the payout address and to nothing else. The terms are not in the call, so reviewing them first is on the artist and the interface. `activate(0)` pays the artist address and discards any payout set earlier with `setPayout`
 * The wallet limit counts the receiving address. Anyone can use up an address's allowance by buying copies for it at full price. The copies are then that address's to exit or sell
@@ -270,7 +277,7 @@ These are properties of the design, not bugs. Each is a decision recorded in iss
 * The fee covers sales through this contract only. An artist can set the cap equal to the early limit and sell further copies from another contract
 * With remints or exits, token ids can exceed `cap`. `cap` bounds live supply, not ids
 * `exit` and `burn` are holder only. An approved operator cannot exit on a holder's behalf, so a token held by a contract can only exit if that contract can make the call. A copy in a market's escrow cannot be exited by its seller until it comes back
-* There is no way for the artist to give up the role. Losing the artist key freezes art changes, the public sale and `lastCall`. It does not freeze money: `claim` is permissionless and exits keep working
+* There is no way for the artist to give up the role. Losing the artist key freezes art changes, the public sale and `complete`, so the stream then always runs its full length. It does not freeze money: `claim` is permissionless and exits keep working
 * ETH forced into the contract outside its functions is not tracked and cannot be withdrawn
 * `freezeRenderer` fixes which contract answers, not what it answers. A token frozen onto a renderer that still has setters is not permanent, and the token cannot check this. With the stock renderer, permanence needs `lockArtwork` too, and then holds only as far as the media URIs are themselves permanent
 * The stock renderer can return to the project card if the artist clears both media fields before `lockArtwork`. `firstPublishedAt` still records the first publication
@@ -280,7 +287,7 @@ These are properties of the design, not bugs. Each is a decision recorded in iss
 
 1. The six step argument above. Try to break step 4 or find a seventh write to `held`
 2. Rounding in `exitValue()` at the edges: the first and last second, a one wei locked part, a stream of a few seconds
-3. `lastCall` and `streamEnd`: any path where the end moves later, moves twice, or where an exit pays after it
+3. `complete` and `streamEnd`: any path where the end moves later, moves twice, moves to before `streamStart + exitGuarantee`, or where an exit pays after it. Check the boundary second on both sides, and a project whose guarantee equals its stream
 4. The early versus public split by id: any path that mints an early copy at or above `firstPublicId`, or a public copy below it
 5. `refundBatch`: effects and payouts interleave inside the loop under one reentrancy lock
 6. `initialize` validation: any accepted set of terms under which `finalize` can revert, since a raise that cannot finalize can never refund
@@ -303,7 +310,7 @@ The mechanism follows FundingWorks v1 by TokenWorks as deployed in the Founding 
 | Stream pushed to the creator inside every burn and remint, tracked by a checkpoint | Artist pulls a residual. No checkpoint and no settle ordering |
 | Fee pushed at finalize and remint | Fee booked and pulled |
 | Rounding dust swept after the stream | No dust. The residual absorbs it |
-| No delivery event | `lastCall` with a notice of at least 7 days, a public sale, and an art lifecycle that never moves money |
+| No delivery event. The stream always runs its full length | `complete()`, the artist's own mark that the work is done, which ends the stream once a guaranteed window has passed. A public sale, and an art lifecycle that never moves money |
 | The creator deploys one contract | Anyone can create a project through a factory. The artist must activate |
 | Constructor and immutables | Minimal proxy clones, terms in storage written once |
 | Allowlist mint, pause, surrender, redemption contracts, mutable name and description | Removed |
@@ -324,6 +331,6 @@ No live deployment has been made or requested.
 ## Decisions still open for the owner
 
 * The royalty rate for the first real project. On a market that enforces ERC2981 it is a real cost on every resale, and an early copy only trades when the price after the royalty and the market's fee beats its exit value
-* The notice floor. It is 7 days, one constant, `MIN_NOTICE`. The review called 7 a recommendation, not a settled number. The author's suggestion is to keep 7 in the contract and default to 14 when creating a project
+* The default guarantee when creating a project. The contract's floor is 7 days, one constant, `MIN_EXIT_GUARANTEE`. The author's suggestion is to prefill 30 days in the create flow. Nothing in the contract depends on the answer
 
-Settled, and recorded above: the factory owner and no timelock, the fee recipient and rate, a public price that can be changed, and the payout named in `activate`.
+Settled, and recorded above: the factory owner and no timelock, the fee recipient and rate, a public price that can be changed, the payout named in `activate`, and exits that end when the artist calls `complete`, behind a guaranteed window of at least 7 days.

@@ -28,9 +28,9 @@ TBD does not depend on Surface. Each project is a standalone ERC721 with no admi
 
 ## The deal, from each side
 
-Artist: set an early price, a minimum, an edition size and a stream length. Nothing opens until you activate the project yourself. If the minimum is met you can claim the advance at once and the rest streams to you. Publish whenever. When you are done, call last call, and after the notice period what is left is yours. Nobody can make you show work or hit a date.
+Artist: set an early price, a minimum, an edition size and a stream length. Nothing opens until you activate the project yourself. If the minimum is met you can claim the advance at once and the rest streams to you. Publish whenever. When the work is done, call `complete`: exits end on the spot and what is left is yours. You cannot call it inside the guaranteed window you chose at the start. Nobody can make you show work or hit a date.
 
-Collector: pay the early price for a numbered copy. If the raise falls short you get everything back. After that you can burn the token for whatever has not streamed, until the stream ends. The token is the artwork when it arrives.
+Collector: pay the early price for a numbered copy. If the raise falls short you get everything back. After that you can burn the token for whatever has not streamed, until the stream ends or the artist marks the work as done, whichever comes first. You are certain of that exit for the guaranteed window, whatever the artist does. The exit is for the wait, not for judging the result. The token is the artwork when it arrives.
 
 ## What a collector can rely on at mint
 
@@ -41,16 +41,16 @@ These hold for every project, whatever its terms. They are enforced when the pro
 | The artist agreed to this project | No ETH is accepted until the named artist calls `activate` |
 | The artist chose where the money goes | Whoever creates a project cannot set the payout address. The artist names it in `activate(payout)` |
 | A failed raise refunds in full | `refund` pays the whole early price |
-| Exits cannot be closed without warning | `noticeLength` is at least 7 days. `lastCall` can never end exits sooner than that after it is called |
+| Exits stay open for a known, fixed time | `exitGuarantee` is at least 7 days. `complete` is refused until that long after the stream starts, and nothing else can end exits before the stream runs out |
 | The public sale will not undercut the early price | `minPublicPrice` is at least `earlyPrice`, and the public price can never be set below it, at opening or later |
 | Nobody pays a price they did not send | Every mint takes the exact price or reverts, so a price change that lands first refuses the mint instead of overcharging |
 | Terms never change | Every term is written once, when the project is created. There is no setter |
 | The code never changes | A project is a minimal proxy that hard codes its implementation. Nobody can swap it, the factory owner included |
 | The artist cannot take what holders can still exit for | `claimable` is computed after holders, always |
 
-What a collector cannot rely on: that the stream runs its full nominal length. The artist can call `lastCall` in the same block the raise is funded. Exits then stay open for exactly `noticeLength` on the unchanged curve. So the honest way to read a project is two numbers, not one: the nominal `streamLength`, and the earliest possible end of exits, which is `noticeLength` after funding. `earliestEnd()` returns the earliest possible end as things stand right now.
+What a collector cannot rely on: that the stream runs its full nominal length. Once the guaranteed window has passed, the artist can call `complete` and exits end in that block, with no notice. So a project is read as two dates, both fixed when the raise is funded and neither movable by anyone: exits are certain until `exitsGuaranteedUntil()`, and they end no later than the stream does. Between the two, they end when the artist says the work is done.
 
-Worked example with the fixture terms (price 0.05, advance 40%, fee 3%, 12 early copies, 0.6 ETH raised): the artist can claim 0.24 at once. With a 365 day stream and a 14 day notice, a last call made at once leaves every holder 14 days to exit for at least 96% of the locked part. With no floor on the notice, the same call would have moved 0.582 to the artist in one block with no chance to respond. That case is no longer possible.
+Worked example with the fixture terms (price 0.05, advance 40%, fee 3%, 12 early copies, 0.6 ETH raised): the artist can claim 0.24 at once. With a 365 day stream and a 30 day guarantee, every holder has 30 days in which the exit is certain, and on the last of them it still pays 91.8% of the locked part. At the contract's floor, 7 days, the last day pays 98.1%. An artist who calls `complete` the moment the guarantee lapses, with nothing to show, takes the rest. That is the trust a collector extends, and the guarantee is the size of the window they have to change their mind.
 
 ## Terms
 
@@ -66,7 +66,7 @@ Every term is fixed when the project is created and can never change.
 | `streamLength` | Seconds over which the locked part streams |
 | `advanceBps` | Share of the price the artist can claim at once |
 | `feeBps`, `feeRecipient` | Share of every primary sale booked as a fee: each early copy at a successful finalize, each remint, each public copy as it sells. At most 10% (`MAX_FEE_BPS`). Zero allowed |
-| `noticeLength` | Seconds between `lastCall` and the end of exits. At least 7 days (`MIN_NOTICE`) |
+| `exitGuarantee` | Seconds after the stream starts during which exits cannot be closed. At least 7 days (`MIN_EXIT_GUARANTEE`), at most `streamLength`. Equal to `streamLength` means exits can never end early |
 | `minPublicPrice` | Floor for the public sale price. At least `earlyPrice`. Equal keeps the artist free to price the public sale the same. Higher promises early collectors a discount |
 | `maxPerAddress` | Lifetime primary mints per receiving address across every mint path. Zero means no limit |
 | `royaltyBps` | EIP2981 rate. The receiver follows the payout address |
@@ -84,8 +84,8 @@ Per early copy: `advance = price * advanceBps / 10000`, `fee = price * feeBps / 
 | Open | The later of the scheduled start and `activate` | `mint`, `mintTo` |
 | Closed | The window passes, or a capped early limit sells out | `finalize` |
 | Failed | `finalize` with fewer than `minCopies` | `refund` or `burn` for the full price |
-| Streaming | `finalize` with enough copies | `exit`, `burn`, `remint`, `claim`, `lastCall`, `openPublic`, `setPublicPrice`, `mintPublic` |
-| Ended | The stream runs out, or the notice after `lastCall` runs out | `claim`, `burn` for nothing, `openPublic`, `setPublicPrice`, `mintPublic` |
+| Streaming | `finalize` with enough copies | `exit`, `burn`, `remint`, `claim`, `complete` once the guarantee has passed, `openPublic`, `setPublicPrice`, `mintPublic` |
+| Ended | The stream runs out, or the artist calls `complete` | `claim`, `burn` for nothing, `openPublic`, `setPublicPrice`, `mintPublic` |
 
 `remint` and `mintPublic` each have a recipient form too, `remintTo` and `mintPublicTo`. See [Buying for someone else](#buying-for-someone-else).
 
@@ -158,13 +158,19 @@ Three things to know:
 
 ## Ending the stream
 
-The stream ends one of two ways. It runs out at `streamStart + streamLength`. Or the artist calls `lastCall`, once, which moves the end to now plus `noticeLength` if that is earlier. Exits stay open on the same curve until the end. After it, everything left in escrow is the artist's.
+The stream ends one of two ways. It runs out at `streamStart + streamLength`. Or the artist calls `complete`, which ends it in that block. After it, everything left in escrow is the artist's.
 
-`lastCall` can shorten the stream and never extend it. The notice is at least 7 days, so the soonest exits can ever close is 7 days after the call. If less than the notice is left when it is called, the stream just runs out on its original date. If the whole stream is shorter than the notice, `lastCall` changes nothing.
+`complete()` is the artist saying the work is done. It is its own call. It reads nothing from the renderer and changes nothing about the art, so publishing an image, swapping a renderer or locking the artwork never ends exits by accident, and ending exits never touches the art.
 
-`lastCall` is not tied to the artwork. The artist can call it before or after publishing. There is no delivery deadline and no required update.
+* Artist only, once, never undone. `completedAt` records the moment
+* Refused until `exitGuarantee` has passed since the stream started (`ExitsGuaranteed`). `exitsGuaranteedUntil()` gives that date
+* If the stream is still running it ends now: exits and remint close. It can only shorten the stream, never extend it
+* After the stream has already run out it is only a marker and moves nothing
+* It needs no artwork. The contract cannot tell real work from none, which is why the guarantee exists
 
-No art action moves money. Setting or revising the artwork, opening the public sale and the two locks are separate calls, and none of them touches the escrow.
+Why exits end at `complete` and not later: the exit protects a collector while they wait for work that does not exist yet. It is not a review period for work that does. An artist who wants no one leaving after seeing the piece calls `complete` before or as they publish. An artist who publishes and does not call it leaves exits open until the stream runs out.
+
+There is no delivery deadline and no required update.
 
 ## Public sale
 
@@ -184,7 +190,7 @@ Opening the public sale:
 
 * Live supply is live early copies plus public copies. It never exceeds `cap`
 * Open remint spots are early copies sold in the window minus live early copies, while remint is open. Unsold early capacity never becomes a remint spot
-* Remint closes when the public sale opens, when `lastCall` is called, or when the stream ends
+* Remint closes when the public sale opens or when the stream ends, which `complete` can bring forward
 * Public capacity is `cap` minus live supply. An exit or a burn after the public sale opens frees a public slot, whichever kind of copy it was
 * Ids start at 1 and only go up. A burned id is never used again, so with remints or exits the highest id can exceed `cap`
 * Every id below the first public id is an early copy. `isEarly(id)` reads this onchain
@@ -261,7 +267,8 @@ Notes keep working after both locks.
 ## What the contract does not do
 
 * It cannot force delivery. A collector's protection is the exit, and it shrinks with time
-* It does not guarantee the full stream length. The artist can end the stream early with `lastCall`. The guarantee is the notice, at least 7 days
+* It does not guarantee the full stream length. The artist can end the stream with `complete` once the guaranteed window has passed, with no notice. The guarantee is that window, at least 7 days, fixed at creation
+* It does not check that anything was made before `complete` is called
 * It does not stop a creator from choosing odd terms. Activation means the artist accepted them, not that they are good
 * It does not stop an artist from selling more copies somewhere else, outside this contract and its fee
 * The wallet limit is per receiving address and does not stop someone using many addresses. Anyone can use up an address's allowance by buying copies for it at full price
@@ -335,7 +342,7 @@ TBD_NAME="Future Work" TBD_SYMBOL=FUTURE \
 TBD_ARTIST="$ARTIST" \
 TBD_EARLY_PRICE=50000000000000000 TBD_MIN_PUBLIC_PRICE=100000000000000000 \
 TBD_MIN_COPIES=10 TBD_EARLY_LIMIT=20 TBD_CAP=30 \
-TBD_WINDOW_LENGTH=604800 TBD_STREAM_LENGTH=31536000 TBD_NOTICE_LENGTH=1209600 \
+TBD_WINDOW_LENGTH=604800 TBD_STREAM_LENGTH=31536000 TBD_EXIT_GUARANTEE=2592000 \
 TBD_ADVANCE_BPS=4000 TBD_ROYALTY_BPS="$ROYALTY_BPS" \
 forge script script/DeployTBD.s.sol --rpc-url https://sepolia.gateway.tenderly.co --account ripe0x --broadcast
 ```
@@ -344,7 +351,7 @@ forge script script/DeployTBD.s.sol --rpc-url https://sepolia.gateway.tenderly.c
 
 What the script does:
 
-1. Reads every term from the environment, and the fee from the factory. A value that does not fit its type stops the script. It is never cut down to a different valid term. `TBD_NOTICE_LENGTH` is required. A fee in the environment is ignored
+1. Reads every term from the environment, and the fee from the factory. A value that does not fit its type stops the script. It is never cut down to a different valid term. `TBD_EXIT_GUARANTEE` is required. A fee in the environment is ignored
 2. Prints the resolved terms and the fee before sending anything
 3. Calls `create` on the factory: one transaction for the token and its renderer, already wired
 4. Reads the project back and compares every term with what was asked for, checks the payout is still the artist, and checks the factory knows it

@@ -204,7 +204,9 @@ contract TBD is ERC721Upgradeable, ReentrancyGuardUpgradeable, IERC2981, IERC721
         __ERC721_init(t.name, t.symbol);
         __ReentrancyGuard_init();
         if (t.artist == address(0)) revert ZeroAddress();
-        if (t.earlyPrice == 0 || t.minCopies == 0 || t.windowLength == 0 || t.streamLength == 0) revert InvalidTerms();
+        // A zero stream needs no check of its own: the guarantee below is at
+        // least `MIN_EXIT_GUARANTEE` and at most the stream.
+        if (t.earlyPrice == 0 || t.minCopies == 0 || t.windowLength == 0) revert InvalidTerms();
         // Bounds that keep the stream math and every timestamp overflow free.
         if (t.earlyPrice > type(uint128).max) revert InvalidTerms();
         if (t.windowLength > MAX_LENGTH || t.streamLength > MAX_LENGTH) revert InvalidTerms();
