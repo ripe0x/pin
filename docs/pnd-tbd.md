@@ -312,12 +312,71 @@ Settled for mainnet (December 28, 2026):
 | Fee recipient | `0xea194A186EBe76A84E2B2027f5f23F81939c05AD` |
 | Fee | 3% (`300` bps) on every primary sale |
 | Exit grace | 3 days (`259200` seconds) after the artist calls `complete` |
+| Exit grace bounds | 1 to 30 days, in the token and mirrored in the factory. Widening them takes a new implementation and a new factory |
 | Timelock | None. The owner is a single address and its settings apply to the next project created |
 | Royalty | Not a factory setting. Each project sets its own `royaltyBps` |
 
+### The Sepolia rehearsal
+
+One script runs the whole rehearsal in steps: `contracts/script/tbd-sepolia-rehearsal.sh`. It goes through the real deploy scripts with real signatures, uses seven different addresses, checks every result against chain state and stops on the first difference. It refuses mainnet.
+
+You need Foundry, `jq`, `python3`, and the `ripe0x` keystore holding about 0.15 Sepolia ETH. The script asks for the keystore password each time the owner signs: once to fund, once for the factory, once for the grace, three times on day two. Most of the test ETH comes back in the last step.
+
+Day one, about half an hour. Run these in order from the repository root:
+
+```bash
+bash contracts/script/tbd-sepolia-rehearsal.sh wallets
+bash contracts/script/tbd-sepolia-rehearsal.sh fund
+bash contracts/script/tbd-sepolia-rehearsal.sh factory
+bash contracts/script/tbd-sepolia-rehearsal.sh grace
+bash contracts/script/tbd-sepolia-rehearsal.sh create
+bash contracts/script/tbd-sepolia-rehearsal.sh activate
+bash contracts/script/tbd-sepolia-rehearsal.sh mint
+```
+
+Then wait 15 minutes for the mint window to close, and:
+
+```bash
+bash contracts/script/tbd-sepolia-rehearsal.sh finalize
+bash contracts/script/tbd-sepolia-rehearsal.sh stream
+bash contracts/script/tbd-sepolia-rehearsal.sh complete
+```
+
+Day two, at least 24 hours after `complete`:
+
+```bash
+bash contracts/script/tbd-sepolia-rehearsal.sh after
+bash contracts/script/tbd-sepolia-rehearsal.sh settings
+bash contracts/script/tbd-sepolia-rehearsal.sh sweep
+```
+
+| Step | What it proves |
+| --- | --- |
+| `wallets` | Makes throwaway keystores for a creator, an artist, a payout address and two collectors. Test ETH only |
+| `fund` | The owner sends test ETH to the creator, who passes it on |
+| `factory` | The two implementations and the factory deploy through `DeployTBDFactory.s.sol` with the mainnet settings: owner, fee recipient, 3%, three days |
+| `grace` | Only the owner can set the exit grace, and only inside its bounds. Sets one day, the shortest allowed, so day two can happen tomorrow |
+| `create` | A third party creates two projects for the artist through `DeployTBD.s.sol`. Each carries the factory's fee and grace, is inactive, and gives its creator no role |
+| `activate` | The artist activates both and names the payout |
+| `mint` | Early copies, one bought for someone else and counted against the recipient |
+| `finalize` | One project is funded: fee booked, stream starts, the advance reaches the payout to the wei. The other fails and refunds in full through `burn` |
+| `stream` | An exit and a paid `burn` pay exactly the unstreamed part. A remint fills the open spot. A note and an artwork are set |
+| `complete` | Only the artist can mark the work done. Exits stay open for the grace |
+| `after` | Exits are closed. The payout gets the rest, the fee recipient gets the fee, the public sale opens, the price moves, a copy burns for nothing, the artwork and renderer lock, and nothing is left in the contract |
+| `settings` | The owner puts the grace back to three days and the project that exists keeps its one day. Pause and resume |
+| `sweep` | The throwaway wallets send what is left back to the owner |
+
+`bash contracts/script/tbd-sepolia-rehearsal.sh status` shows the addresses, what has run and when exits end. Everything is logged to `~/.tbd-sepolia-rehearsal/log.txt`.
+
+A step that already ran sends nothing when run again. A step that stopped half way, for instance on a dropped connection, can be run again: every receipt is kept, so it sends only what is left and repeats every check. `finalize` and `after` send nothing until their time has come, and say how long is left.
+
+With `ETHERSCAN_API_KEY` set, the `factory` step also verifies the three contracts. Without it, use the commands under "Verify the source" below.
+
+The same script runs against a local node in CI (`contracts/script/test/tbd-rehearsal-anvil.sh`), with time moved forward where Sepolia makes you wait and with steps killed half way and run again.
+
 ### Once: the factory
 
-The Sepolia rehearsal:
+On Sepolia the rehearsal script above does this. By hand it is:
 
 ```bash
 cd contracts
