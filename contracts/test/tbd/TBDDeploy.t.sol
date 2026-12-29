@@ -39,7 +39,7 @@ contract TBDDeployTest is TBDBase {
         _set(prefix, "MIN_COPIES", "10");
         _set(prefix, "WINDOW_LENGTH", "604800");
         _set(prefix, "STREAM_LENGTH", "31536000");
-        _set(prefix, "NOTICE_LENGTH", "1209600");
+        _set(prefix, "EXIT_GUARANTEE", "1209600");
         _set(prefix, "ADVANCE_BPS", "4000");
     }
 
@@ -150,7 +150,7 @@ contract TBDDeployTest is TBDBase {
         assertEq(t.windowStart, 1_900_000_000);
         assertEq(t.windowLength, 7 days);
         assertEq(t.streamLength, 365 days);
-        assertEq(t.noticeLength, 14 days);
+        assertEq(t.exitGuarantee, 14 days);
         assertEq(t.advanceBps, 4000);
         assertEq(t.feeBps, 300);
         assertEq(t.royaltyBps, 500);
@@ -165,7 +165,7 @@ contract TBDDeployTest is TBDBase {
         assertEq(token.scheduledStart(), 1_900_000_000);
         assertEq(token.windowLength(), 7 days);
         assertEq(token.streamLength(), 365 days);
-        assertEq(token.noticeLength(), 14 days);
+        assertEq(token.exitGuarantee(), 14 days);
         assertEq(token.advanceBps(), 4000);
         assertEq(token.feeBps(), 300);
         assertEq(token.royaltyBps(), 500);
@@ -186,7 +186,7 @@ contract TBDDeployTest is TBDBase {
         assertEq(t.windowStart, 0);
         assertEq(t.feeBps, 300);
         assertEq(t.royaltyBps, 0);
-        assertEq(t.noticeLength, 14 days);
+        assertEq(t.exitGuarantee, 14 days);
 
         // Those defaults are a valid uncapped project with the artist as payout.
         (TBD token,) = script.runWith(t, factory, stranger);
@@ -205,7 +205,7 @@ contract TBDDeployTest is TBDBase {
             "MIN_COPIES",
             "WINDOW_LENGTH",
             "STREAM_LENGTH",
-            "NOTICE_LENGTH",
+            "EXIT_GUARANTEE",
             "ADVANCE_BPS"
         ];
         for (uint256 skip = 0; skip < required.length; skip++) {
@@ -227,7 +227,7 @@ contract TBDDeployTest is TBDBase {
             "MIN_COPIES",
             "WINDOW_LENGTH",
             "STREAM_LENGTH",
-            "NOTICE_LENGTH",
+            "EXIT_GUARANTEE",
             "ADVANCE_BPS"
         ];
         string[10] memory values = [
@@ -271,7 +271,7 @@ contract TBDDeployTest is TBDBase {
             script.termsFromEnv(prefix, factory);
         }
 
-        string[4] memory times = ["WINDOW_START", "WINDOW_LENGTH", "STREAM_LENGTH", "NOTICE_LENGTH"];
+        string[4] memory times = ["WINDOW_START", "WINDOW_LENGTH", "STREAM_LENGTH", "EXIT_GUARANTEE"];
         uint256 tooBig = uint256(type(uint64).max) + 1 + 604800; // would wrap to 7 days
         for (uint256 i = 0; i < times.length; i++) {
             string memory prefix = string.concat("PMT_TIME", vm.toString(i), "_");
@@ -293,14 +293,14 @@ contract TBDDeployTest is TBDBase {
         _set("PMT_MAX_", "WINDOW_START", "18446744073709551615");
         _set("PMT_MAX_", "WINDOW_LENGTH", "18446744073709551615");
         _set("PMT_MAX_", "STREAM_LENGTH", "18446744073709551615");
-        _set("PMT_MAX_", "NOTICE_LENGTH", "18446744073709551615");
+        _set("PMT_MAX_", "EXIT_GUARANTEE", "18446744073709551615");
         ITBD.Terms memory t = script.termsFromEnv("PMT_MAX_", factory);
         assertEq(t.advanceBps, type(uint16).max);
         assertEq(t.royaltyBps, type(uint16).max);
         assertEq(t.windowStart, type(uint64).max);
         assertEq(t.windowLength, type(uint64).max);
         assertEq(t.streamLength, type(uint64).max);
-        assertEq(t.noticeLength, type(uint64).max);
+        assertEq(t.exitGuarantee, type(uint64).max);
 
         // Parsing keeps them. The contract then refuses them as terms.
         vm.expectRevert(ITBD.InvalidTerms.selector);
@@ -319,15 +319,15 @@ contract TBDDeployTest is TBDBase {
         script.termsFromEnv("PMT_BAD2_", factory);
 
         _setAll("PMT_BAD3_");
-        _set("PMT_BAD3_", "NOTICE_LENGTH", "-1");
+        _set("PMT_BAD3_", "EXIT_GUARANTEE", "-1");
         vm.expectRevert();
         script.termsFromEnv("PMT_BAD3_", factory);
     }
 
     /// @dev Terms the contract rejects stop the script before anything is deployed.
-    function test_env_noticeBelowTheFloorStopsTheDeploy() public {
+    function test_env_guaranteeBelowTheFloorStopsTheDeploy() public {
         _setAll("PMT_INV1_");
-        _set("PMT_INV1_", "NOTICE_LENGTH", "0");
+        _set("PMT_INV1_", "EXIT_GUARANTEE", "0");
         ITBD.Terms memory t = script.termsFromEnv("PMT_INV1_", factory);
         vm.expectRevert(ITBD.InvalidTerms.selector);
         script.runWith(t, factory, stranger);
@@ -405,8 +405,8 @@ contract TBDDeployTest is TBDBase {
         t.streamLength += 1;
         _expectMismatch(token, renderer, t, "streamLength");
         t = _copy(base);
-        t.noticeLength += 1;
-        _expectMismatch(token, renderer, t, "noticeLength");
+        t.exitGuarantee += 1;
+        _expectMismatch(token, renderer, t, "exitGuarantee");
         t = _copy(base);
         t.advanceBps += 1;
         _expectMismatch(token, renderer, t, "advanceBps");

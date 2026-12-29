@@ -3,7 +3,7 @@
     python3 -I contracts/test/tbd/reference/gen_fixtures.py
 
 Every fixture shares the issue #448 terms: early price 0.05, floor 0.10,
-minimum 10, early limit 20, cap 30, stream 365 days, advance 40%, notice 14
+minimum 10, early limit 20, cap 30, stream 365 days, advance 40%, guarantee 30
 days, 12 early mints. Fixture A has no fee, fixtures B and C a 3% fee.
 Fixture C adds what came after the issue: burns through the draft ERC-8060
 path, paid and unpaid, and a public price that moves. Times are seconds
@@ -17,12 +17,12 @@ from tbd_model import DAY, TBD  # noqa: E402
 
 YEAR = 365 * DAY
 HALF = 15768000  # day 182.5
-LAST_CALL = 22075200  # day 255.5
-NOTICE_END = 23284800  # day 269.5
+PUBLIC_OPEN = 22075200  # day 255.5
+COMPLETE = 23284800  # day 269.5
 
 
 def run(name, fee_bps):
-    m = TBD(5 * 10**16, 4000, fee_bps, YEAR, 20, 30, 10, 10**17, 14 * DAY)
+    m = TBD(5 * 10**16, 4000, fee_bps, YEAR, 20, 30, 10, 10**17, 30 * DAY)
     m.mint(12)
     m.finalize(0)
     out = {}
@@ -35,12 +35,12 @@ def run(name, fee_bps):
     out["claim200"] = m.claim(200 * DAY)
     out["exit7"] = m.exit(7, 219 * DAY)
     m.open_public(12 * 10**16)
-    m.last_call(LAST_CALL)
-    out["valueAtLastCall"] = m.value_of(LAST_CALL)
+    out["valueAtPublicOpen"] = m.value_of(PUBLIC_OPEN)
     m.public_mint(5)
     out["valueAt258"] = m.value_of(258 * DAY)
     out["exit9"] = m.exit(9, 262 * DAY)
-    out["claimEnd"] = m.claim(NOTICE_END)
+    m.complete(COMPLETE)
+    out["claimEnd"] = m.claim(COMPLETE)
     m.public_mint(m.public_capacity())
     m.claim(300 * DAY)
     out["artistEnd"] = m.artist
@@ -52,7 +52,7 @@ def run(name, fee_bps):
 
 
 def run_c():
-    m = TBD(5 * 10**16, 4000, 300, YEAR, 20, 30, 10, 10**17, 14 * DAY)
+    m = TBD(5 * 10**16, 4000, 300, YEAR, 20, 30, 10, 10**17, 30 * DAY)
     m.mint(12)
     m.finalize(0)
     out = {}
@@ -72,8 +72,8 @@ def run_c():
     out["feeAtFloor"] = m.pfee
     m.public_mint(2)  # ids 21, 22
     out["proceedsAt180"] = m.public_bal
-    m.last_call(200 * DAY)
     out["burn1"] = m.burn(1, 210 * DAY)
+    m.complete(214 * DAY)
     out["claimEnd"] = m.claim(214 * DAY)
     assert m.burn(2, 220 * DAY) == 0
     out["capacity"] = m.public_capacity()

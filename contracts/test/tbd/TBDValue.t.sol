@@ -244,23 +244,25 @@ contract TBDValueTest is TBDBase {
         assertEq(p.liveEarly(), 10);
     }
 
-    function test_burn_insideTheNoticeAfterLastCall() public {
+    function test_burn_paysUntilTheArtistCompletesThenNothing() public {
         uint256 t0 = _fund(p, 12);
         vm.warp(t0 + 100 days);
-        vm.prank(artist);
-        p.lastCall();
-        vm.warp(block.timestamp + NOTICE - 1);
         uint256 value = p.valueOf(1);
-        assertGt(value, 0, "still on the curve inside the notice");
+        assertGt(value, 0);
         vm.prank(_holder(1));
         p.burn(1);
         assertEq(_holder(1).balance, value);
-        assertEq(p.openSpots(), 0, "last call closed remint");
 
-        vm.warp(block.timestamp + 1);
+        // Same block: the artist marks the work complete.
+        vm.prank(artist);
+        p.complete();
+        assertEq(p.valueOf(2), 0, "worth nothing from that moment");
+        assertEq(p.openSpots(), 0);
+        vm.expectEmit();
+        emit ITBD.Burned(2, _holder(2));
         vm.prank(_holder(2));
         p.burn(2);
-        assertEq(_holder(2).balance, 0, "the notice has run out");
+        assertEq(_holder(2).balance, 0);
     }
 
     function test_burn_reachesAReceiverThatRejectsEth() public {

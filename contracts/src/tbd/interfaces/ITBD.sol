@@ -10,7 +10,7 @@ interface ITBD {
     /// @param symbol ERC721 symbol.
     /// @param artist Must call `activate` before anything can be minted, and
     ///        names the payout address there. Controls art, the public sale,
-    ///        `lastCall` and the payout address.
+    ///        `complete` and the payout address.
     /// @param feeRecipient Receives the fee. Required when `feeBps` is nonzero.
     /// @param earlyPrice Wei per early copy. Exact payment only.
     /// @param minPublicPrice Floor for the public sale price. At least `earlyPrice`.
@@ -24,7 +24,8 @@ interface ITBD {
     ///        here, or when the artist activates if that is later. Zero means at activation.
     /// @param windowLength Seconds the early mint stays open, counted from the actual start.
     /// @param streamLength Seconds over which the locked part streams to the artist.
-    /// @param noticeLength Seconds between `lastCall` and the end of exits. At least `MIN_NOTICE`.
+    /// @param exitGuarantee Seconds after the stream starts during which exits cannot be
+    ///        closed. At least `MIN_EXIT_GUARANTEE`, at most `streamLength`.
     /// @param advanceBps Share of the price the artist can claim at once.
     /// @param feeBps Share of every primary sale booked as a fee: each early copy
     ///        at a successful finalize, each remint, and each public copy as it
@@ -45,7 +46,7 @@ interface ITBD {
         uint64 windowStart;
         uint64 windowLength;
         uint64 streamLength;
-        uint64 noticeLength;
+        uint64 exitGuarantee;
         uint16 advanceBps;
         uint16 feeBps;
         uint16 royaltyBps;
@@ -59,7 +60,7 @@ interface ITBD {
         Closed, // window passed or sold out, waiting for `finalize`
         Failed, // minimum missed: full refunds
         Streaming, // funded: exits, remints and claims
-        Ended // the stream ran out or the notice after `lastCall` ran out
+        Ended // the stream ran out or the artist called `complete`
     }
 
     event Activated(address indexed artist, address payout, address renderer, uint64 windowStart, uint64 windowEnd);
@@ -70,7 +71,9 @@ interface ITBD {
     event Reminted(uint256 indexed tokenId, address indexed to, uint256 exitValueAtMint);
     event Claimed(address indexed to, uint256 fromEscrow, uint256 fromPublicSale);
     event FeeClaimed(address indexed to, uint256 amount);
-    event LastCall(uint64 streamEnd);
+    /// @notice The artist marked the work as done. `streamEnd` is when exits
+    ///         ended: `at` if the stream was still running, its own end otherwise.
+    event Completed(uint64 at, uint64 streamEnd);
     event PublicOpened(uint256 price, uint256 firstPublicId);
     event PublicPriceSet(uint256 price);
     event PublicMinted(address indexed to, uint256 firstId, uint256 quantity);
@@ -106,8 +109,8 @@ interface ITBD {
     error RemintClosed();
     error NoOpenSpot();
     error NothingToClaim();
-    error StreamOver();
-    error AlreadyCalled();
+    error AlreadyCompleted();
+    error ExitsGuaranteed();
     error PublicAlreadyOpen();
     error PublicNotOpen();
     error BelowFloor();

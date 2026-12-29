@@ -27,7 +27,7 @@ import {ITBD} from "../src/tbd/interfaces/ITBD.sol";
 ///         Required: TBD_FACTORY, TBD_NAME, TBD_SYMBOL,
 ///         TBD_ARTIST, TBD_EARLY_PRICE, TBD_MIN_PUBLIC_PRICE,
 ///         TBD_MIN_COPIES, TBD_WINDOW_LENGTH, TBD_STREAM_LENGTH,
-///         TBD_NOTICE_LENGTH, TBD_ADVANCE_BPS.
+///         TBD_EXIT_GUARANTEE, TBD_ADVANCE_BPS.
 ///
 ///         Optional, default 0: TBD_EARLY_LIMIT (0 = uncapped window),
 ///         TBD_CAP, TBD_PUBLIC_ALLOTMENT, TBD_MAX_PER_ADDRESS,
@@ -92,7 +92,7 @@ contract DeployTBD is Script {
         t.windowLength = _u64(_k(prefix, "WINDOW_LENGTH"), vm.envUint(_k(prefix, "WINDOW_LENGTH")));
         t.streamLength = _u64(_k(prefix, "STREAM_LENGTH"), vm.envUint(_k(prefix, "STREAM_LENGTH")));
         // No default: how much warning holders get is a choice, not an omission.
-        t.noticeLength = _u64(_k(prefix, "NOTICE_LENGTH"), vm.envUint(_k(prefix, "NOTICE_LENGTH")));
+        t.exitGuarantee = _u64(_k(prefix, "EXIT_GUARANTEE"), vm.envUint(_k(prefix, "EXIT_GUARANTEE")));
         t.advanceBps = _u16(_k(prefix, "ADVANCE_BPS"), vm.envUint(_k(prefix, "ADVANCE_BPS")));
         t.royaltyBps = _u16(_k(prefix, "ROYALTY_BPS"), vm.envOr(_k(prefix, "ROYALTY_BPS"), uint256(0)));
     }
@@ -119,7 +119,7 @@ contract DeployTBD is Script {
         console2.log("scheduled start (unix, 0 = at activation):", t.windowStart);
         console2.log("window length (s):", t.windowLength);
         console2.log("stream length (s):", t.streamLength);
-        console2.log("notice length (s):", t.noticeLength);
+        console2.log("exit guarantee (s):", t.exitGuarantee);
         console2.log("advance (bps):", t.advanceBps);
         console2.log("fee (bps, from the factory):", t.feeBps);
         console2.log("royalty (bps):", t.royaltyBps);
@@ -144,7 +144,7 @@ contract DeployTBD is Script {
         _same("scheduledStart", token.scheduledStart() == t.windowStart);
         _same("windowLength", token.windowLength() == t.windowLength);
         _same("streamLength", token.streamLength() == t.streamLength);
-        _same("noticeLength", token.noticeLength() == t.noticeLength);
+        _same("exitGuarantee", token.exitGuarantee() == t.exitGuarantee);
         _same("advanceBps", token.advanceBps() == t.advanceBps);
         _same("feeBps", token.feeBps() == t.feeBps);
         _same("royaltyBps", token.royaltyBps() == t.royaltyBps);

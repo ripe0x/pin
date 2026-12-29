@@ -100,12 +100,12 @@ eq "$(call "$FACTORY" 'isProject(address)(bool)' "$IMPL")" false "the implementa
 
 # The project script reads its terms from the environment and the fee from
 # the factory. These are the terms used below: 5 early of cap 8, minimum 3,
-# one hour window, thirty day stream, seven day notice, advance 40%.
+# one hour window, thirty day stream, seven day exit guarantee, advance 40%.
 deploy_env() {
   env TBD_FACTORY="$FACTORY" TBD_NAME="Future Work" TBD_SYMBOL=FUTURE TBD_ARTIST="$ARTIST" \
     TBD_EARLY_PRICE="$PRICE" \
     TBD_MIN_PUBLIC_PRICE=100000000000000000 TBD_MIN_COPIES=3 TBD_EARLY_LIMIT=5 TBD_CAP=8 \
-    TBD_WINDOW_LENGTH=3600 TBD_STREAM_LENGTH=2592000 TBD_NOTICE_LENGTH=604800 \
+    TBD_WINDOW_LENGTH=3600 TBD_STREAM_LENGTH=2592000 TBD_EXIT_GUARANTEE=604800 \
     TBD_ADVANCE_BPS=4000 TBD_ROYALTY_BPS=500 "$@"
 }
 deploy() {
@@ -114,14 +114,14 @@ deploy() {
 NONCE="$(cast nonce "$DEPLOYER" --rpc-url "$RPC")"
 
 # Bad input fails closed: nothing is sent. 69536 bps would wrap to 4000 if
-# the script cut it down to sixteen bits. A notice under the floor, a public
-# floor under the early price and a missing notice are refused too.
+# the script cut it down to sixteen bits. An exit guarantee under the floor, a
+# public floor under the early price and a missing guarantee are refused too.
 if deploy TBD_ADVANCE_BPS=69536 >"$TMP/bad1.log" 2>&1; then fail "an oversized advance was accepted"; fi
 grep -q 'ValueOutOfRange' "$TMP/bad1.log" || { cat "$TMP/bad1.log" >&2; fail "oversized advance: wrong failure"; }
-if deploy TBD_NOTICE_LENGTH=0 >"$TMP/bad2.log" 2>&1; then fail "a zero notice was accepted"; fi
+if deploy TBD_EXIT_GUARANTEE=0 >"$TMP/bad2.log" 2>&1; then fail "a zero exit guarantee was accepted"; fi
 if deploy TBD_MIN_PUBLIC_PRICE=49999999999999999 >"$TMP/bad3.log" 2>&1; then fail "a floor under the early price was accepted"; fi
-if deploy_env -u TBD_NOTICE_LENGTH forge script script/DeployTBD.s.sol --rpc-url "$RPC" --broadcast --unlocked \
-  --sender "$DEPLOYER" >"$TMP/bad4.log" 2>&1; then fail "a missing notice was accepted"; fi
+if deploy_env -u TBD_EXIT_GUARANTEE forge script script/DeployTBD.s.sol --rpc-url "$RPC" --broadcast --unlocked \
+  --sender "$DEPLOYER" >"$TMP/bad4.log" 2>&1; then fail "a missing exit guarantee was accepted"; fi
 eq "$(cast nonce "$DEPLOYER" --rpc-url "$RPC")" "$NONCE" "failed creates sent nothing"
 eq "$(call "$FACTORY" 'projectCount()(uint256)')" 0 "failed creates made no project"
 
@@ -145,7 +145,7 @@ eq "$(call "$TOKEN" 'artist()(address)')" "$ARTIST" "artist"
 # Whoever creates a project cannot choose where the money goes.
 eq "$(call "$TOKEN" 'payout()(address)')" "$ARTIST" "payout is the artist until the artist names one"
 eq "$(call "$TOKEN" 'advanceBps()(uint16)')" 4000 "advance"
-eq "$(call "$TOKEN" 'noticeLength()(uint64)')" 604800 "notice"
+eq "$(call "$TOKEN" 'exitGuarantee()(uint64)')" 604800 "exit guarantee"
 eq "$(call "$TOKEN" 'lockedPerToken()(uint256)')" 28500000000000000 "locked per token"
 
 # Consent. Created for the artist, the project takes no ETH and cannot be
@@ -193,7 +193,11 @@ eq "$(call "$TOKEN" 'streamStart()(uint64)')" "$T0" "stream start"
 eq "$(call "$TOKEN" 'feeOwed()(uint256)')" 6000000000000000 "fee booked"
 eq "$(call "$TOKEN" 'held()(uint256)')" 194000000000000000 "held after finalize"
 eq "$(call "$TOKEN" 'state()(uint8)')" 5 "state streaming"
-eq "$(call "$TOKEN" 'earliestEnd()(uint256)')" $((T0 + 604800)) "earliest possible end of exits"
+# Exits are certain for seven days. Inside that window even the artist
+# cannot mark the work complete.
+eq "$(call "$TOKEN" 'exitsGuaranteedUntil()(uint256)')" $((T0 + 604800)) "exits guaranteed until"
+reverts_as "$ARTIST" "$TOKEN" 'complete()'
+eq "$(call "$TOKEN" 'completedAt()(uint64)')" 0 "not complete"
 
 # The advance is claimable at once, by anyone, to the payout address. Ten
 # seconds in, the claim is the escrow minus what four copies could exit for.
@@ -242,9 +246,6 @@ reverts_as "$BUYER" "$TOKEN" 'mintPublic(uint256)' 1 --value "$PUBLIC_PRICE"
 send_as "$ARTIST" "$TOKEN" 'setPublicPrice(uint256)' "$PUBLIC_PRICE"
 eq "$(call "$TOKEN" 'publicPrice()(uint256)')" "$PUBLIC_PRICE" "price moved back"
 reverts_as "$ARTIST" "$TOKEN" 'openPublic(uint256)' "$PUBLIC_PRICE"
-at $((T0 + 1500000))
-send_as "$ARTIST" "$TOKEN" 'lastCall()'
-eq "$(call "$TOKEN" 'streamEnd()(uint64)')" $((T0 + 2104800)) "notice end"
 reverts_as "$LATE" "$TOKEN" 'remint()' --value "$PRICE"
 
 # Public sale: capacity is the cap minus live copies.
@@ -256,7 +257,7 @@ eq "$(call "$TOKEN" 'publicProceeds()(uint256)')" 465600000000000000 "public pro
 reverts_as "$BUYER" "$TOKEN" 'mintPublic(uint256)' 1 --value "$PUBLIC_PRICE"
 reverts_as "$BUYER" "$TOKEN" 'exit(uint256)' 6
 
-# One second before the notice ends a copy still has value. This one leaves
+# While the stream runs a copy still has value. This one leaves
 # through the value interface (draft ERC-8060): burn pays exactly valueOf.
 eq "$(call "$TOKEN" 'supportsInterface(bytes4)(bool)' 0x88495fe7)" true "IERC721Value advertised"
 at $((T0 + 2104799))
@@ -265,8 +266,16 @@ RECEIPT="$(cast send "$TOKEN" 'burn(uint256)' 3 --unlocked --from "$C2" --rpc-ur
 eq "$(printf '%s\n' "$RECEIPT" | jq -r '.status')" 0x1 "burn status"
 GAS_COST=$(( $(printf '%s\n' "$RECEIPT" | jq -r '.gasUsed') * $(printf '%s\n' "$RECEIPT" | jq -r '.effectiveGasPrice') ))
 eq "$(( $(balance "$C2") - BEFORE + GAS_COST ))" "$(exit_value 2104799)" "burn paid the copy's value"
-warp_to $((T0 + 2104800))
-eq "$(call "$TOKEN" 'exitValue()(uint256)')" 0 "exit value after the notice"
+# The artist marks the work complete, a second later. Only the artist can,
+# once. Exits end in that block, well before the thirty day stream runs out.
+reverts_as "$C1" "$TOKEN" 'complete()'
+eq "$(call "$TOKEN" 'streamEnd()(uint64)')" $((T0 + 2592000)) "the stream still has its full length"
+at $((T0 + 2104800))
+send_as "$ARTIST" "$TOKEN" 'complete()'
+eq "$(call "$TOKEN" 'streamEnd()(uint64)')" $((T0 + 2104800)) "the stream ended when the artist completed"
+eq "$(call "$TOKEN" 'completedAt()(uint64)')" $((T0 + 2104800)) "completed at"
+reverts_as "$ARTIST" "$TOKEN" 'complete()'
+eq "$(call "$TOKEN" 'exitValue()(uint256)')" 0 "exit value after the artist completed"
 reverts_as "$C1" "$TOKEN" 'exit(uint256)' 2
 send_as "$C2" "$TOKEN" 'claim()'
 send_as "$C2" "$TOKEN" 'claimFee()'

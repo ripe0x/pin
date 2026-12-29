@@ -63,7 +63,7 @@ abstract contract TBDInvariantsBase is StdInvariant, TBDBase {
         selectors[8] = TBDHandler.remint.selector;
         selectors[9] = TBDHandler.claim.selector;
         selectors[10] = TBDHandler.claimFee.selector;
-        selectors[11] = TBDHandler.lastCall.selector;
+        selectors[11] = TBDHandler.complete.selector;
         selectors[12] = TBDHandler.openPublic.selector;
         selectors[13] = TBDHandler.mintPublic.selector;
         selectors[14] = TBDHandler.transfer.selector;
@@ -85,7 +85,8 @@ abstract contract TBDInvariantsBase is StdInvariant, TBDBase {
         console2.log("mint / finalize", handler.done("mint"), handler.done("finalize"));
         console2.log("  exit / remint", handler.done("exit"), handler.done("remint"));
         console2.log("  claim / claimFee", handler.done("claim"), handler.done("claimFee"));
-        console2.log("  lastCall / openPublic", handler.done("lastCall"), handler.done("openPublic"));
+        console2.log("  complete / refused", handler.done("complete"), handler.done("completeRefused"));
+        console2.log("  openPublic", handler.done("openPublic"));
         console2.log("  mintPublic / refund", handler.done("mintPublic"), handler.done("refund"));
         console2.log("  transfer / mintTo", handler.done("transfer"), handler.done("mintTo"));
         console2.log("  burn paid / burn zero", handler.done("burnPaid"), handler.done("burnZero"));
@@ -115,7 +116,7 @@ abstract contract TBDInvariantsBase is StdInvariant, TBDBase {
         assertEq(p.scheduledStart(), t.windowStart, "scheduledStart");
         assertEq(p.windowLength(), t.windowLength, "windowLength");
         assertEq(p.streamLength(), t.streamLength, "streamLength");
-        assertEq(p.noticeLength(), t.noticeLength, "noticeLength");
+        assertEq(p.exitGuarantee(), t.exitGuarantee, "exitGuarantee");
         assertEq(p.advanceBps(), t.advanceBps, "advanceBps");
         assertEq(p.feeBps(), t.feeBps, "feeBps");
         assertEq(p.royaltyBps(), t.royaltyBps, "royaltyBps");
@@ -151,7 +152,7 @@ abstract contract TBDInvariantsBase is StdInvariant, TBDBase {
         assertEq(p.cap(), handler.gCap(), "cap");
         assertEq(p.finalized(), handler.gFinalized(), "finalized");
         assertEq(p.failed(), handler.gFailed(), "failed");
-        assertEq(p.lastCalled(), handler.gCalled(), "lastCalled");
+        assertEq(p.completedAt() != 0, handler.gCompleted(), "completed");
         assertEq(p.publicOpen(), handler.gPublicOpen(), "publicOpen");
         assertEq(p.streamStart(), handler.gStart(), "streamStart");
         assertEq(p.streamEnd(), handler.gEnd(), "streamEnd");
@@ -244,11 +245,21 @@ abstract contract TBDInvariantsBase is StdInvariant, TBDBase {
         else assertEq(p.livePublic(), 0, "no public copies before the sale opens");
     }
 
-    /// @dev 6. The end moves at most once, only earlier.
+    /// @dev 6. The end moves at most once, only earlier, and never into the
+    ///      guaranteed window: exits stay open for at least `exitGuarantee`.
     function invariant_endOnlyMovesEarlierOnce() public view {
         assertLe(handler.endMoves(), 1, "end moved twice");
         assertFalse(handler.endMovedLater(), "end moved later");
-        if (_funded()) assertLe(p.streamEnd(), uint256(p.streamStart()) + p.streamLength(), "end past the stream");
+        assertFalse(handler.guaranteeBreach(), "complete went through inside the guaranteed window");
+        if (_funded()) {
+            assertLe(p.streamEnd(), uint256(p.streamStart()) + p.streamLength(), "end past the stream");
+            assertGe(p.streamEnd(), uint256(p.streamStart()) + p.exitGuarantee(), "exits ended inside the guarantee");
+            assertEq(p.exitsGuaranteedUntil(), uint256(p.streamStart()) + p.exitGuarantee(), "guarantee date");
+            if (p.completedAt() != 0) assertGe(p.completedAt(), p.exitsGuaranteedUntil(), "completed too early");
+        } else {
+            assertEq(p.exitsGuaranteedUntil(), 0, "no guarantee before funding");
+            assertEq(p.completedAt(), 0, "completed without being funded");
+        }
     }
 
     /// @dev 7. Once the stream is over, everything left in escrow is the artist's.
@@ -280,7 +291,7 @@ abstract contract TBDInvariantsBase is StdInvariant, TBDBase {
 }
 
 /// @dev The issue fixture, already funded with 12 early copies: capped 20
-///      of 30, fee 3%, 14 day notice. Explores the stream and the sale.
+///      of 30, fee 3%, 30 day exit guarantee. Explores the stream and the sale.
 contract TBDInvariantsFixtureTest is TBDInvariantsBase {
     function _config() internal view override returns (ITBD.Terms memory) {
         return _terms(300);
@@ -299,11 +310,12 @@ contract TBDInvariantsFromWindowTest is TBDInvariantsBase {
         t.minCopies = 2;
         t.windowLength = 1 hours;
         t.streamLength = 20 days;
+        t.exitGuarantee = 8 days;
     }
 }
 
-/// @dev Uncapped window, no fee, the shortest notice allowed, an odd
-///      stream length and an ugly price, so rounding and a last call that
+/// @dev Uncapped window, no fee, the shortest guarantee allowed, an odd
+///      stream length and an ugly price, so rounding and a `complete` that
 ///      cuts the stream as hard as the contract permits get exercised.
 contract TBDInvariantsUncappedTest is TBDInvariantsBase {
     function _config() internal view override returns (ITBD.Terms memory t) {
@@ -316,7 +328,7 @@ contract TBDInvariantsUncappedTest is TBDInvariantsBase {
         t.publicAllotment = 4;
         t.windowLength = 1 hours;
         t.streamLength = 30 days + 7919;
-        t.noticeLength = 7 days;
+        t.exitGuarantee = 7 days;
         t.advanceBps = 1000;
     }
 
@@ -326,7 +338,7 @@ contract TBDInvariantsUncappedTest is TBDInvariantsBase {
 }
 
 /// @dev Edition entirely early, a wallet limit, a 2.5% fee on a tiny price,
-///      and a notice longer than the stream (last call cannot move the end).
+///      and a guarantee as long as the stream (`complete` can never end it early).
 contract TBDInvariantsAllEarlyTest is TBDInvariantsBase {
     function _config() internal view override returns (ITBD.Terms memory t) {
         t = _terms(250);
@@ -338,7 +350,7 @@ contract TBDInvariantsAllEarlyTest is TBDInvariantsBase {
         t.maxPerAddress = 5;
         t.windowLength = 1 days;
         t.streamLength = 30 days;
-        t.noticeLength = 90 days;
+        t.exitGuarantee = 30 days;
         t.advanceBps = 5000;
     }
 
@@ -356,6 +368,7 @@ contract TBDInvariantsFromInactiveTest is TBDInvariantsBase {
         t.windowStart = uint64(block.timestamp + 2 days);
         t.windowLength = 1 hours;
         t.streamLength = 20 days;
+        t.exitGuarantee = 8 days;
     }
 
     function _startInactive() internal pure override returns (bool) {

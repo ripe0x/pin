@@ -327,7 +327,7 @@ contract TBDActivationTest is TBDBase {
     function test_inactive_moneyFunctionsAreAllClosed() public {
         vm.startPrank(artist);
         vm.expectRevert(ITBD.NotFunded.selector);
-        p.lastCall();
+        p.complete();
         vm.expectRevert(ITBD.NotFunded.selector);
         p.openPublic(FLOOR);
         vm.stopPrank();

@@ -26,6 +26,12 @@ import {ITBDRenderer} from "./interfaces/ITBDRenderer.sol";
 ///         no upgrade path and no admin besides the artist. Delivery of the
 ///         artwork is trust: nothing here can force it.
 ///
+///         The exit is for the wait, not for judging the result. Once the
+///         artist says the work is done (`complete`), exits end. A term,
+///         `exitGuarantee`, fixes how long exits are certain to stay open
+///         whatever the artist does, so that call cannot empty the escrow
+///         on day one.
+///
 ///         A project is a minimal proxy clone (EIP-1167) of one shared
 ///         implementation. The clone's code names that implementation as a
 ///         constant, so a project's logic can never be swapped, by anyone.
@@ -64,9 +70,9 @@ contract TBD is ERC721Upgradeable, ReentrancyGuardUpgradeable, IERC2981, IERC721
     /// @notice Upper bound on `feeBps`. The fee is set by whoever deploys,
     ///         so the contract caps it.
     uint16 public constant MAX_FEE_BPS = 1_000;
-    /// @notice Lower bound on `noticeLength`. `lastCall` can never close
-    ///         exits sooner than this after it is called.
-    uint64 public constant MIN_NOTICE = 7 days;
+    /// @notice Lower bound on `exitGuarantee`. No project can promise its
+    ///         early holders less than this much certain exit.
+    uint64 public constant MIN_EXIT_GUARANTEE = 7 days;
     /// @dev ERC4906 interface id. The events are declared below.
     bytes4 internal constant ERC4906_INTERFACE_ID = 0x49064906;
 
@@ -98,7 +104,9 @@ contract TBD is ERC721Upgradeable, ReentrancyGuardUpgradeable, IERC2981, IERC721
     uint64 public scheduledStart;
     uint64 public windowLength;
     uint64 public streamLength;
-    uint64 public noticeLength;
+    /// @notice Seconds after the stream starts during which exits cannot be
+    ///         closed by anyone. `complete` is refused until it has passed.
+    uint64 public exitGuarantee;
     address public feeRecipient;
     uint16 public advanceBps;
     uint16 public feeBps;
@@ -123,11 +131,12 @@ contract TBD is ERC721Upgradeable, ReentrancyGuardUpgradeable, IERC2981, IERC721
     /// @notice Last second at which `mint` is accepted. Zero until the artist activates.
     uint64 public windowEnd;
     uint64 public streamStart;
-    /// @notice Exits and remints stop here. Only `lastCall` moves it, once, and only earlier.
+    /// @notice Exits and remints stop here. Only `complete` moves it, once, and only earlier.
     uint64 public streamEnd;
+    /// @notice When the artist marked the work as done. Zero until then.
+    uint64 public completedAt;
     bool public finalized;
     bool public failed;
-    bool public lastCalled;
     bool public publicOpen;
     /// @notice True once the renderer pointer can no longer change. This
     ///         says nothing about what that renderer can still change itself.
@@ -200,8 +209,9 @@ contract TBD is ERC721Upgradeable, ReentrancyGuardUpgradeable, IERC2981, IERC721
         if (t.earlyPrice > type(uint128).max) revert InvalidTerms();
         if (t.windowLength > MAX_LENGTH || t.streamLength > MAX_LENGTH) revert InvalidTerms();
         if (t.windowStart > block.timestamp + MAX_LENGTH) revert InvalidTerms();
-        // The stream is only a commitment if it cannot be closed without warning.
-        if (t.noticeLength < MIN_NOTICE) revert InvalidTerms();
+        // The stream is only a commitment if part of it is certain. And a
+        // guarantee longer than the stream would promise exits that never exist.
+        if (t.exitGuarantee < MIN_EXIT_GUARANTEE || t.exitGuarantee > t.streamLength) revert InvalidTerms();
         // The public sale never undercuts the people who came early.
         if (t.minPublicPrice < t.earlyPrice) revert InvalidTerms();
         if (t.royaltyBps > MAX_ROYALTY_BPS) revert InvalidTerms();
@@ -236,7 +246,7 @@ contract TBD is ERC721Upgradeable, ReentrancyGuardUpgradeable, IERC2981, IERC721
         scheduledStart = t.windowStart;
         windowLength = t.windowLength;
         streamLength = t.streamLength;
-        noticeLength = t.noticeLength;
+        exitGuarantee = t.exitGuarantee;
         advanceBps = t.advanceBps;
         feeBps = t.feeBps;
         royaltyBps = t.royaltyBps;
@@ -429,8 +439,8 @@ contract TBD is ERC721Upgradeable, ReentrancyGuardUpgradeable, IERC2981, IERC721
     ///         The new copy has the same exit value as every other early
     ///         copy. The rest of the payment becomes claimable by the artist:
     ///         the advance plus the share that would already have streamed.
-    ///         Closes when the public sale opens, when `lastCall` is called,
-    ///         or when the stream ends.
+    ///         Closes when the public sale opens or when the stream ends,
+    ///         which `complete` can bring forward.
     function remint() external payable nonReentrant returns (uint256 tokenId) {
         return _remint(msg.sender);
     }
@@ -443,7 +453,7 @@ contract TBD is ERC721Upgradeable, ReentrancyGuardUpgradeable, IERC2981, IERC721
 
     function _remint(address to) internal returns (uint256 tokenId) {
         if (!finalized || failed) revert NotFunded();
-        if (publicOpen || lastCalled || block.timestamp >= streamEnd) revert RemintClosed();
+        if (publicOpen || block.timestamp >= streamEnd) revert RemintClosed();
         if (liveEarly >= earlyMinted) revert NoOpenSpot();
         if (msg.value != earlyPrice) revert WrongPayment();
         _countMint(to, 1);
@@ -487,19 +497,20 @@ contract TBD is ERC721Upgradeable, ReentrancyGuardUpgradeable, IERC2981, IERC721
     // Artist: money side
     // ─────────────────────────────────────────────────────────────────────────
 
-    /// @notice End the stream early. Exits stay open on the same curve for
-    ///         `noticeLength` seconds, at least `MIN_NOTICE`, then everything
-    ///         left is the artist's. Once only. It can shorten the stream,
-    ///         never extend it: with less than the notice left, the stream
-    ///         simply runs out on its original date.
-    function lastCall() external onlyArtist {
+    /// @notice The artist says the work is done. Once only, and never
+    ///         undone. If the stream is still running it ends now: exits
+    ///         and remints close and everything left in escrow is the
+    ///         artist's. Refused until `exitGuarantee` has passed since the
+    ///         stream started, so a holder always has that long to leave.
+    ///         It touches no art and no renderer. After the stream has run
+    ///         out it only records the moment.
+    function complete() external onlyArtist {
         if (!finalized || failed) revert NotFunded();
-        if (lastCalled) revert AlreadyCalled();
-        if (block.timestamp >= streamEnd) revert StreamOver();
-        lastCalled = true;
-        uint256 end = block.timestamp + noticeLength;
-        if (end < streamEnd) streamEnd = uint64(end);
-        emit LastCall(streamEnd);
+        if (completedAt != 0) revert AlreadyCompleted();
+        if (block.timestamp < uint256(streamStart) + exitGuarantee) revert ExitsGuaranteed();
+        completedAt = uint64(block.timestamp);
+        if (block.timestamp < streamEnd) streamEnd = uint64(block.timestamp);
+        emit Completed(uint64(block.timestamp), streamEnd);
     }
 
     /// @notice Open the public sale at `price`, at or above the floor.
@@ -645,16 +656,13 @@ contract TBD is ERC721Upgradeable, ReentrancyGuardUpgradeable, IERC2981, IERC721
         return locked - (locked * (block.timestamp - streamStart)) / streamLength;
     }
 
-    /// @notice The earliest moment exits can close, as things stand: the
-    ///         sooner of the stream's end and a last call made right now.
-    ///         Once `lastCall` has been made this is simply the stream's
-    ///         end. Zero until the raise is funded.
-    function earliestEnd() external view returns (uint256) {
-        uint256 end = streamEnd;
-        // After `lastCall` the end is at most its call time plus the notice,
-        // so this comparison already settles on `end` with no extra check.
-        uint256 called = block.timestamp + noticeLength;
-        return called >= end ? end : called;
+    /// @notice The moment before which exits cannot be closed, whatever the
+    ///         artist does. Fixed when the raise is funded. Zero until then
+    ///         and after a failed raise.
+    function exitsGuaranteedUntil() external view returns (uint256) {
+        // `streamEnd` is zero until a successful finalize.
+        if (streamEnd == 0) return 0;
+        return uint256(streamStart) + exitGuarantee;
     }
 
     /// @inheritdoc IERC721Value
@@ -679,7 +687,7 @@ contract TBD is ERC721Upgradeable, ReentrancyGuardUpgradeable, IERC2981, IERC721
     /// @notice Early spots that `remint` can fill right now.
     function openSpots() external view returns (uint256) {
         // `streamEnd` is zero until a successful finalize.
-        if (publicOpen || lastCalled || block.timestamp >= streamEnd) return 0;
+        if (publicOpen || block.timestamp >= streamEnd) return 0;
         return earlyMinted - liveEarly;
     }
 

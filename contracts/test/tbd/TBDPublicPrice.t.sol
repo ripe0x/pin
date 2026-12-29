@@ -191,12 +191,13 @@ contract TBDPublicPriceTest is TBDBase {
         p.openPublic(0.5 ether);
     }
 
-    function test_setPublicPrice_worksAfterTheStreamEndsAndAfterLastCall() public {
+    function test_setPublicPrice_worksAfterTheArtistCompletesAndAfterTheStream() public {
         _open(0.12 ether);
+        vm.warp(t0 + GUARANTEE);
         vm.prank(artist);
-        p.lastCall();
+        p.complete();
         _set(0.15 ether);
-        _endStream(p);
+        vm.warp(t0 + STREAM);
         _set(0.4 ether);
         _mintPublic(p, buyer, 1);
         assertEq(p.publicProceeds(), 0.4 ether - 0.012 ether);

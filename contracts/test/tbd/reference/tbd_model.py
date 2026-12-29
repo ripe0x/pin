@@ -1,8 +1,9 @@
 """TBD reference model. Integer wei, no shared code with the contract.
 
 Mirrors the ledger rules of contracts/src/tbd/TBD.sol as locked in
-issue #448: early mint, minimum, linear stream, exit, remint, last call with
-a notice, public sale with a price the artist can move, a fee on every
+issue #448: early mint, minimum, linear stream, exit, remint, a guaranteed
+exit window after which the artist can mark the work complete and end the
+stream, public sale with a price the artist can move, a fee on every
 primary sale, exited spots returning to the pool, and the draft ERC-8060
 burn that pays exactly the copy's value. Who receives a minted copy is not
 modelled: it changes no ledger value. Time is passed in explicitly as
@@ -13,12 +14,12 @@ invariant handler in ../invariants keeps its own port of this ledger.
 """
 ETH=10**18; DAY=86400
 class TBD:
-    def __init__(s,P,adv_bps,fee_bps,D,E,N,M,minPP,W,A=0):
+    def __init__(s,P,adv_bps,fee_bps,D,E,N,M,minPP,G,A=0):
         s.P=P; s.fee_bps=fee_bps; s.pfee=0; s.fee=P*fee_bps//10000; s.adv=P*adv_bps//10000; s.L=P-s.adv-s.fee
-        s.D=D; s.E=E; s.N=N; s.M=M; s.minPP=minPP; s.W=W; s.A=A
+        s.D=D; s.E=E; s.N=N; s.M=M; s.minPP=minPP; s.G=G; s.A=A
         s.held=0; s.artist=0; s.feeOut=0; s.holdersOut=0; s.early_in=0; s.public_in=0; s.public_bal=0
         s.next_id=1; s.early=set(); s.public=set(); s.early_minted=0; s.early_burned=0; s.reminted=0; s.public_sold=0
-        s.t0=None; s.end=None; s.failed=False; s.called=False; s.pp=None
+        s.t0=None; s.end=None; s.failed=False; s.completed=None; s.pp=None
     def live(s): return len(s.early)+len(s.public)
     def mint(s,n):
         assert s.t0 is None and not s.failed and (s.E==0 or s.early_minted+n<=s.E)
@@ -44,18 +45,18 @@ class TBD:
         assert s.t0 is not None and i in s.early
         r=s.value_of(t); assert r>0
         s.early.remove(i); s.held-=r; s.holdersOut+=r
-        if s.pp is None and not s.called: s.early_burned+=1
+        if s.pp is None: s.early_burned+=1
         return r
     def open_spots(s): return s.early_burned-s.reminted
-    def can_remint(s,t): return s.t0 is not None and t<s.end and s.pp is None and not s.called and s.open_spots()>0
+    def can_remint(s,t): return s.t0 is not None and t<s.end and s.pp is None and s.open_spots()>0
     def remint(s,t):
         assert s.can_remint(t)
         s.reminted+=1; s.early.add(s.next_id); s.next_id+=1
         s.held+=s.P-s.fee; s.feeOut+=s.fee; s.early_in+=s.P
         return s.next_id-1
-    def last_call(s,t):
-        assert s.t0 is not None and not s.called and t<s.end
-        s.called=True; s.end=min(s.end,t+s.W)
+    def complete(s,t):
+        assert s.t0 is not None and s.completed is None and t>=s.t0+s.G
+        s.completed=t; s.end=min(s.end,t)
     def open_public(s,price):
         assert s.t0 is not None and s.pp is None and price>=s.minPP; s.pp=price; s.pfee=price*s.fee_bps//10000
     def set_public_price(s,price):

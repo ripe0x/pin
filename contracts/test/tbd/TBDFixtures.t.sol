@@ -18,7 +18,7 @@ contract TBDFixturesTest is TBDBase {
         uint256 valueAt200;
         uint256 claim200;
         uint256 exit7;
-        uint256 valueAtLastCall;
+        uint256 valueAtPublicOpen;
         uint256 valueAt258;
         uint256 exit9;
         uint256 claimEnd;
@@ -37,7 +37,7 @@ contract TBDFixturesTest is TBDBase {
             valueAt200: 13561643835616439,
             claim200: 160260273972602732,
             exit7: 12000000000000000,
-            valueAtLastCall: 9000000000000000,
+            valueAtPublicOpen: 9000000000000000,
             valueAt258: 8794520547945206,
             exit9: 8465753424657535,
             claimEnd: 742273972602739733,
@@ -59,7 +59,7 @@ contract TBDFixturesTest is TBDBase {
             valueAt200: 12883561643835617,
             claim200: 153247260273972596,
             exit7: 11400000000000000,
-            valueAtLastCall: 8550000000000000,
+            valueAtPublicOpen: 8550000000000000,
             valueAt258: 8354794520547946,
             exit9: 8042465753424658,
             claimEnd: 717160273972602746,
@@ -113,14 +113,12 @@ contract TBDFixturesTest is TBDBase {
         vm.warp(t0 + 219 days);
         assertEq(_exit(p, 7), e.exit7, "exit #7");
 
-        // day 255.5: public sale opens at 0.12, last call starts the 14 day notice
+        // day 255.5: public sale opens at 0.12
         vm.warp(t0 + 22075200);
-        vm.startPrank(artist);
+        vm.prank(artist);
         p.openPublic(0.12 ether);
-        p.lastCall();
-        vm.stopPrank();
-        assertEq(p.exitValue(), e.valueAtLastCall, "exit value at last call");
-        assertEq(p.streamEnd(), t0 + 22075200 + NOTICE, "notice end");
+        assertEq(p.exitValue(), e.valueAtPublicOpen, "exit value when the public sale opens");
+        assertEq(p.streamEnd(), t0 + STREAM, "the stream is untouched");
         assertEq(p.openSpots(), 0, "remint closed");
 
         // day 258: 5 public mints
@@ -129,12 +127,17 @@ contract TBDFixturesTest is TBDBase {
         assertEq(_mintPublic(p, buyer, 5), 14, "first public id");
         assertEq(p.exitValue(), e.valueAt258, "exit value day 258");
 
-        // day 262: #9 exits inside the notice, on the same curve
+        // day 262: #9 exits, on the same curve
         vm.warp(t0 + 262 days);
         assertEq(_exit(p, 9), e.exit9, "exit #9");
 
-        // day 269.5: notice over. everything left is the artist's
+        // day 269.5: the artist marks the work complete. exits end at once
+        // and everything left is the artist's
         vm.warp(t0 + 23284800);
+        assertGt(p.exitValue(), 0, "exits open until the artist completes");
+        vm.prank(artist);
+        p.complete();
+        assertEq(p.streamEnd(), t0 + 23284800, "the stream ended early");
         assertEq(p.exitValue(), 0, "exits closed");
         assertEq(uint8(p.state()), uint8(ITBD.State.Ended));
         assertEq(p.claim(), e.claimEnd, "claim at end");
@@ -232,18 +235,17 @@ contract TBDFixturesTest is TBDBase {
         assertEq(p.mintPublicTo{value: 2 * FLOOR}(2, friend), 21);
         assertEq(p.publicProceeds(), 1387100000000000000, "proceeds, each copy at its own price");
 
-        // day 200: last call. day 210: #1 burned inside the notice
-        vm.warp(t0 + 200 days);
-        vm.prank(artist);
-        p.lastCall();
+        // day 210: #1 burned while the stream runs
         vm.warp(t0 + 210 days);
         uint256 friendBefore = friend.balance;
         vm.prank(friend);
         p.burn(1);
         assertEq(friend.balance - friendBefore, 12102739726027398, "burn #1 paid");
 
-        // day 214: the notice is over
+        // day 214: the artist marks the work complete. exits end at once
         vm.warp(t0 + 214 days);
+        vm.prank(artist);
+        p.complete();
         assertEq(p.exitValue(), 0);
         assertEq(p.claim(), 1744805479452054793, "claim at end");
         assertEq(p.held(), 0, "escrow empty");
