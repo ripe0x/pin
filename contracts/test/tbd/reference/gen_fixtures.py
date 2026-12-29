@@ -6,14 +6,15 @@ Every fixture shares the issue #448 terms: early price 0.05, floor 0.10,
 minimum 10, early limit 20, cap 30, stream 365 days, advance 40%, 12 early
 mints. Fixture A has no fee, fixtures B and C a 3% fee.
 Fixture C adds what came after the issue: burns through the draft ERC-8060
-path, paid and unpaid, and a public price that moves. Times are seconds
+path, paid and unpaid, one of them inside the grace after the artist
+completes, and a public price that moves. Times are seconds
 after finalize.
 """
 import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from tbd_model import DAY, TBD  # noqa: E402
+from tbd_model import DAY, GRACE, TBD  # noqa: E402
 
 YEAR = 365 * DAY
 HALF = 15768000  # day 182.5
@@ -40,7 +41,9 @@ def run(name, fee_bps):
     out["valueAt258"] = m.value_of(258 * DAY)
     out["exit9"] = m.exit(9, 262 * DAY)
     m.complete(COMPLETE)
-    out["claimEnd"] = m.claim(COMPLETE)
+    out["valueInGrace"] = m.value_of(COMPLETE + 2 * DAY)
+    assert m.value_of(COMPLETE + GRACE - 1) > 0 and m.value_of(COMPLETE + GRACE) == 0
+    out["claimEnd"] = m.claim(COMPLETE + GRACE)
     m.public_mint(m.public_capacity())
     m.claim(300 * DAY)
     out["artistEnd"] = m.artist
@@ -74,7 +77,8 @@ def run_c():
     out["proceedsAt180"] = m.public_bal
     out["burn1"] = m.burn(1, 210 * DAY)
     m.complete(214 * DAY)
-    out["claimEnd"] = m.claim(214 * DAY)
+    out["burn3InGrace"] = m.burn(3, 216 * DAY)
+    out["claimEnd"] = m.claim(217 * DAY)
     assert m.burn(2, 220 * DAY) == 0
     out["capacity"] = m.public_capacity()
     m.set_public_price(11 * 10**16)

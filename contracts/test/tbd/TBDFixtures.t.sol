@@ -21,6 +21,7 @@ contract TBDFixturesTest is TBDBase {
         uint256 valueAtPublicOpen;
         uint256 valueAt258;
         uint256 exit9;
+        uint256 valueInGrace;
         uint256 claimEnd;
         uint256 artistEnd;
         uint256 feeTotal;
@@ -40,6 +41,7 @@ contract TBDFixturesTest is TBDBase {
             valueAtPublicOpen: 9000000000000000,
             valueAt258: 8794520547945206,
             exit9: 8465753424657535,
+            valueInGrace: 7684931506849316,
             claimEnd: 742273972602739733,
             artistEnd: 3014534246575342465,
             feeTotal: 0,
@@ -62,6 +64,7 @@ contract TBDFixturesTest is TBDBase {
             valueAtPublicOpen: 8550000000000000,
             valueAt258: 8354794520547946,
             exit9: 8042465753424658,
+            valueInGrace: 7300684931506850,
             claimEnd: 717160273972602746,
             artistEnd: 2924807534246575342,
             feeTotal: 91500000000000000,
@@ -131,13 +134,20 @@ contract TBDFixturesTest is TBDBase {
         vm.warp(t0 + 262 days);
         assertEq(_exit(p, 9), e.exit9, "exit #9");
 
-        // day 269.5: the artist marks the work complete. exits end at once
-        // and everything left is the artist's
+        // day 269.5: the artist marks the work complete. exits stay open
+        // three more days on the same curve
         vm.warp(t0 + 23284800);
-        assertGt(p.exitValue(), 0, "exits open until the artist completes");
         vm.prank(artist);
         p.complete();
-        assertEq(p.streamEnd(), t0 + 23284800, "the stream ended early");
+        assertEq(p.streamEnd(), t0 + 23284800 + 3 days, "the stream ends three days on");
+        assertEq(uint8(p.state()), uint8(ITBD.State.Streaming));
+        vm.warp(t0 + 23284800 + 2 days);
+        assertEq(p.exitValue(), e.valueInGrace, "exit value two days into the grace");
+        vm.warp(t0 + 23284800 + 3 days - 1);
+        assertGt(p.exitValue(), 0, "open to the last second");
+
+        // day 272.5: exits end and everything left is the artist's
+        vm.warp(t0 + 23284800 + 3 days);
         assertEq(p.exitValue(), 0, "exits closed");
         assertEq(uint8(p.state()), uint8(ITBD.State.Ended));
         assertEq(p.claim(), e.claimEnd, "claim at end");
@@ -242,12 +252,22 @@ contract TBDFixturesTest is TBDBase {
         p.burn(1);
         assertEq(friend.balance - friendBefore, 12102739726027398, "burn #1 paid");
 
-        // day 214: the artist marks the work complete. exits end at once
+        // day 214: the artist marks the work complete
         vm.warp(t0 + 214 days);
         vm.prank(artist);
         p.complete();
+
+        // day 216: #3 burned inside the grace. it still pays, on the curve
+        vm.warp(t0 + 216 days);
+        friendBefore = friend.balance;
+        vm.prank(friend);
+        p.burn(3);
+        assertEq(friend.balance - friendBefore, 11634246575342466, "burn #3 paid inside the grace");
+
+        // day 217: the grace is over
+        vm.warp(t0 + 217 days);
         assertEq(p.exitValue(), 0);
-        assertEq(p.claim(), 1744805479452054793, "claim at end");
+        assertEq(p.claim(), 1733171232876712327, "claim at end");
         assertEq(p.held(), 0, "escrow empty");
 
         // day 220: #2 burned for nothing, which frees a spot under the cap
@@ -256,34 +276,34 @@ contract TBDFixturesTest is TBDBase {
         vm.prank(friend);
         p.burn(2);
         assertEq(friend.balance, friendBefore, "an early copy burns for nothing after the end");
-        assertEq(p.publicCapacity(), 12, "public capacity");
+        assertEq(p.publicCapacity(), 13, "public capacity");
 
         // the rest sells at 0.11
         vm.prank(artist);
         p.setPublicPrice(0.11 ether);
         assertEq(p.publicFeePerToken(), 3300000000000000);
-        _mintPublic(p, buyer, 12);
+        _mintPublic(p, buyer, 13);
         vm.warp(t0 + 230 days);
         p.claim();
 
         // closing balances
-        assertEq(payout.balance, 3265205479452054793, "artist total");
-        assertEq(p.feeOwed(), 102000000000000000, "fee total");
+        assertEq(payout.balance, 3360271232876712327, "artist total");
+        assertEq(p.feeOwed(), 105300000000000000, "fee total");
         p.claimFee();
-        assertEq(feeTo.balance, 102000000000000000);
+        assertEq(feeTo.balance, 105300000000000000);
         assertEq(address(p).balance, 0, "nothing stranded");
-        assertEq(p.liveEarly(), 10);
-        assertEq(p.livePublic(), 20);
+        assertEq(p.liveEarly(), 9);
+        assertEq(p.livePublic(), 21);
         assertEq(p.totalSupply(), 30);
         assertEq(p.balanceOf(payer), 0, "the payer never held a copy");
         assertEq(p.mintedBy(payer), 0);
         assertEq(p.mintedBy(friend), 15, "12 early, 1 remint, 2 public");
 
-        // all money: 13 early payments and 21 public ones, to the wei
-        uint256 holdersOut = 32794520547945207;
+        // all money: 13 early payments and 22 public ones, to the wei
+        uint256 holdersOut = 44428767123287673;
         assertEq(13 * PRICE, 650000000000000000);
         assertEq(
-            650000000000000000 + 2750000000000000000, payout.balance + feeTo.balance + holdersOut, "all money conserved"
+            650000000000000000 + 2860000000000000000, payout.balance + feeTo.balance + holdersOut, "all money conserved"
         );
     }
 }

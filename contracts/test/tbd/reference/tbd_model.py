@@ -2,7 +2,7 @@
 
 Mirrors the ledger rules of contracts/src/tbd/TBD.sol as locked in
 issue #448: early mint, minimum, linear stream, exit, remint, the artist
-marking the work complete, which ends the stream on the spot, public sale
+marking the work complete, which ends the stream three days later, public sale
 with a price the artist can move, a fee on every
 primary sale, exited spots returning to the pool, and the draft ERC-8060
 burn that pays exactly the copy's value. Who receives a minted copy is not
@@ -12,7 +12,7 @@ seconds.
 `gen_fixtures.py` prints the values TBDFixtures.t.sol asserts. The
 invariant handler in ../invariants keeps its own port of this ledger.
 """
-ETH=10**18; DAY=86400
+ETH=10**18; DAY=86400; GRACE=3*DAY
 class TBD:
     def __init__(s,P,adv_bps,fee_bps,D,E,N,M,minPP,A=0):
         s.P=P; s.fee_bps=fee_bps; s.pfee=0; s.fee=P*fee_bps//10000; s.adv=P*adv_bps//10000; s.L=P-s.adv-s.fee
@@ -56,7 +56,7 @@ class TBD:
         return s.next_id-1
     def complete(s,t):
         assert s.t0 is not None and s.completed is None
-        s.completed=t; s.end=min(s.end,t)
+        s.completed=t; s.end=min(s.end,t+GRACE)
     def open_public(s,price):
         assert s.t0 is not None and s.pp is None and price>=s.minPP; s.pp=price; s.pfee=price*s.fee_bps//10000
     def set_public_price(s,price):

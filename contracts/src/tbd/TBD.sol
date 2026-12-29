@@ -27,10 +27,11 @@ import {ITBDRenderer} from "./interfaces/ITBDRenderer.sol";
 ///         artwork is trust: nothing here can force it.
 ///
 ///         The exit is for the wait, not for judging the result. Once the
-///         artist says the work is done (`complete`), exits end. That call
-///         is the artist's word and nothing here checks it: the exit
-///         protects a holder from an artist who goes quiet, not from one
-///         who says they are done when they are not.
+///         artist says the work is done (`complete`), exits stay open for
+///         `EXIT_GRACE` more and then end. That call is the artist's word
+///         and nothing here checks it. The grace is the same for every
+///         project: a holder who is paying attention always has that long
+///         to leave, whatever the artist does.
 ///
 ///         A project is a minimal proxy clone (EIP-1167) of one shared
 ///         implementation. The clone's code names that implementation as a
@@ -70,6 +71,9 @@ contract TBD is ERC721Upgradeable, ReentrancyGuardUpgradeable, IERC2981, IERC721
     /// @notice Upper bound on `feeBps`. The fee is set by whoever deploys,
     ///         so the contract caps it.
     uint16 public constant MAX_FEE_BPS = 1_000;
+    /// @notice How long exits stay open after the artist calls `complete`.
+    ///         The same for every project, so a holder has one rule to learn.
+    uint64 public constant EXIT_GRACE = 3 days;
     /// @dev ERC4906 interface id. The events are declared below.
     bytes4 internal constant ERC4906_INTERFACE_ID = 0x49064906;
 
@@ -125,7 +129,8 @@ contract TBD is ERC721Upgradeable, ReentrancyGuardUpgradeable, IERC2981, IERC721
     /// @notice Last second at which `mint` is accepted. Zero until the artist activates.
     uint64 public windowEnd;
     uint64 public streamStart;
-    /// @notice Exits and remints stop here. Only `complete` moves it, once, and only earlier.
+    /// @notice Exits and remints stop here. Only `complete` moves it, once, and only earlier,
+    ///         to `EXIT_GRACE` after the call.
     uint64 public streamEnd;
     /// @notice When the artist marked the work as done. Zero until then.
     uint64 public completedAt;
@@ -488,18 +493,19 @@ contract TBD is ERC721Upgradeable, ReentrancyGuardUpgradeable, IERC2981, IERC721
     // ─────────────────────────────────────────────────────────────────────────
 
     /// @notice The artist says the work is done. Once only, and never
-    ///         undone. If the stream is still running it ends now: exits
-    ///         and remints close and everything left in escrow is the
-    ///         artist's. Available from the moment the raise is funded,
-    ///         with no waiting period and no notice: this is the artist's
-    ///         word, and trusting it is part of the deal. It touches no art
-    ///         and no renderer. After the stream has run out it only
-    ///         records the moment.
+    ///         undone. Exits and remints stay open for `EXIT_GRACE` after
+    ///         the call, on the same curve as before, and then close, and
+    ///         everything left in escrow is the artist's. If the stream had
+    ///         less than that left, it ends on its own date. Available from
+    ///         the moment the raise is funded. It touches no art and no
+    ///         renderer. After the stream has run out it only records the
+    ///         moment.
     function complete() external onlyArtist {
         if (!finalized || failed) revert NotFunded();
         if (completedAt != 0) revert AlreadyCompleted();
         completedAt = uint64(block.timestamp);
-        if (block.timestamp < streamEnd) streamEnd = uint64(block.timestamp);
+        uint64 end = uint64(block.timestamp) + EXIT_GRACE;
+        if (end < streamEnd) streamEnd = end;
         emit Completed(uint64(block.timestamp), streamEnd);
     }
 

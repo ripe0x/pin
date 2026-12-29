@@ -244,7 +244,7 @@ contract TBDValueTest is TBDBase {
         assertEq(p.liveEarly(), 10);
     }
 
-    function test_burn_paysUntilTheArtistCompletesThenNothing() public {
+    function test_burn_paysThroughTheGraceThenNothing() public {
         uint256 t0 = _fund(p, 12);
         vm.warp(t0 + 100 days);
         uint256 value = p.valueOf(1);
@@ -253,16 +253,27 @@ contract TBDValueTest is TBDBase {
         p.burn(1);
         assertEq(_holder(1).balance, value);
 
-        // Same block: the artist marks the work complete.
+        // Same block: the artist marks the work complete. Burns still pay
+        // through the grace, on the same curve.
         vm.prank(artist);
         p.complete();
-        assertEq(p.valueOf(2), 0, "worth nothing from that moment");
-        assertEq(p.openSpots(), 0);
-        vm.expectEmit();
-        emit ITBD.Burned(2, _holder(2));
+        assertEq(p.valueOf(2), value, "the call changes no value");
+        vm.warp(t0 + 100 days + GRACE - 1);
+        uint256 late = p.valueOf(2);
+        assertGt(late, 0);
+        assertLt(late, value);
         vm.prank(_holder(2));
         p.burn(2);
-        assertEq(_holder(2).balance, 0);
+        assertEq(_holder(2).balance, late);
+
+        vm.warp(t0 + 100 days + GRACE);
+        assertEq(p.valueOf(3), 0, "worth nothing once the grace is over");
+        assertEq(p.openSpots(), 0);
+        vm.expectEmit();
+        emit ITBD.Burned(3, _holder(3));
+        vm.prank(_holder(3));
+        p.burn(3);
+        assertEq(_holder(3).balance, 0);
     }
 
     function test_burn_reachesAReceiverThatRejectsEth() public {

@@ -28,9 +28,9 @@ TBD does not depend on Surface. Each project is a standalone ERC721 with no admi
 
 ## The deal, from each side
 
-Artist: set an early price, a minimum, an edition size and a stream length. Nothing opens until you activate the project yourself. If the minimum is met you can claim the advance at once and the rest streams to you. Publish whenever. When the work is done, call `complete`: exits end on the spot and what is left is yours. Nobody can make you show work or hit a date, and nothing checks that call but your own name.
+Artist: set an early price, a minimum, an edition size and a stream length. Nothing opens until you activate the project yourself. If the minimum is met you can claim the advance at once and the rest streams to you. Publish whenever. When the work is done, call `complete`: exits stay open three more days, then end, and what is left is yours. Nobody can make you show work or hit a date, and nothing checks that call but your own name.
 
-Collector: pay the early price for a numbered copy. If the raise falls short you get everything back. After that you can burn the token for whatever has not streamed, until the stream ends or the artist marks the work as done, whichever comes first. The exit is for the wait, not for judging the result. It covers you if the artist goes quiet. It does not cover you if the artist says they are done when they are not: that is the trust you extend. The token is the artwork when it arrives.
+Collector: pay the early price for a numbered copy. If the raise falls short you get everything back. After that you can burn the token for whatever has not streamed, until the stream ends or three days after the artist marks the work as done, whichever comes first. The exit is for the wait, not for judging the result. It covers you if the artist goes quiet, and it gives you three days to leave once the artist says they are done. It does not check that they are. The token is the artwork when it arrives.
 
 ## What a collector can rely on at mint
 
@@ -41,16 +41,16 @@ These hold for every project, whatever its terms. They are enforced when the pro
 | The artist agreed to this project | No ETH is accepted until the named artist calls `activate` |
 | The artist chose where the money goes | Whoever creates a project cannot set the payout address. The artist names it in `activate(payout)` |
 | A failed raise refunds in full | `refund` pays the whole early price |
-| Exits end only at the stream's end or on the artist's word | `streamEnd` is written by `finalize` and by `complete`, which only the artist can call, once, and which can only shorten it |
+| Exits end only at the stream's end or three days after the artist's word | `streamEnd` is written by `finalize` and by `complete`, which only the artist can call, once, and which can only shorten it, to `EXIT_GRACE` (3 days) after the call |
 | The public sale will not undercut the early price | `minPublicPrice` is at least `earlyPrice`, and the public price can never be set below it, at opening or later |
 | Nobody pays a price they did not send | Every mint takes the exact price or reverts, so a price change that lands first refuses the mint instead of overcharging |
 | Terms never change | Every term is written once, when the project is created. There is no setter |
 | The code never changes | A project is a minimal proxy that hard codes its implementation. Nobody can swap it, the factory owner included |
 | The artist cannot take what holders can still exit for | `claimable` is computed after holders, always |
 
-What a collector cannot rely on: that the stream runs its full nominal length, or any part of it. The artist can call `complete` at any moment after the raise is funded, including the same block, and exits end right there with no notice. The contract cannot tell real work from none. This is deliberate. An artist who did that with nothing made would be burning their whole community in public, and the product leaves that to reputation, the same way it leaves delivery itself. What the exit does protect against is silence: if the artist never calls `complete`, the exit stays open on its curve until the stream runs out.
+What a collector cannot rely on: that the stream runs its full nominal length. The artist can call `complete` at any moment after the raise is funded, including the same block, and the contract cannot tell real work from none. What a collector can rely on: after that call, exits stay open for three days on the same curve, and until they end the artist can take nothing a holder could still leave with. So an artist who calls it with nothing made gains only what holders who did not act within three days left behind. A collector who is away for those three days is trusting the artist. If the artist never calls `complete`, the exit stays open on its curve until the stream runs out.
 
-Worked example with the fixture terms (price 0.05, advance 40%, fee 3%, 12 early copies, 0.6 ETH raised): the artist can claim 0.24 at once, and the other 0.342 streams over 365 days while holders can still take their share back. An artist who calls `complete` in the block the raise is funded can claim 0.582 at once, everything but the 0.018 fee. Nothing in the contract stops that.
+Worked example with the fixture terms (price 0.05, advance 40%, fee 3%, 12 early copies, 0.6 ETH raised): the artist can claim 0.24 at once, and the other 0.342 streams over 365 days while holders can still take their share back. If the artist calls `complete` in the block the raise is funded, they still have only the 0.24 for three days, and every holder can leave in that time with almost all of their 0.0285. After the three days the artist can claim what holders left: 0.582 in all if nobody exited, everything but the 0.018 fee.
 
 ## Terms
 
@@ -84,7 +84,7 @@ Per early copy: `advance = price * advanceBps / 10000`, `fee = price * feeBps / 
 | Closed | The window passes, or a capped early limit sells out | `finalize` |
 | Failed | `finalize` with fewer than `minCopies` | `refund` or `burn` for the full price |
 | Streaming | `finalize` with enough copies | `exit`, `burn`, `remint`, `claim`, `complete`, `openPublic`, `setPublicPrice`, `mintPublic` |
-| Ended | The stream runs out, or the artist calls `complete` | `claim`, `burn` for nothing, `openPublic`, `setPublicPrice`, `mintPublic` |
+| Ended | The stream runs out, or three days pass after the artist calls `complete` | `claim`, `burn` for nothing, `openPublic`, `setPublicPrice`, `mintPublic` |
 
 `remint` and `mintPublic` each have a recipient form too, `remintTo` and `mintPublicTo`. See [Buying for someone else](#buying-for-someone-else).
 
@@ -157,16 +157,17 @@ Three things to know:
 
 ## Ending the stream
 
-The stream ends one of two ways. It runs out at `streamStart + streamLength`. Or the artist calls `complete`, which ends it in that block. After it, everything left in escrow is the artist's.
+The stream ends one of two ways. It runs out at `streamStart + streamLength`. Or the artist calls `complete`, which ends it three days later (`EXIT_GRACE`), or on its own date if that is sooner. After the end, everything left in escrow is the artist's.
 
 `complete()` is the artist saying the work is done. It is its own call. It reads nothing from the renderer and changes nothing about the art, so publishing an image, swapping a renderer or locking the artwork never ends exits by accident, and ending exits never touches the art.
 
 * Artist only, once, never undone. `completedAt` records the moment
-* If the stream is still running it ends now: exits and remint close. It can only shorten the stream, never extend it
-* After the stream has already run out it is only a marker and moves nothing
-* It needs no artwork and no waiting period. It can be called from the block the raise is funded. It is the artist's word, and trusting it is part of the deal
+* If the stream has more than three days left, it now ends three days after the call. Until then exits and remint stay open on the same curve, and the call itself moves no money. It can only shorten the stream, never extend it
+* With three days or less of stream left, or after the stream has run out, it is only a marker and moves nothing
+* It needs no artwork. It can be called from the block the raise is funded. It is the artist's word
+* The three days are a constant in the contract, the same for every project. They are not a term, and nobody can change them
 
-Why exits end at `complete` and not later: the exit protects a collector while they wait for work that does not exist yet. It is not a review period for work that does. An artist who wants no one leaving after seeing the piece calls `complete` before or as they publish. An artist who publishes and does not call it leaves exits open until the stream runs out.
+Why three days, and not none or more: the exit protects a collector while they wait for work that does not exist yet. It is not a review period for work that does. With no grace at all, an artist could close every exit in the block the raise is funded and holders would have no move. Three days makes that impossible and stays short. An artist who wants no one leaving after seeing the piece calls `complete`, waits the three days, then publishes. An artist who publishes first gives holders up to three days to leave after seeing it.
 
 There is no delivery deadline and no required update.
 
@@ -188,7 +189,7 @@ Opening the public sale:
 
 * Live supply is live early copies plus public copies. It never exceeds `cap`
 * Open remint spots are early copies sold in the window minus live early copies, while remint is open. Unsold early capacity never becomes a remint spot
-* Remint closes when the public sale opens or when the stream ends, which `complete` can bring forward
+* Remint closes when the public sale opens or when the stream ends, which `complete` can bring forward to three days after the call
 * Public capacity is `cap` minus live supply. An exit or a burn after the public sale opens frees a public slot, whichever kind of copy it was
 * Ids start at 1 and only go up. A burned id is never used again, so with remints or exits the highest id can exceed `cap`
 * Every id below the first public id is an early copy. `isEarly(id)` reads this onchain
@@ -265,7 +266,7 @@ Notes keep working after both locks.
 ## What the contract does not do
 
 * It cannot force delivery. A collector's protection is the exit, and it shrinks with time
-* It does not guarantee the stream length, or any minimum time for exits. The artist can end the stream with `complete` at any time after funding, with no notice
+* It does not guarantee the stream length. The artist can call `complete` at any time after funding, and exits then end three days later
 * It does not check that anything was made before `complete` is called
 * It does not stop a creator from choosing odd terms. Activation means the artist accepted them, not that they are good
 * It does not stop an artist from selling more copies somewhere else, outside this contract and its fee

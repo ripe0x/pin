@@ -752,13 +752,21 @@ contract TBDTest is TBDBase {
         p.remint{value: PRICE}();
     }
 
-    function test_remint_closesWhenTheArtistCompletes() public {
-        _fund(p, 12);
+    function test_remint_staysOpenThroughTheGraceThenCloses() public {
+        uint256 t0 = _fund(p, 12);
         _exit(p, 1);
-        assertEq(p.openSpots(), 1, "open until then");
+        vm.warp(t0 + 50 days);
         vm.prank(artist);
         p.complete();
-        assertEq(p.openSpots(), 0);
+        assertEq(p.openSpots(), 1, "open through the grace");
+        vm.warp(t0 + 50 days + GRACE - 1);
+        uint256 id = _remint(p, stranger);
+        assertEq(p.ownerOf(id), stranger);
+        _exit(p, 2);
+        assertEq(p.openSpots(), 1);
+
+        vm.warp(t0 + 50 days + GRACE);
+        assertEq(p.openSpots(), 0, "closed with the exits");
         vm.deal(stranger, PRICE);
         vm.prank(stranger);
         vm.expectRevert(ITBD.RemintClosed.selector);
@@ -919,27 +927,51 @@ contract TBDTest is TBDBase {
         assertEq(p.valueOf(1), PRICE, "refunds are untouched");
     }
 
-    function test_complete_midStreamEndsExitsAtOnceAndSettles() public {
+    function test_exitGrace_isThreeDays() public view {
+        assertEq(p.EXIT_GRACE(), 3 days);
+    }
+
+    function test_complete_midStreamKeepsExitsOpenForTheGraceThenSettles() public {
         uint256 t0 = _fund(p, 12);
         p.claim();
         vm.warp(t0 + 100 days);
-        uint256 before = p.exitValue();
-        assertGt(before, 0);
         _exit(p, 1);
+        uint256 locked = p.lockedPerToken();
+        assertEq(locked, 0.0285 ether);
+        uint256 before = p.exitValue();
+        uint256 claimableBefore = p.claimable();
 
         vm.expectEmit();
-        emit ITBD.Completed(uint64(t0 + 100 days), uint64(t0 + 100 days));
+        emit ITBD.Completed(uint64(t0 + 100 days), uint64(t0 + 100 days + GRACE));
         vm.prank(artist);
         p.complete();
 
-        assertEq(p.streamEnd(), t0 + 100 days);
+        assertEq(p.streamEnd(), t0 + 100 days + GRACE);
         assertEq(p.completedAt(), t0 + 100 days);
+        assertEq(uint8(p.state()), uint8(ITBD.State.Streaming), "still streaming through the grace");
+        assertEq(p.exitValue(), before, "the call itself changes no value");
+        assertEq(p.claimable(), claimableBefore, "and hands the artist nothing early");
+
+        // Two days in, a holder leaves on the same curve as before the call.
+        vm.warp(t0 + 102 days);
+        assertEq(p.exitValue(), 20535616438356165, "0.0285 less 102 of 365 days");
+        assertEq(p.valueOf(2), 20535616438356165);
+        assertEq(_exit(p, 2), 20535616438356165);
+
+        // The last second of the grace still pays, and the artist cannot
+        // take what holders can still leave with.
+        vm.warp(t0 + 100 days + GRACE - 1);
+        assertEq(p.exitValue(), locked - (locked * (103 days - 1)) / STREAM);
+        assertEq(p.claimable(), p.held() - 10 * p.exitValue());
+        assertEq(p.openSpots(), 2, "remint is open through the grace");
+
+        vm.warp(t0 + 100 days + GRACE);
         assertEq(uint8(p.state()), uint8(ITBD.State.Ended));
-        assertEq(p.exitValue(), 0, "exits end in the same block");
-        assertEq(p.valueOf(2), 0);
-        vm.prank(_holder(2));
+        assertEq(p.exitValue(), 0, "exits end with the grace");
+        assertEq(p.valueOf(3), 0);
+        vm.prank(_holder(3));
         vm.expectRevert(ITBD.NothingToExit.selector);
-        p.exit(2);
+        p.exit(3);
         assertEq(p.openSpots(), 0, "remint is closed");
         vm.deal(stranger, PRICE);
         vm.prank(stranger);
@@ -953,46 +985,65 @@ contract TBDTest is TBDBase {
         p.claim();
         assertEq(payout.balance - paidBefore, left);
         assertEq(p.held(), 0);
-        assertEq(p.ownerOf(2), _holder(2), "the copy stays as the artwork");
+        assertEq(p.ownerOf(3), _holder(3), "the copy stays as the artwork");
     }
 
-    /// @dev There is no waiting period. The artist's word is enough, from
-    ///      the block the raise is funded. This is the trust the product
-    ///      asks for, written down as a test so it is never a surprise.
-    function test_complete_inTheBlockTheRaiseIsFundedTakesEverythingButTheFee() public {
+    /// @dev The earliest the artist can call it. Holders still get the
+    ///      whole grace, and the call hands the artist nothing but the
+    ///      advance until the grace has passed.
+    function test_complete_inTheBlockTheRaiseIsFundedStillLeavesTheGrace() public {
         _mintEach(p, 12);
         vm.warp(uint256(p.windowEnd()) + 1);
         p.finalize();
         uint256 t0 = block.timestamp;
-        assertEq(p.exitValue(), 0.0285 ether, "every holder could leave for the whole locked part");
+        assertEq(p.exitValue(), 0.0285 ether, "every holder can leave for the whole locked part");
 
         vm.prank(artist);
         p.complete();
 
-        assertEq(p.streamEnd(), t0);
+        assertEq(p.streamEnd(), t0 + GRACE);
         assertEq(p.completedAt(), t0);
-        assertEq(p.exitValue(), 0, "and now nobody can");
-        vm.prank(_holder(1));
+        assertEq(p.exitValue(), 0.0285 ether, "and still can");
+        assertEq(p.claimable(), 0.24 ether, "the artist has the advance and no more");
+
+        vm.warp(t0 + 2 days);
+        uint256 out = _exit(p, 1);
+        assertEq(out, 28343835616438357, "0.0285 less 2 of 365 days");
+
+        vm.warp(t0 + GRACE);
+        assertEq(p.exitValue(), 0, "the grace is over");
+        vm.prank(_holder(2));
         vm.expectRevert(ITBD.NothingToExit.selector);
-        p.exit(1);
-        assertEq(p.claim(), 0.582 ether, "0.6 raised, less the 0.018 fee");
-        assertEq(payout.balance, 0.582 ether);
+        p.exit(2);
+        assertEq(p.claim(), 0.582 ether - out, "0.6 raised, less the 0.018 fee and the one exit");
+        assertEq(payout.balance, 0.582 ether - out);
         assertEq(p.held(), 0);
-        assertEq(p.liveEarly(), 12, "the copies remain");
+        assertEq(p.liveEarly(), 11, "the copies remain");
     }
 
-    function testFuzz_complete_endsExitsWheneverItIsCalled(uint256 when) public {
+    function testFuzz_complete_exitsEndAfterTheGraceWheneverItIsCalled(uint256 when, uint256 into) public {
         uint256 t0 = _fund(p, 12);
         when = bound(when, 0, 2 * uint256(STREAM));
         vm.warp(t0 + when);
         uint256 before = p.exitValue();
-        if (when < STREAM) assertGt(before, 0);
 
         vm.prank(artist);
         p.complete();
 
+        uint256 end = when + GRACE < STREAM ? t0 + when + GRACE : t0 + STREAM;
         assertEq(p.completedAt(), t0 + when);
-        assertEq(p.streamEnd(), when < STREAM ? t0 + when : t0 + STREAM, "never later than the stream");
+        assertEq(p.streamEnd(), end, "the grace, or the stream's own end if sooner");
+        assertEq(p.exitValue(), before, "the call changes no value");
+
+        if (block.timestamp < end) {
+            into = bound(into, block.timestamp, end - 1);
+            vm.warp(into);
+            uint256 locked = p.lockedPerToken();
+            assertEq(p.exitValue(), locked - (locked * (into - t0)) / STREAM, "the same curve");
+            assertGt(p.exitValue(), 0, "open until the end");
+        }
+
+        vm.warp(end);
         assertEq(p.exitValue(), 0);
         assertEq(p.openSpots(), 0);
         assertEq(p.claimable(), p.held(), "everything left is the artist's");
@@ -1011,13 +1062,38 @@ contract TBDTest is TBDBase {
         assertEq(p.completedAt(), t0 + STREAM + 10 days);
     }
 
-    function test_complete_atTheLastSecondOfTheStreamStillEndsIt() public {
+    function test_complete_withLessThanTheGraceLeftTheStreamEndsOnItsOwnDate() public {
         uint256 t0 = _fund(p, 12);
-        vm.warp(t0 + STREAM - 1);
+        vm.warp(t0 + STREAM - 1 days);
+        vm.expectEmit();
+        emit ITBD.Completed(uint64(t0 + STREAM - 1 days), uint64(t0 + STREAM));
+        vm.prank(artist);
+        p.complete();
+        assertEq(p.streamEnd(), t0 + STREAM, "the end did not move");
         assertGt(p.exitValue(), 0);
+        vm.warp(t0 + STREAM);
+        assertEq(p.exitValue(), 0);
+    }
+
+    function test_complete_edgesOfTheGrace() public {
+        uint256 t0 = _fund(p, 12);
+        uint256 snap = vm.snapshotState();
+
+        // Exactly the grace left: the end is where it already was.
+        vm.warp(t0 + STREAM - GRACE);
+        vm.prank(artist);
+        p.complete();
+        assertEq(p.streamEnd(), t0 + STREAM);
+
+        // One second more than the grace left: the end comes one second sooner.
+        vm.revertToState(snap);
+        vm.warp(t0 + STREAM - GRACE - 1);
         vm.prank(artist);
         p.complete();
         assertEq(p.streamEnd(), t0 + STREAM - 1);
+        vm.warp(t0 + STREAM - 2);
+        assertGt(p.exitValue(), 0);
+        vm.warp(t0 + STREAM - 1);
         assertEq(p.exitValue(), 0);
     }
 
@@ -1027,7 +1103,7 @@ contract TBDTest is TBDBase {
         vm.prank(artist);
         p.complete();
         vm.warp(t0 + STREAM + 1);
-        assertEq(p.streamEnd(), t0 + 200 days);
+        assertEq(p.streamEnd(), t0 + 200 days + GRACE);
         assertEq(p.exitValue(), 0);
     }
 

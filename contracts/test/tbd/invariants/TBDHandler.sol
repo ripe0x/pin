@@ -389,17 +389,18 @@ contract TBDHandler is Test {
     }
 
     /// @dev The artist marks the work complete, at any moment after the
-    ///      raise is funded, including the same block. `complete` and
-    ///      `openPublic` both close remint for good, so they fire on one
-    ///      draw in four to leave the remint phase room to run.
+    ///      raise is funded, including the same block. Exits and remints
+    ///      run three more days, written out here and not read from the
+    ///      contract. `complete` and `openPublic` both end the remint
+    ///      phase, so they fire on one draw in four to leave it room to run.
     function complete(uint256 draw) external observed("complete") {
         if (draw % 4 != 0) return;
         if (!_funded() || gCompleted) return;
         vm.prank(artist);
         p.complete();
         gCompleted = true;
-        if (block.timestamp < gEnd) {
-            gEnd = block.timestamp;
+        if (block.timestamp + 3 days < gEnd) {
+            gEnd = block.timestamp + 3 days;
             endMoves++;
         }
         if (p.streamEnd() > gStart + streamLength) endMovedLater = true;

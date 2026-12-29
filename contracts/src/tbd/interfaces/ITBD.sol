@@ -57,7 +57,7 @@ interface ITBD {
         Closed, // window passed or sold out, waiting for `finalize`
         Failed, // minimum missed: full refunds
         Streaming, // funded: exits, remints and claims
-        Ended // the stream ran out or the artist called `complete`
+        Ended // the stream ran out, or the grace after `complete` did
     }
 
     event Activated(address indexed artist, address payout, address renderer, uint64 windowStart, uint64 windowEnd);
@@ -69,7 +69,7 @@ interface ITBD {
     event Claimed(address indexed to, uint256 fromEscrow, uint256 fromPublicSale);
     event FeeClaimed(address indexed to, uint256 amount);
     /// @notice The artist marked the work as done. `streamEnd` is when exits
-    ///         ended: `at` if the stream was still running, its own end otherwise.
+    ///         end: the grace after `at`, or the stream's own end if sooner.
     event Completed(uint64 at, uint64 streamEnd);
     event PublicOpened(uint256 price, uint256 firstPublicId);
     event PublicPriceSet(uint256 price);

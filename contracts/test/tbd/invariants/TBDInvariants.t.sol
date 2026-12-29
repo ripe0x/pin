@@ -245,7 +245,8 @@ abstract contract TBDInvariantsBase is StdInvariant, TBDBase {
     }
 
     /// @dev 6. The end moves at most once, only earlier, and only when the
-    ///      artist completes. An unfunded project is never complete.
+    ///      artist completes, to three days after that call. An unfunded
+    ///      project is never complete.
     function invariant_endOnlyMovesEarlierOnce() public view {
         assertLe(handler.endMoves(), 1, "end moved twice");
         assertFalse(handler.endMovedLater(), "end moved later");
@@ -255,7 +256,9 @@ abstract contract TBDInvariantsBase is StdInvariant, TBDBase {
                 assertEq(p.streamEnd(), uint256(p.streamStart()) + p.streamLength(), "end moved without complete");
             } else {
                 assertGe(p.completedAt(), p.streamStart(), "completed before the stream");
-                assertLe(p.streamEnd(), p.completedAt(), "exits open after the artist completed");
+                uint256 full = uint256(p.streamStart()) + p.streamLength();
+                uint256 graced = uint256(p.completedAt()) + 3 days;
+                assertEq(p.streamEnd(), graced < full ? graced : full, "end is not the grace after complete");
             }
         } else {
             assertEq(p.completedAt(), 0, "completed without being funded");

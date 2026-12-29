@@ -262,15 +262,22 @@ eq "$(printf '%s\n' "$RECEIPT" | jq -r '.status')" 0x1 "burn status"
 GAS_COST=$(( $(printf '%s\n' "$RECEIPT" | jq -r '.gasUsed') * $(printf '%s\n' "$RECEIPT" | jq -r '.effectiveGasPrice') ))
 eq "$(( $(balance "$C2") - BEFORE + GAS_COST ))" "$(exit_value 2104799)" "burn paid the copy's value"
 # The artist marks the work complete, a second later. Only the artist can,
-# once. Exits end in that block, well before the thirty day stream runs out.
+# once. Exits stay open three more days on the same curve, then end, well
+# before the thirty day stream runs out.
 reverts_as "$C1" "$TOKEN" 'complete()'
 eq "$(call "$TOKEN" 'streamEnd()(uint64)')" $((T0 + 2592000)) "the stream still has its full length"
 at $((T0 + 2104800))
 send_as "$ARTIST" "$TOKEN" 'complete()'
-eq "$(call "$TOKEN" 'streamEnd()(uint64)')" $((T0 + 2104800)) "the stream ended when the artist completed"
+eq "$(call "$TOKEN" 'EXIT_GRACE()(uint64)')" 259200 "the grace is three days"
+eq "$(call "$TOKEN" 'streamEnd()(uint64)')" $((T0 + 2364000)) "exits end three days after the artist completed"
 eq "$(call "$TOKEN" 'completedAt()(uint64)')" $((T0 + 2104800)) "completed at"
 reverts_as "$ARTIST" "$TOKEN" 'complete()'
-eq "$(call "$TOKEN" 'exitValue()(uint256)')" 0 "exit value after the artist completed"
+eq "$(call "$TOKEN" 'exitValue()(uint256)')" "$(exit_value 2104800)" "the call changes no value"
+warp_to $((T0 + 2363999))
+eq "$(call "$TOKEN" 'exitValue()(uint256)')" "$(exit_value 2363999)" "exit value in the last second of the grace"
+eq "$(call "$TOKEN" 'state()(uint8)')" 5 "still streaming through the grace"
+warp_to $((T0 + 2364000))
+eq "$(call "$TOKEN" 'exitValue()(uint256)')" 0 "exit value after the grace"
 reverts_as "$C1" "$TOKEN" 'exit(uint256)' 2
 send_as "$C2" "$TOKEN" 'claim()'
 send_as "$C2" "$TOKEN" 'claimFee()'
