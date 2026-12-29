@@ -315,7 +315,8 @@ contract TBDInvariantsFromWindowTest is TBDInvariantsBase {
         t.minCopies = 2;
         t.windowLength = 1 hours;
         t.streamLength = 20 days;
-        t.exitGrace = 1 days;
+        // No grace: `complete` ends exits in its own block.
+        t.exitGrace = 0;
     }
 }
 

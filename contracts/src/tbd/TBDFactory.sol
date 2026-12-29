@@ -30,8 +30,7 @@ contract TBDFactory is Ownable2Step {
     /// @notice Mirrors the cap the token enforces, so a fee the token would
     ///         refuse can never be set here.
     uint16 public constant MAX_FEE_BPS = 1_000;
-    /// @notice Mirror the bounds the token enforces on `exitGrace`.
-    uint64 public constant MIN_EXIT_GRACE = 1 days;
+    /// @notice Mirrors the cap the token enforces on `exitGrace`.
     uint64 public constant MAX_EXIT_GRACE = 30 days;
 
     /// @notice The token implementation new projects are cloned from.
@@ -191,7 +190,7 @@ contract TBDFactory is Ownable2Step {
     }
 
     function _setExitGrace(uint64 exitGrace_) internal {
-        if (exitGrace_ < MIN_EXIT_GRACE || exitGrace_ > MAX_EXIT_GRACE) revert InvalidExitGrace();
+        if (exitGrace_ > MAX_EXIT_GRACE) revert InvalidExitGrace();
         exitGrace = exitGrace_;
         emit ExitGraceSet(exitGrace_);
     }

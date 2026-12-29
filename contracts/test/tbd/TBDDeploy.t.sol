@@ -537,9 +537,9 @@ contract TBDDeployTest is TBDBase {
         factoryScript.configFromEnv("PMF_BIGG_");
     }
 
-    function test_factoryScript_exitGraceBelowTheBoundStopsTheDeploy() public {
-        vm.expectRevert(TBDFactory.InvalidExitGrace.selector);
-        factoryScript.runWith(DeployTBDFactory.Config(factoryOwner, feeTo, 300, 0), stranger);
+    function test_factoryScript_aZeroExitGraceDeploys() public {
+        TBDFactory made = factoryScript.runWith(DeployTBDFactory.Config(factoryOwner, feeTo, 300, 0), stranger);
+        assertEq(made.exitGrace(), 0);
     }
 
     function test_factoryScript_exitGraceAboveTheBoundStopsTheDeploy() public {

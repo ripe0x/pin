@@ -81,11 +81,17 @@ contract TBDFactoryTest is TBDBase {
         vm.expectRevert(abi.encodeWithSelector(Ownable.OwnableInvalidOwner.selector, address(0)));
         new TBDFactory(address(0), address(impl), address(rImpl), feeTo, 300, GRACE);
         vm.expectRevert(TBDFactory.InvalidExitGrace.selector);
-        new TBDFactory(owner, address(impl), address(rImpl), feeTo, 300, 0);
-        vm.expectRevert(TBDFactory.InvalidExitGrace.selector);
-        new TBDFactory(owner, address(impl), address(rImpl), feeTo, 300, 1 days - 1);
-        vm.expectRevert(TBDFactory.InvalidExitGrace.selector);
         new TBDFactory(owner, address(impl), address(rImpl), feeTo, 300, 30 days + 1);
+    }
+
+    function test_constructor_allowsNoExitGrace() public {
+        TBDFactory instant = new TBDFactory(owner, address(impl), address(rImpl), feeTo, 300, 0);
+        assertEq(instant.exitGrace(), 0);
+        ITBD.Terms memory t = _terms(300);
+        t.exitGrace = 0;
+        vm.prank(creator);
+        (address p_,) = instant.create(t);
+        assertEq(TBD(p_).exitGrace(), 0);
     }
 
     function test_constructor_allowsNoFee() public {
@@ -425,10 +431,8 @@ contract TBDFactoryTest is TBDBase {
 
     function test_exitGrace_startsAtTheConstructorValueAndReachesEveryProject() public {
         assertEq(factory.exitGrace(), GRACE);
-        assertEq(factory.MIN_EXIT_GRACE(), 1 days);
         assertEq(factory.MAX_EXIT_GRACE(), 30 days);
-        assertEq(factory.MIN_EXIT_GRACE(), impl.MIN_EXIT_GRACE(), "the factory mirrors the token");
-        assertEq(factory.MAX_EXIT_GRACE(), impl.MAX_EXIT_GRACE());
+        assertEq(factory.MAX_EXIT_GRACE(), impl.MAX_EXIT_GRACE(), "the factory mirrors the token");
         (TBD p,) = _create(_terms(300));
         assertEq(p.exitGrace(), GRACE);
     }
@@ -462,19 +466,15 @@ contract TBDFactoryTest is TBDBase {
         assertEq(fresh.streamEnd(), t0new + 7 days);
     }
 
-    function test_setExitGrace_isBounded() public {
+    function test_setExitGrace_isCappedAndMayBeZero() public {
         vm.startPrank(owner);
-        vm.expectRevert(TBDFactory.InvalidExitGrace.selector);
-        factory.setExitGrace(0);
-        vm.expectRevert(TBDFactory.InvalidExitGrace.selector);
-        factory.setExitGrace(1 days - 1);
         vm.expectRevert(TBDFactory.InvalidExitGrace.selector);
         factory.setExitGrace(30 days + 1);
         assertEq(factory.exitGrace(), GRACE, "a refused value changes nothing");
-        factory.setExitGrace(1 days);
-        assertEq(factory.exitGrace(), 1 days);
         factory.setExitGrace(30 days);
         assertEq(factory.exitGrace(), 30 days);
+        factory.setExitGrace(0);
+        assertEq(factory.exitGrace(), 0, "no grace is allowed");
         vm.stopPrank();
     }
 

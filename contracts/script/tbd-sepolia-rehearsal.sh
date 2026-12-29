@@ -5,23 +5,28 @@
 #
 #   bash script/tbd-sepolia-rehearsal.sh <step>
 #
-# Steps, in order. Day one, about half an hour, most of it the mint window:
+# Steps, in order. One sitting, about fifteen minutes, with no waiting:
 #   wallets    make throwaway Sepolia keystores for creator, artist, payout and two collectors
 #   fund       the owner sends test ETH to the creator, who passes it on
-#   factory    deploy the two implementations and the factory with the mainnet settings
-#   grace      the owner sets the exit grace to one day for the projects below
+#   factory    deploy the factory through script/deploy-tbd.sh with the mainnet settings
+#   grace      the owner sets the exit grace for the projects below
 #   create     the creator creates two projects for the artist: one to fund, one to fail
 #   activate   the artist activates both and names the payout
 #   mint       early copies, one of them bought for someone else
-#   finalize   after the window: the funded project streams, the failed one refunds
+#   finalize   the early copies sold out, so the raise settles at once and streams
 #   stream     an exit, a remint, a paid burn, a note, an artwork
-#   complete   the artist marks the work done. Exits stay open one more day
-# Day two, at least 24 hours after `complete`:
+#   complete   the artist marks the work done
 #   after      exits are closed, the artist claims the rest, public sale, locks
 #   settings   the owner puts the grace back to three days and tries the pause
+#   failed     the second project missed its minimum: full refund
 #   sweep      the throwaway wallets send what is left back to the owner
 # Any time:
 #   status     where things stand
+#
+# The exit grace is zero here, so `complete` closes exits in its own block
+# and nothing has to be waited for. Mainnet launches at three days. To see
+# a real grace run out on Sepolia, set TBD_REHEARSAL_GRACE to its length in
+# seconds before the `grace` step: `after` then waits for it.
 #
 # The owner signs with the `ripe0x` keystore and is asked for its password
 # each time. The throwaway wallets hold test ETH only. Their keystores sit
@@ -44,8 +49,9 @@ LOG="$DIR/log.txt"
 PW=tbd-rehearsal
 OWNER="${TBD_REHEARSAL_OWNER_ADDRESS:-0xcb43078C32423F5348Cab5885911C3B5faE217F9}"
 FEE_TO=0xea194A186EBe76A84E2B2027f5f23F81939c05AD
-if [ -n "${TBD_REHEARSAL_OWNER_KEYSTORE:-}" ]; then
-  OWNER_SIGNER=(--keystore "$TBD_REHEARSAL_OWNER_KEYSTORE" --password "${TBD_REHEARSAL_OWNER_PASSWORD:-}")
+# On a local node the owner is one of the node's own unlocked accounts.
+if [ -n "${TBD_REHEARSAL_OWNER_UNLOCKED:-}" ]; then
+  OWNER_SIGNER=(--unlocked)
 else
   OWNER_SIGNER=(--account ripe0x)
 fi
@@ -56,10 +62,12 @@ PUBLIC_PRICE=3000000000000000
 FEE=30000000000000
 ADVANCE=400000000000000
 LOCKED=570000000000000
-WINDOW=900
+# The project that funds sells out, so its window never has to run out. A
+# day leaves room to finish the early steps. The one that fails gets five minutes.
+WINDOW=86400
+SHORT_WINDOW=300
 STREAM=259200
 LAUNCH_GRACE=259200
-REHEARSAL_GRACE=86400
 
 mkdir -p "$DIR"
 touch "$STATE" "$LOG"
@@ -163,12 +171,17 @@ logged() { grep -E "^ *$2: 0x" "$1" | tail -1 | grep -oE '0x[0-9a-fA-F]{40}'; }
 exit_value() { calc "$LOCKED - $LOCKED * ($1 - $2) // $STREAM"; }
 
 CHAIN="$(retry cast chain-id --rpc-url "$RPC")"
+ENV_NAME=sepolia
 case "$CHAIN" in
   11155111) [ "$(echo "$OWNER" | tr 'A-F' 'a-f')" = 0xcb43078c32423f5348cab5885911c3b5fae217f9 ] || fail "on Sepolia the owner is ripe0x.eth" ;;
-  31337) ;;
+  31337) ENV_NAME=anvil ;;
   1) echo "this is mainnet. The rehearsal never runs there." >&2; exit 1 ;;
   *) echo "chain $CHAIN is not Sepolia" >&2; exit 1 ;;
 esac
+
+# The grace the rehearsal projects carry. Chosen once, in the `grace` step.
+REHEARSAL_GRACE="$(get REHEARSAL_GRACE)"
+[ -n "$REHEARSAL_GRACE" ] || REHEARSAL_GRACE="${TBD_REHEARSAL_GRACE:-0}"
 
 say ""
 say "== $STEP  ($(date -u +%Y-%m-%dT%H:%M:%SZ), chain $CHAIN)"
@@ -192,11 +205,14 @@ case "$STEP" in
     FUND_TOTAL="$(get FUND_TOTAL)"
     if [ -z "$FUND_TOTAL" ]; then
       GAS_PRICE="$(retry cast gas-price --rpc-url "$RPC")"
-      # The throwaway wallets get enough for about twelve million gas at
-      # today's price, never under 0.1 ETH. The owner keeps enough for the
-      # factory deploy, about eight million gas with room to spare.
-      FUND_TOTAL="${TBD_REHEARSAL_FUND:-$(calc "max(100000000000000000, $GAS_PRICE * 12000000)")}"
-      NEEDED="$(calc "$FUND_TOTAL + max(50000000000000000, $GAS_PRICE * 8000000)")"
+      # Sepolia charges about 1,530 gas per byte of new contract code since
+      # Glamsterdam, so the factory deploy is near fifty million gas and
+      # every write of new state costs more than on mainnet today. The
+      # throwaway wallets get enough for sixty million gas at today's price,
+      # never under 0.1 ETH. The owner keeps enough for the deploy with its
+      # gas limits, which sit above what is spent.
+      FUND_TOTAL="${TBD_REHEARSAL_FUND:-$(calc "max(100000000000000000, $GAS_PRICE * 60000000)")}"
+      NEEDED="$(calc "$FUND_TOTAL + max(50000000000000000, $GAS_PRICE * 150000000)")"
       say "  owner balance: $(cast from-wei "$HAVE") ETH, gas price $GAS_PRICE wei"
       [ "$(calc "1 if $HAVE >= $NEEDED else 0")" = 1 ] ||
         fail "the owner needs about $(cast from-wei "$NEEDED") Sepolia ETH: $(cast from-wei "$FUND_TOTAL") for the throwaway wallets plus the factory deploy. What is left comes back in the 'sweep' step"
@@ -215,49 +231,43 @@ case "$STEP" in
   factory)
     once
     [ -n "$(get FACTORY)" ] || {
-    say "  the owner signs the factory deploy (three contracts)"
-    env TBD_FACTORY_OWNER="$OWNER" TBD_FEE_RECIPIENT="$FEE_TO" TBD_FEE_BPS=300 TBD_EXIT_GRACE="$LAUNCH_GRACE" \
-      forge script script/DeployTBDFactory.s.sol --rpc-url "$RPC" --broadcast "${OWNER_SIGNER[@]}" --sender "$OWNER" 2>&1 |
-      tee "$DIR/factory.log" | grep -E "^ *(TBD implementation|TBDRenderer implementation|TBDFactory): 0x" | tee -a "$LOG" || true
-    grep -q 'settings verified against chain state' "$DIR/factory.log" || fail "the factory script did not finish. See $DIR/factory.log"
-    FACTORY="$(cast to-check-sum-address "$(logged "$DIR/factory.log" 'TBDFactory')")"
-    IMPL="$(cast to-check-sum-address "$(logged "$DIR/factory.log" 'TBD implementation')")"
-    RIMPL="$(cast to-check-sum-address "$(logged "$DIR/factory.log" 'TBDRenderer implementation')")"
-    put IMPL "$IMPL"
-    put RIMPL "$RIMPL"
-    put FACTORY "$FACTORY"
+      say "  the owner signs the factory deploy (three contracts, one at a time)"
+      # The same script and settings mainnet will use. It writes the record
+      # (deployments.$ENV_NAME.json) from on-chain receipts.
+      VERIFY_NOW=0
+      if [ "$ENV_NAME" = sepolia ] && [ -n "${ETHERSCAN_API_KEY:-}" ]; then VERIFY_NOW=1; fi
+      env RPC_URL="$RPC" VERIFY="$VERIFY_NOW" DEPLOYER_ACCOUNT=ripe0x TBD_FACTORY_OWNER="$OWNER" \
+        bash script/deploy-tbd.sh "$ENV_NAME" 2>&1 | tee "$DIR/factory.log" | grep -E "^(  ok|  gas|  TBD|  note|  explorer|deploy complete|refusing)" | tee -a "$LOG" || true
+      grep -q "deploy complete for $ENV_NAME" "$DIR/factory.log" || fail "the factory deploy did not finish. See $DIR/factory.log"
+      # The same gas scaling goes to the project creations below.
+      put GAS_MULT "$(grep -oE 'gas estimate multiplier [0-9]+' "$DIR/factory.log" | tail -1 | grep -oE '[0-9]+$' || echo 130)"
+      put IMPL "$(jq -r .tbdImplementation "deployments.$ENV_NAME.json")"
+      put RIMPL "$(jq -r .tbdRendererImplementation "deployments.$ENV_NAME.json")"
+      put FACTORY "$(jq -r .tbdFactory "deployments.$ENV_NAME.json")"
+      [ "$VERIFY_NOW" = 1 ] || say "  source not verified: set ETHERSCAN_API_KEY before this step, or use the verify commands in docs/pnd-tbd.md"
     }
     FACTORY="$(get FACTORY)"
     IMPL="$(get IMPL)"
-    RIMPL="$(get RIMPL)"
     eq "$(call "$FACTORY" 'owner()(address)')" "$(cast to-check-sum-address "$OWNER")" "factory owner"
     eq "$(call "$FACTORY" 'implementation()(address)')" "$IMPL" "factory implementation"
     eq "$(call "$FACTORY" 'feeRecipient()(address)')" "$FEE_TO" "fee recipient"
     eq "$(call "$FACTORY" 'feeBps()(uint16)')" 300 "fee 3%"
-    eq "$(call "$FACTORY" 'exitGrace()(uint64)')" "$LAUNCH_GRACE" "exit grace three days, the launch value"
+    first_time eq "$(call "$FACTORY" 'exitGrace()(uint64)')" "$LAUNCH_GRACE" "exit grace three days, the launch value"
     eq "$(call "$FACTORY" 'paused()(bool)')" false "not paused"
     eq "$(call "$FACTORY" 'isProject(address)(bool)' "$IMPL")" false "the implementation is not a project"
     refused "$OWNER" "$IMPL" 'activate(address)' "$OWNER"
-    if [ "$CHAIN" = 11155111 ] && [ -n "${ETHERSCAN_API_KEY:-}" ]; then
-      forge verify-contract "$IMPL" src/tbd/TBD.sol:TBD --chain sepolia --watch || say "  verify of the implementation did not finish"
-      forge verify-contract "$RIMPL" src/tbd/TBDRenderer.sol:TBDRenderer --chain sepolia --watch || say "  verify of the renderer did not finish"
-      forge verify-contract "$FACTORY" src/tbd/TBDFactory.sol:TBDFactory --chain sepolia --rpc-url "$RPC" \
-        --guess-constructor-args --watch || say "  verify of the factory did not finish"
-    else
-      say "  source not verified here: set ETHERSCAN_API_KEY and run this step's verify commands from docs/pnd-tbd.md"
-    fi
     finish
     ;;
 
   grace)
     once
     FACTORY="$(need FACTORY factory)"
+    [ -n "$(get REHEARSAL_GRACE)" ] || put REHEARSAL_GRACE "$REHEARSAL_GRACE"
     refused "$(addr creator)" "$FACTORY" 'setExitGrace(uint64)' "$REHEARSAL_GRACE"
-    refused "$OWNER" "$FACTORY" 'setExitGrace(uint64)' 0
     refused "$OWNER" "$FACTORY" 'setExitGrace(uint64)' 2592001
     send_owner "$FACTORY" 'setExitGrace(uint64)' "$REHEARSAL_GRACE"
-    eq "$(call "$FACTORY" 'exitGrace()(uint64)')" "$REHEARSAL_GRACE" "exit grace is one day for projects created now"
-    say "Mainnet launches at three days. One day here is the shortest the contract allows, so day two can happen tomorrow."
+    eq "$(call "$FACTORY" 'exitGrace()(uint64)')" "$REHEARSAL_GRACE" "exit grace is $REHEARSAL_GRACE seconds for projects created now"
+    say "Mainnet launches at three days. The projects below carry $REHEARSAL_GRACE seconds."
     finish
     ;;
 
@@ -266,21 +276,23 @@ case "$STEP" in
     FACTORY="$(need FACTORY factory)"
     CREATOR="$(addr creator)"
     ARTIST="$(addr artist)"
+    GAS_MULT="${GAS_ESTIMATE_MULTIPLIER:-$(get GAS_MULT)}"
+    [ -n "$GAS_MULT" ] || GAS_MULT=130
     create() {
       env TBD_FACTORY="$FACTORY" TBD_NAME="$1" TBD_SYMBOL="$2" TBD_ARTIST="$ARTIST" \
-        TBD_EARLY_PRICE="$PRICE" TBD_MIN_PUBLIC_PRICE="$FLOOR" TBD_MIN_COPIES="$3" TBD_EARLY_LIMIT=4 TBD_CAP=6 \
-        TBD_WINDOW_LENGTH="$WINDOW" TBD_STREAM_LENGTH="$STREAM" TBD_ADVANCE_BPS=4000 TBD_ROYALTY_BPS=500 \
-        forge script script/DeployTBD.s.sol --rpc-url "$RPC" --broadcast --keystore "$DIR/creator" --password "$PW" \
-        --sender "$CREATOR" >"$DIR/$4.log" 2>&1 || { tail -20 "$DIR/$4.log" >&2; fail "create failed. See $DIR/$4.log"; }
+        TBD_EARLY_PRICE="$PRICE" TBD_MIN_PUBLIC_PRICE="$FLOOR" TBD_MIN_COPIES="$3" TBD_EARLY_LIMIT=3 TBD_CAP=6 \
+        TBD_WINDOW_LENGTH="$5" TBD_STREAM_LENGTH="$STREAM" TBD_ADVANCE_BPS=4000 TBD_ROYALTY_BPS=500 \
+        forge script script/DeployTBD.s.sol --rpc-url "$RPC" --broadcast --slow --keystore "$DIR/creator" --password "$PW" \
+        --sender "$CREATOR" --gas-estimate-multiplier "$GAS_MULT" >"$DIR/$4.log" 2>&1 || { tail -20 "$DIR/$4.log" >&2; fail "create failed. See $DIR/$4.log"; }
       grep -q 'terms verified against chain state' "$DIR/$4.log" || fail "the project script did not verify its terms"
     }
     if [ -z "$(get TOKEN)" ]; then
-      create "TBD Rehearsal" TBDR 2 create-a
+      create "TBD Rehearsal" TBDR 2 create-a "$WINDOW"
       put TOKEN "$(cast to-check-sum-address "$(logged "$DIR/create-a.log" 'TBD')")"
       put RENDERER "$(cast to-check-sum-address "$(logged "$DIR/create-a.log" 'TBDRenderer')")"
     fi
     if [ -z "$(get TOKEN_B)" ]; then
-      create "TBD Rehearsal Short" TBDS 3 create-b
+      create "TBD Rehearsal Short" TBDS 3 create-b "$SHORT_WINDOW"
       put TOKEN_B "$(cast to-check-sum-address "$(logged "$DIR/create-b.log" 'TBD')")"
     fi
     TOKEN="$(get TOKEN)"
@@ -309,14 +321,15 @@ case "$STEP" in
     TOKEN="$(need TOKEN create)"
     TOKEN_B="$(need TOKEN_B create)"
     PAYOUT="$(addr payout)"
-    for p in "$TOKEN" "$TOKEN_B"; do
+    for pair in "$TOKEN:$WINDOW" "$TOKEN_B:$SHORT_WINDOW"; do
+      p="${pair%%:*}"
       send artist "$p" 'activate(address)' "$PAYOUT"
       eq "$(call "$p" 'payout()(address)')" "$PAYOUT" "the artist named the payout"
       eq "$(call "$p" 'state()(uint8)')" 2 "open"
-      eq "$(($(call "$p" 'windowEnd()(uint64)') - $(call "$p" 'windowStart()(uint64)')))" "$WINDOW" "a full window from activation"
+      eq "$(($(call "$p" 'windowEnd()(uint64)') - $(call "$p" 'windowStart()(uint64)')))" "${pair##*:}" "a full window from activation"
     done
     refused "$(addr artist)" "$TOKEN" 'activate(address)' "$PAYOUT"
-    say "The window closes at $(utc "$(call "$TOKEN_B" 'windowEnd()(uint64)')"). Run 'mint' now and 'finalize' after that."
+    say "The short project's window closes at $(utc "$(call "$TOKEN_B" 'windowEnd()(uint64)')"). The 'failed' step, near the end, needs that to have passed."
     finish
     ;;
 
@@ -334,29 +347,25 @@ case "$STEP" in
     eq "$(call "$TOKEN" 'mintedBy(address)(uint256)' "$C1")" 2 "counted against the recipient"
     eq "$(call "$TOKEN" 'mintedBy(address)(uint256)' "$C2")" 1 "not against the payer"
     eq "$(call "$TOKEN" 'held()(uint256)')" "$((3 * PRICE))" "held after three mints"
+    eq "$(call "$TOKEN" 'state()(uint8)')" 3 "sold out: the early mint is closed before its window ends"
+    refused "$C2" "$TOKEN" 'mint(uint256)' 1 --value "$PRICE"
     refused "$C1" "$TOKEN" 'burn(uint256)' 1
-    refused "$C1" "$TOKEN" 'finalize()'
     send collector1 "$TOKEN_B" 'mint(uint256)' 1 --value "$PRICE"
     eq "$(call "$TOKEN_B" 'held()(uint256)')" "$PRICE" "one copy of three needed in the short project"
-    say "Wait for the window: it closes at $(utc "$(call "$TOKEN_B" 'windowEnd()(uint64)')")."
+    refused "$C1" "$TOKEN_B" 'finalize()'
+    say "The first project sold out, so 'finalize' can run now."
     finish
     ;;
 
   finalize)
     once
     TOKEN="$(need TOKEN create)"
-    TOKEN_B="$(need TOKEN_B create)"
-    C1="$(addr collector1)"
     PAYOUT="$(addr payout)"
-    END="$(call "$TOKEN_B" 'windowEnd()(uint64)')"
-    NOW="$(now)"
-    if [ -z "$REPLAY" ] && [ "$NOW" -le "$END" ]; then
-      say "The window is still open for $((END - NOW + 1)) seconds, until $(utc "$END"). Nothing sent. Run this step again then."
-      exit 0
-    fi
     send collector2 "$TOKEN" 'finalize()'
     T0="$TS"
     [ -n "$(get T0)" ] || put T0 "$T0"
+    [ "$T0" -le "$(call "$TOKEN" 'windowEnd()(uint64)')" ] || fail "this ran after the window closed, so it did not prove the sold out path"
+    say "  ok  settled before the window closed, because the early copies sold out"
     eq "$(call "$TOKEN" 'state()(uint8)')" 5 "streaming"
     eq "$(call "$TOKEN" 'streamStart()(uint64)')" "$T0" "stream start"
     eq "$(call "$TOKEN" 'streamEnd()(uint64)')" "$((T0 + STREAM))" "stream end, three days on"
@@ -364,14 +373,6 @@ case "$STEP" in
     eq "$(call "$TOKEN" 'held()(uint256)')" "$((3 * (PRICE - FEE)))" "held after the fee"
     send collector2 "$TOKEN" 'claim()'
     eq "$(gained "$PAYOUT")" "$(calc "3 * ($PRICE - $FEE) - 3 * $(exit_value "$TS" "$T0")")" "claim paid the advance and the seconds streamed, to the payout"
-
-    send collector2 "$TOKEN_B" 'finalize()'
-    eq "$(call "$TOKEN_B" 'state()(uint8)')" 4 "the short project failed"
-    eq "$(call "$TOKEN_B" 'valueOf(uint256)(uint256)' 1)" "$PRICE" "its copy is worth the full price"
-    refused "$(addr artist)" "$TOKEN_B" 'complete()'
-    send collector1 "$TOKEN_B" 'burn(uint256)' 1
-    eq "$(calc "$(gained "$C1") + $GAS_COST")" "$PRICE" "the refund is the full price, through burn"
-    eq "$(balance "$TOKEN_B" "$BLOCK")" 0 "nothing left in the failed project"
     finish
     ;;
 
@@ -404,19 +405,25 @@ case "$STEP" in
   complete)
     once
     TOKEN="$(need TOKEN create)"
-    T0="$(need T0 finalize)"
     refused "$(addr collector2)" "$TOKEN" 'complete()'
     refused "$(addr creator)" "$TOKEN" 'complete()'
     first_time eq "$(call "$TOKEN" 'completedAt()(uint64)')" 0 "not complete yet"
+    first_time [ "$(call "$TOKEN" 'exitValue()(uint256)')" != 0 ] || fail "exits were already closed before complete"
     send artist "$TOKEN" 'complete()'
     [ -n "$(get COMPLETED)" ] || put COMPLETED "$TS"
     eq "$(call "$TOKEN" 'completedAt()(uint64)')" "$TS" "completed at the call"
-    eq "$(call "$TOKEN" 'streamEnd()(uint64)')" "$((TS + REHEARSAL_GRACE))" "exits end one day after the call"
-    eq "$(call "$TOKEN" 'state()(uint8)')" 5 "still streaming through the grace"
+    eq "$(call "$TOKEN" 'streamEnd()(uint64)')" "$((TS + REHEARSAL_GRACE))" "exits end $REHEARSAL_GRACE seconds after the call, days before the stream would have"
     refused "$(addr artist)" "$TOKEN" 'complete()'
-    [ "$(call "$TOKEN" 'exitValue()(uint256)')" != 0 ] || fail "exit value dropped to zero at complete"
-    say "  ok  exits are still open"
-    say "Day one is done. Exits close at $(utc "$((TS + REHEARSAL_GRACE))"). Run 'after' any time past that."
+    if [ "$REHEARSAL_GRACE" = 0 ]; then
+      eq "$(call "$TOKEN" 'state()(uint8)')" 6 "ended in the same block"
+      eq "$(call "$TOKEN" 'exitValue()(uint256)')" 0 "exits closed in the same block"
+      say "Run 'after' now."
+    else
+      eq "$(call "$TOKEN" 'state()(uint8)')" 5 "still streaming through the grace"
+      [ "$(call "$TOKEN" 'exitValue()(uint256)')" != 0 ] || fail "exit value dropped to zero at complete"
+      say "  ok  exits are still open"
+      say "Exits close at $(utc "$((TS + REHEARSAL_GRACE))"). Run 'after' any time past that."
+    fi
     finish
     ;;
 
@@ -481,13 +488,35 @@ case "$STEP" in
     TOKEN="$(need TOKEN create)"
     send_owner "$FACTORY" 'setExitGrace(uint64)' "$LAUNCH_GRACE"
     eq "$(call "$FACTORY" 'exitGrace()(uint64)')" "$LAUNCH_GRACE" "the factory is back at three days"
-    eq "$(call "$TOKEN" 'exitGrace()(uint64)')" "$REHEARSAL_GRACE" "the project that exists kept its one day"
+    eq "$(call "$TOKEN" 'exitGrace()(uint64)')" "$REHEARSAL_GRACE" "the project that exists kept its own grace"
     refused "$(addr creator)" "$FACTORY" 'setPaused(bool)' true
     send_owner "$FACTORY" 'setPaused(bool)' true
     eq "$(call "$FACTORY" 'paused()(bool)')" true "paused"
     send_owner "$FACTORY" 'setPaused(bool)' false
     eq "$(call "$FACTORY" 'paused()(bool)')" false "resumed"
     eq "$(call "$FACTORY" 'projectCount()(uint256)')" 2 "two projects, both untouched"
+    finish
+    ;;
+
+  failed)
+    once
+    TOKEN_B="$(need TOKEN_B create)"
+    C1="$(addr collector1)"
+    END="$(call "$TOKEN_B" 'windowEnd()(uint64)')"
+    NOW="$(now)"
+    if [ -z "$REPLAY" ] && [ "$NOW" -le "$END" ]; then
+      say "The short project's window is open for another $((END - NOW + 1)) seconds, until $(utc "$END"). Nothing sent. Run this step again then."
+      exit 0
+    fi
+    send collector2 "$TOKEN_B" 'finalize()'
+    eq "$(call "$TOKEN_B" 'state()(uint8)')" 4 "the short project failed: one copy of the three it needed"
+    eq "$(call "$TOKEN_B" 'valueOf(uint256)(uint256)' 1)" "$PRICE" "its copy is worth the full price"
+    eq "$(call "$TOKEN_B" 'feeOwed()(uint256)')" 0 "no fee on a failed raise"
+    refused "$(addr artist)" "$TOKEN_B" 'complete()'
+    refused "$(addr collector2)" "$TOKEN_B" 'claim()'
+    send collector1 "$TOKEN_B" 'burn(uint256)' 1
+    eq "$(calc "$(gained "$C1") + $GAS_COST")" "$PRICE" "the refund is the full price, through burn"
+    eq "$(balance "$TOKEN_B" "$BLOCK")" 0 "nothing left in the failed project"
     finish
     ;;
 

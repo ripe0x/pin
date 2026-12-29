@@ -64,7 +64,7 @@ Every term is fixed when the project is created and can never change.
 | `cap` | Max live copies. In uncapped mode it is fixed at finalize as early copies sold plus `publicAllotment` |
 | `windowStart`, `windowLength` | The scheduled start, and how long the early mint runs. The window opens at the scheduled start or at activation, whichever is later, and always runs its full length from there |
 | `streamLength` | Seconds over which the locked part streams |
-| `exitGrace` | Seconds exits stay open after the artist calls `complete`. Set by the factory, not by whoever creates the project. 3 days as launched. Between 1 and 30 days (`MIN_EXIT_GRACE`, `MAX_EXIT_GRACE`) |
+| `exitGrace` | Seconds exits stay open after the artist calls `complete`. Set by the factory, not by whoever creates the project. 3 days as launched. At most 30 days (`MAX_EXIT_GRACE`). Zero is allowed and means `complete` ends exits in its own block |
 | `advanceBps` | Share of the price the artist can claim at once |
 | `feeBps`, `feeRecipient` | Share of every primary sale booked as a fee: each early copy at a successful finalize, each remint, each public copy as it sells. At most 10% (`MAX_FEE_BPS`). Zero allowed |
 | `minPublicPrice` | Floor for the public sale price. At least `earlyPrice`. Equal keeps the artist free to price the public sale the same. Higher promises early collectors a discount |
@@ -166,7 +166,7 @@ The stream ends one of two ways. It runs out at `streamStart + streamLength`. Or
 * If the stream has more than three days left, it now ends three days after the call. Until then exits and remint stay open on the same curve, and the call itself moves no money. It can only shorten the stream, never extend it
 * With three days or less of stream left, or after the stream has run out, it is only a marker and moves nothing
 * It needs no artwork. It can be called from the block the raise is funded. It is the artist's word
-* The three days are the project's `exitGrace`, a term written once at creation like every other. The factory owner sets the value new projects get, between 1 and 30 days. Changing it never reaches a project that exists, and the artist and the creator have no say in it
+* The three days are the project's `exitGrace`, a term written once at creation like every other. The factory owner sets the value new projects get, from zero to 30 days. Changing it never reaches a project that exists, and the artist and the creator have no say in it. A project created at zero gives holders no time after `complete`: read `exitGrace()` before buying
 
 Why three days, and not none or more: the exit protects a collector while they wait for work that does not exist yet. It is not a review period for work that does. With no grace at all, an artist could close every exit in the block the raise is funded and holders would have no move. Three days makes that impossible and stays short. An artist who wants no one leaving after seeing the piece calls `complete`, waits the three days, then publishes. An artist who publishes first gives holders up to three days to leave after seeing it.
 
@@ -289,7 +289,7 @@ Notes keep working after both locks.
 | Token implementation | `setImplementation(address)` | No |
 | Stock renderer implementation | `setRendererImplementation(address)` | No |
 | Fee recipient and rate, at most 10% | `setFee(address, uint16)` | No |
-| Exit grace after `complete`, 1 to 30 days | `setExitGrace(uint64)` | No |
+| Exit grace after `complete`, 0 to 30 days | `setExitGrace(uint64)` | No |
 | Pause creation | `setPaused(bool)` | No |
 
 Why none of it reaches an existing project: a project is an EIP-1167 minimal proxy, 45 bytes that hard code the address of the implementation it was created from. There is no admin slot and no upgrade function. The factory holds no role in any project, and neither does its owner. `implementationOf(project)` is recorded at creation and never changes, so anyone can check which code a project runs.
@@ -312,17 +312,47 @@ Settled for mainnet (December 28, 2026):
 | Fee recipient | `0xea194A186EBe76A84E2B2027f5f23F81939c05AD` |
 | Fee | 3% (`300` bps) on every primary sale |
 | Exit grace | 3 days (`259200` seconds) after the artist calls `complete` |
-| Exit grace bounds | 1 to 30 days, in the token and mirrored in the factory. Widening them takes a new implementation and a new factory |
+| Exit grace cap | 30 days, in the token and mirrored in the factory. No floor: the owner can set zero. Raising the cap takes a new implementation and a new factory |
 | Timelock | None. The owner is a single address and its settings apply to the next project created |
 | Royalty | Not a factory setting. Each project sets its own `royaltyBps` |
 
+### The deploy script
+
+`contracts/script/deploy-tbd.sh <anvil|sepolia|mainnet>` deploys the token implementation, the stock renderer implementation and the factory, and writes the addresses into `contracts/deployments.<name>.json` from on-chain receipts. It is the same shape as `script/deploy.sh` for Surface and reads the same `script/env/<name>.env` for the chain, the RPC, the wallet and the deployer. The factory settings live in `script/env/tbd.env`: owner, fee recipient, 3%, three days.
+
+```bash
+DRY_RUN=1 bash contracts/script/deploy-tbd.sh sepolia
+DEPLOYER_ACCOUNT=ripe0x bash contracts/script/deploy-tbd.sh sepolia
+```
+
+The first line simulates and writes nothing. The second deploys and asks for the keystore password once.
+
+| What it does | Why |
+| --- | --- |
+| Checks the chain id against the name | A mainnet RPC under the name `sepolia` stops before anything is sent |
+| Sends one transaction at a time (`--slow`) | The deployer is an EIP-7702 delegated account and takes only one in-flight transaction |
+| Measures the chain's real creation gas and scales every gas limit by it | Sepolia has charged about 1,530 gas per byte of contract code since Glamsterdam (EIP-8037, October 6, 2026), about seven times what forge's local run may count. Left alone, every creation would run out of gas |
+| Re-reads every receipt and every factory setting before writing the record | A simulation, a half sent broadcast or a wrong setting can never produce a record |
+| Verifies the source when `VERIFY=1` and `ETHERSCAN_API_KEY` is set | On by default for Sepolia and mainnet. `VERIFY=0` skips it on Sepolia |
+| On mainnet: needs a clean `main` equal to `origin/main`, takes no setting from the shell, and needs `TBD_MAINNET_ACK="rehearsed and reviewed"` | Mainnet comes after the rehearsal and an independent review |
+
+A broadcast that stopped part way resumes with `bash contracts/script/deploy-tbd.sh sepolia --resume`.
+
+Mainnet, only after the rehearsal and an independent review, from a clean `main`:
+
+```bash
+TBD_MAINNET_ACK="rehearsed and reviewed" DEPLOYER_ACCOUNT=ripe0x bash contracts/script/deploy-tbd.sh mainnet
+```
+
+The token implementation is 19 KB. Nothing that large from this repository has been deployed on Sepolia since Glamsterdam. At 1,530 gas per byte it needs about 30 million gas, above the 16.7 million a transaction could use before. EIP-8037 meters state creation apart so that a deployment this size fits. If a Sepolia node still refuses it, the script stops at the first transaction with the node's error and nothing else is spent.
+
 ### The Sepolia rehearsal
 
-One script runs the whole rehearsal in steps: `contracts/script/tbd-sepolia-rehearsal.sh`. It goes through the real deploy scripts with real signatures, uses seven different addresses, checks every result against chain state and stops on the first difference. It refuses mainnet.
+One script runs the whole rehearsal in steps: `contracts/script/tbd-sepolia-rehearsal.sh`. It deploys the factory through `deploy-tbd.sh`, creates projects through `DeployTBD.s.sol`, signs everything for real, uses seven different addresses, checks every result against chain state and stops on the first difference. It refuses mainnet.
 
-You need Foundry, `jq`, `python3`, and the `ripe0x` keystore holding about 0.15 Sepolia ETH. The script asks for the keystore password each time the owner signs: once to fund, once for the factory, once for the grace, three times on day two. Most of the test ETH comes back in the last step.
+You need Foundry, `jq`, `python3`, and the `ripe0x` keystore with Sepolia ETH. The `fund` step says how much, from the gas price at that moment: at 0.1 gwei about 0.15 ETH, and most of it comes back in the last step. The script asks for the keystore password each time the owner signs: `fund`, `factory`, `grace`, and three times in `settings`.
 
-Day one, about half an hour. Run these in order from the repository root:
+One sitting, about fifteen minutes, with nothing to wait for. Run these in order from the repository root:
 
 ```bash
 bash contracts/script/tbd-sepolia-rehearsal.sh wallets
@@ -332,21 +362,12 @@ bash contracts/script/tbd-sepolia-rehearsal.sh grace
 bash contracts/script/tbd-sepolia-rehearsal.sh create
 bash contracts/script/tbd-sepolia-rehearsal.sh activate
 bash contracts/script/tbd-sepolia-rehearsal.sh mint
-```
-
-Then wait 15 minutes for the mint window to close, and:
-
-```bash
 bash contracts/script/tbd-sepolia-rehearsal.sh finalize
 bash contracts/script/tbd-sepolia-rehearsal.sh stream
 bash contracts/script/tbd-sepolia-rehearsal.sh complete
-```
-
-Day two, at least 24 hours after `complete`:
-
-```bash
 bash contracts/script/tbd-sepolia-rehearsal.sh after
 bash contracts/script/tbd-sepolia-rehearsal.sh settings
+bash contracts/script/tbd-sepolia-rehearsal.sh failed
 bash contracts/script/tbd-sepolia-rehearsal.sh sweep
 ```
 
@@ -354,45 +375,38 @@ bash contracts/script/tbd-sepolia-rehearsal.sh sweep
 | --- | --- |
 | `wallets` | Makes throwaway keystores for a creator, an artist, a payout address and two collectors. Test ETH only |
 | `fund` | The owner sends test ETH to the creator, who passes it on |
-| `factory` | The two implementations and the factory deploy through `DeployTBDFactory.s.sol` with the mainnet settings: owner, fee recipient, 3%, three days |
-| `grace` | Only the owner can set the exit grace, and only inside its bounds. Sets one day, the shortest allowed, so day two can happen tomorrow |
+| `factory` | The factory deploys through `deploy-tbd.sh` with the mainnet settings, and the record is written to `deployments.sepolia.json` |
+| `grace` | Only the owner can set the exit grace, and never above its cap. Sets zero for the projects below, so nothing has to be waited for |
 | `create` | A third party creates two projects for the artist through `DeployTBD.s.sol`. Each carries the factory's fee and grace, is inactive, and gives its creator no role |
 | `activate` | The artist activates both and names the payout |
-| `mint` | Early copies, one bought for someone else and counted against the recipient |
-| `finalize` | One project is funded: fee booked, stream starts, the advance reaches the payout to the wei. The other fails and refunds in full through `burn` |
+| `mint` | Early copies, one bought for someone else and counted against the recipient. The first project sells out |
+| `finalize` | A sold out raise settles before its window ends: fee booked, stream starts, the advance reaches the payout to the wei |
 | `stream` | An exit and a paid `burn` pay exactly the unstreamed part. A remint fills the open spot. A note and an artwork are set |
-| `complete` | Only the artist can mark the work done. Exits stay open for the grace |
-| `after` | Exits are closed. The payout gets the rest, the fee recipient gets the fee, the public sale opens, the price moves, a copy burns for nothing, the artwork and renderer lock, and nothing is left in the contract |
-| `settings` | The owner puts the grace back to three days and the project that exists keeps its one day. Pause and resume |
+| `complete` | Only the artist can mark the work done. With a zero grace exits close in that block, days before the stream would have ended |
+| `after` | The payout gets the rest, the fee recipient gets the fee, the public sale opens, the price moves, a copy burns for nothing, the artwork and renderer lock, and nothing is left in the contract |
+| `settings` | The owner puts the grace back to three days and the project that exists keeps its own. Pause and resume |
+| `failed` | The second project missed its minimum: no fee, and its copy refunds in full through `burn`. Its window is five minutes, which has passed by now |
 | `sweep` | The throwaway wallets send what is left back to the owner |
 
-`bash contracts/script/tbd-sepolia-rehearsal.sh status` shows the addresses, what has run and when exits end. Everything is logged to `~/.tbd-sepolia-rehearsal/log.txt`.
+`bash contracts/script/tbd-sepolia-rehearsal.sh status` shows the addresses and what has run. Everything is logged to `~/.tbd-sepolia-rehearsal/log.txt`. Commit `contracts/deployments.sepolia.json` afterwards: it holds the Sepolia factory.
 
-A step that already ran sends nothing when run again. A step that stopped half way, for instance on a dropped connection, can be run again: every receipt is kept, so it sends only what is left and repeats every check. `finalize` and `after` send nothing until their time has come, and say how long is left.
+A step that already ran sends nothing when run again. A step that stopped half way, for instance on a dropped connection, can be run again: every receipt is kept, so it sends only what is left and repeats every check.
 
-With `ETHERSCAN_API_KEY` set, the `factory` step also verifies the three contracts. Without it, use the commands under "Verify the source" below.
+The rehearsal runs a zero grace because the same code runs on both chains and a rehearsal should not take a day. Mainnet launches at three days. To watch a real grace run out on Sepolia, set `TBD_REHEARSAL_GRACE` to its length in seconds before the `grace` step: `complete` then leaves exits open and `after` waits for them to close.
 
-The same script runs against a local node in CI (`contracts/script/test/tbd-rehearsal-anvil.sh`), with time moved forward where Sepolia makes you wait and with steps killed half way and run again.
+The same script runs against a local node in CI (`contracts/script/test/tbd-rehearsal-anvil.sh`), once with no grace and once with an hour's grace and time moved forward, with steps killed half way and run again. `contracts/script/test/deploy-tbd-anvil.sh` covers the deploy script.
 
-### Once: the factory
+### Once: the factory, by hand
 
-On Sepolia the rehearsal script above does this. By hand it is:
-
-```bash
-cd contracts
-TBD_FACTORY_OWNER=0xcb43078c32423f5348cab5885911c3b5fae217f9 TBD_FEE_RECIPIENT=0xea194A186EBe76A84E2B2027f5f23F81939c05AD TBD_FEE_BPS=300 TBD_EXIT_GRACE=259200 \
-forge script script/DeployTBDFactory.s.sol --rpc-url https://sepolia.gateway.tenderly.co --account ripe0x --broadcast
-```
-
-Mainnet, only after the rehearsal and an independent review:
+`deploy-tbd.sh` above is the way to deploy. Underneath it runs this forge script, shown here so the settings are visible:
 
 ```bash
 cd contracts
 TBD_FACTORY_OWNER=0xcb43078c32423f5348cab5885911c3b5fae217f9 TBD_FEE_RECIPIENT=0xea194A186EBe76A84E2B2027f5f23F81939c05AD TBD_FEE_BPS=300 TBD_EXIT_GRACE=259200 \
-forge script script/DeployTBDFactory.s.sol --rpc-url https://mainnet.gateway.tenderly.co --account ripe0x --broadcast
+forge script script/DeployTBDFactory.s.sol --rpc-url https://sepolia.gateway.tenderly.co --account ripe0x --slow --broadcast
 ```
 
-All four values are required and none has a default. A fee of zero must be written out as `0`. The exit grace is in seconds. The script deploys the token implementation, the renderer implementation and the factory, prints the three addresses, and reads the factory back to check every setting.
+All four values are required and none has a default. A fee of zero and an exit grace of zero must be written out as `0`. The exit grace is in seconds. The script deploys the token implementation, the renderer implementation and the factory, prints the three addresses, and reads the factory back to check every setting.
 
 ### Per project
 

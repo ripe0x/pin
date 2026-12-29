@@ -927,22 +927,52 @@ contract TBDTest is TBDBase {
         assertEq(p.valueOf(1), PRICE, "refunds are untouched");
     }
 
-    function test_exitGrace_isATermWithBounds() public {
+    function test_exitGrace_isATermWithACeilingAndNoFloor() public {
         assertEq(p.exitGrace(), 3 days);
-        assertEq(p.MIN_EXIT_GRACE(), 1 days);
         assertEq(p.MAX_EXIT_GRACE(), 30 days);
 
         ITBD.Terms memory t = _terms(300);
-        t.exitGrace = 0;
-        _expectInvalidTerms(t);
-        t.exitGrace = 1 days - 1;
-        _expectInvalidTerms(t);
         t.exitGrace = 30 days + 1;
         _expectInvalidTerms(t);
-        t.exitGrace = 1 days;
-        assertEq(_deploy(t).exitGrace(), 1 days);
+        t.exitGrace = type(uint64).max;
+        _expectInvalidTerms(t);
         t.exitGrace = 30 days;
         assertEq(_deploy(t).exitGrace(), 30 days);
+        t.exitGrace = 1;
+        assertEq(_deploy(t).exitGrace(), 1);
+        t.exitGrace = 0;
+        assertEq(_deploy(t).exitGrace(), 0);
+    }
+
+    /// @dev A project created with no grace. `complete` ends exits in its
+    ///      own block, from the block the raise is funded, and everything
+    ///      but the fee is the artist's. The factory owner can choose this
+    ///      for later projects, and a project shows it in `exitGrace`.
+    function test_complete_withAZeroGraceEndsExitsInTheSameBlock() public {
+        ITBD.Terms memory t = _terms(300);
+        t.exitGrace = 0;
+        TBD q = _deploy(t);
+        _mintEach(q, 12);
+        vm.warp(uint256(q.windowEnd()) + 1);
+        q.finalize();
+        uint256 t0 = block.timestamp;
+        assertEq(q.exitValue(), 0.0285 ether);
+
+        vm.expectEmit();
+        emit ITBD.Completed(uint64(t0), uint64(t0));
+        vm.prank(artist);
+        q.complete();
+
+        assertEq(q.streamEnd(), t0);
+        assertEq(uint8(q.state()), uint8(ITBD.State.Ended));
+        assertEq(q.exitValue(), 0, "nobody can leave");
+        vm.prank(_holder(1));
+        vm.expectRevert(ITBD.NothingToExit.selector);
+        q.exit(1);
+        assertEq(q.openSpots(), 0);
+        assertEq(q.claim(), 0.582 ether, "0.6 raised, less the 0.018 fee");
+        assertEq(q.held(), 0);
+        assertEq(q.liveEarly(), 12, "the copies remain");
     }
 
     function _expectInvalidTerms(ITBD.Terms memory t) internal {
@@ -953,7 +983,7 @@ contract TBDTest is TBDBase {
 
     /// @dev Each project ends its exits on the grace it was created with.
     function testFuzz_complete_usesTheProjectsOwnGrace(uint64 grace, uint256 when) public {
-        grace = uint64(bound(grace, 1 days, 30 days));
+        grace = uint64(bound(grace, 0, 30 days));
         ITBD.Terms memory t = _terms(300);
         t.exitGrace = grace;
         TBD q = _deploy(t);

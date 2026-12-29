@@ -25,7 +25,7 @@ interface ITBD {
     /// @param windowLength Seconds the early mint stays open, counted from the actual start.
     /// @param streamLength Seconds over which the locked part streams to the artist.
     /// @param exitGrace Seconds exits stay open after the artist calls `complete`.
-    ///        Between `MIN_EXIT_GRACE` and `MAX_EXIT_GRACE`. The factory sets it.
+    ///        At most `MAX_EXIT_GRACE`. Zero ends exits in the same block. The factory sets it.
     /// @param advanceBps Share of the price the artist can claim at once.
     /// @param feeBps Share of every primary sale booked as a fee: each early copy
     ///        at a successful finalize, each remint, and each public copy as it

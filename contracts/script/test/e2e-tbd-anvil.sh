@@ -83,9 +83,8 @@ if deploy_factory TBD_FEE_BPS=65836 >"$TMP/fbad1.log" 2>&1; then fail "an oversi
 grep -q 'ValueOutOfRange' "$TMP/fbad1.log" || { cat "$TMP/fbad1.log" >&2; fail "oversized factory fee: wrong failure"; }
 if deploy_factory TBD_FEE_BPS=1001 >"$TMP/fbad2.log" 2>&1; then fail "a fee above the cap was accepted"; fi
 if deploy_factory -u TBD_FEE_RECIPIENT >"$TMP/fbad3.log" 2>&1; then fail "a missing fee recipient was accepted"; fi
-# The exit grace is required and bounded: no default, not zero, not past thirty days.
+# The exit grace is required and capped: no default, not past thirty days.
 if deploy_factory -u TBD_EXIT_GRACE >"$TMP/fbad4.log" 2>&1; then fail "a missing exit grace was accepted"; fi
-if deploy_factory TBD_EXIT_GRACE=0 >"$TMP/fbad5.log" 2>&1; then fail "a zero exit grace was accepted"; fi
 if deploy_factory TBD_EXIT_GRACE=2592001 >"$TMP/fbad6.log" 2>&1; then fail "an exit grace past the bound was accepted"; fi
 eq "$(cast nonce "$PND_DEPLOYER" --rpc-url "$RPC")" "$PND_NONCE" "failed factory deploys sent nothing"
 
@@ -323,7 +322,7 @@ eq "$(call "$TOKEN" 'noteCount()(uint64)')" 2 "notes still work"
 reverts_as "$DEPLOYER" "$FACTORY" 'setImplementation(address)' "$RENDERER"
 reverts_as "$DEPLOYER" "$FACTORY" 'setFee(address,uint16)' "$DEPLOYER" 1000
 reverts_as "$DEPLOYER" "$FACTORY" 'setExitGrace(uint64)' 604800
-reverts_as "$FACTORY_OWNER" "$FACTORY" 'setExitGrace(uint64)' 0
+reverts_as "$FACTORY_OWNER" "$FACTORY" 'setExitGrace(uint64)' 2592001
 forge create src/tbd/TBD.sol:TBD --rpc-url "$RPC" --unlocked --from "$PND_DEPLOYER" --broadcast >"$TMP/impl2.log" 2>&1 ||
   { cat "$TMP/impl2.log" >&2; fail "second implementation deploy failed"; }
 IMPL2="$(cast to-check-sum-address "$(grep -E 'Deployed to:' "$TMP/impl2.log" | grep -oE '0x[0-9a-fA-F]{40}')")"

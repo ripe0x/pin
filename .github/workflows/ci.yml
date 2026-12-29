@@ -109,6 +109,9 @@ jobs:
       - name: TBD lifecycle on a local node
         run: bash script/test/e2e-tbd-anvil.sh
 
+      - name: TBD deploy script on a local node
+        run: bash script/test/deploy-tbd-anvil.sh
+
       - name: TBD Sepolia rehearsal script, proven on a local node
         run: bash script/test/tbd-rehearsal-anvil.sh
 

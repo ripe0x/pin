@@ -30,8 +30,9 @@ import {ITBDRenderer} from "./interfaces/ITBDRenderer.sol";
 ///         artist says the work is done (`complete`), exits stay open for
 ///         `exitGrace` more and then end. That call is the artist's word
 ///         and nothing here checks it. The grace is a term, written once
-///         like the others: a holder who is paying attention always has
-///         that long to leave, whatever the artist does.
+///         like the others: a holder who is paying attention has that long
+///         to leave, whatever the artist does. A project created with a
+///         grace of zero gives no such time, and says so in `exitGrace`.
 ///
 ///         A project is a minimal proxy clone (EIP-1167) of one shared
 ///         implementation. The clone's code names that implementation as a
@@ -71,11 +72,10 @@ contract TBD is ERC721Upgradeable, ReentrancyGuardUpgradeable, IERC2981, IERC721
     /// @notice Upper bound on `feeBps`. The fee is set by whoever deploys,
     ///         so the contract caps it.
     uint16 public constant MAX_FEE_BPS = 1_000;
-    /// @notice Bounds on `exitGrace`. It is set by whoever deploys, so the
-    ///         contract bounds it: never so short that `complete` closes
-    ///         exits before a holder can act, never so long that it becomes
-    ///         a review period for the finished work.
-    uint64 public constant MIN_EXIT_GRACE = 1 days;
+    /// @notice Upper bound on `exitGrace`. It is set by whoever deploys, so
+    ///         the contract caps it: never so long that it becomes a review
+    ///         period for the finished work. There is no lower bound. Zero
+    ///         means `complete` ends exits in its own block.
     uint64 public constant MAX_EXIT_GRACE = 30 days;
     /// @dev ERC4906 interface id. The events are declared below.
     bytes4 internal constant ERC4906_INTERFACE_ID = 0x49064906;
@@ -219,7 +219,7 @@ contract TBD is ERC721Upgradeable, ReentrancyGuardUpgradeable, IERC2981, IERC721
         if (uint256(t.advanceBps) + uint256(t.feeBps) >= BPS) revert InvalidTerms();
         if (t.feeBps > MAX_FEE_BPS) revert InvalidTerms();
         if (t.feeBps != 0 && t.feeRecipient == address(0)) revert InvalidTerms();
-        if (t.exitGrace < MIN_EXIT_GRACE || t.exitGrace > MAX_EXIT_GRACE) revert InvalidTerms();
+        if (t.exitGrace > MAX_EXIT_GRACE) revert InvalidTerms();
         if (t.earlyLimit == 0) {
             // Uncapped window: the cap is fixed at finalize as copies sold
             // plus the allotment, so the allotment is bounded to keep that
