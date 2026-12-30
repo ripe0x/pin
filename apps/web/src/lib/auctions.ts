@@ -192,13 +192,15 @@ export async function getAuctionForToken(
   // Probe Ponder for both PND (sovereign) and Foundation NFTMarket
   // auctions on this token. Only one can be active at a time (the NFT
   // is escrowed in the auction contract).
+  // Only cache absence. Live bids must stay fresh and AuctionState carries
+  // bigint amounts that cannot be bound to a JSONB cache entry.
   return pgCache(auctionTokenTag(lower, tokenId), 30, async () => {
     const [pnd, fnd] = await Promise.all([
       readPndAuctionForToken(lower, tokenId),
       readFndAuctionForToken(lower, tokenId),
     ])
     return pnd ?? fnd
-  })
+  }, auction => auction === null)
 }
 
 async function readPndAuctionForToken(
@@ -329,9 +331,8 @@ async function readFndAuctionForToken(
  * returns the live struct, and the chain is ground truth — cancelled or
  * finalized auctions come back zero-filled and render nothing.
  *
- * The caller (`getAuctionForToken`) wraps this in a 30s pgCache, so the
- * cost is at most one eth_call per viewed token per 30s. Bid history
- * stays empty: pre-window bids aren't indexed, and a bid starts FND's
+ * The caller caches absence for 30s and reads live listings on each lookup.
+ * Bid history stays empty: pre-window bids aren't indexed, and a bid starts FND's
  * 24h end clock so bid-bearing auctions finalize out of this set fast.
  */
 async function readFndSeedAuctionForToken(
@@ -935,9 +936,8 @@ async function readFndFees(
   // overstated the platform's take and made primary listings read like
   // resales. getFeesAndRecipients is the same math the settle call pays
   // out, including per-token royalty overrides and split recipients.
-  // Callers sit inside getAuctionForToken's 30s pgCache, so this costs
-  // one eth_call per viewed FND token per 30s; on failure callers catch
-  // to null and the fee box simply doesn't render — honest over wrong.
+  // Each live FND lookup reads the current split. On failure the caller
+  // omits the fee box.
   if (price <= 0n) return null
   const [totalFees, creatorRev, , , sellerRev] = (await getClient(
     "fnd-fees",
