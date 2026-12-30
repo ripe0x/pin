@@ -16,7 +16,7 @@ import { unstable_cache } from "next/cache"
 import { resolveTokenMetadataWithState } from "@pin/token-metadata"
 import { BaseError, ContractFunctionRevertedError, createPublicClient, parseAbi } from "viem"
 import { mainnet } from "viem/chains"
-import { sql } from "./db"
+import { finishDatabaseWork, sql } from "./db"
 import { pgCache } from "./pg-cache"
 import { getMainnetTransport } from "./alchemy-rpc"
 import { storedArtistTokensSql } from "./browse-query"
@@ -344,9 +344,11 @@ async function findGoneTokens(
 }
 
 // Keep the legacy scan's daily ceiling independent of the directory refresh.
-const discoverCollectionRefs = unstable_cache(loadCollectionRefs, ["artist-collection-refs"], {
-  revalidate: 86_400, tags: ["artist-refs"],
-})
+const discoverCollectionRefs = unstable_cache(
+  (artist: string, indexed: string[]) => finishDatabaseWork(loadCollectionRefs(artist, indexed)),
+  ["artist-collection-refs"],
+  { revalidate: 86_400, tags: ["artist-refs"] },
+)
 
 async function loadCollectionRefs(
   artist: string,
