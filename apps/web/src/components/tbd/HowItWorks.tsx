@@ -1,13 +1,14 @@
+import { FEE_BPS } from "@/lib/tbd-draft"
 import styles from "./tbd.module.css"
 
 export function HowItWorks() {
+  const fee = Number(FEE_BPS) / 100
   return <details className={styles.help}>
     <summary>What is TBD?</summary>
     <div>
-      <p>TBD lets artists fund a new work by selling tokens before the work exists.</p>
-      <p>You set the price, minimum number of sales, and deadline. If you reach the goal, you can claim an advance after the sale. The rest, less a 3% fee, is released over time.</p>
-      <p>Collectors receive numbered tokens. When you publish the finished work, it appears on those tokens.</p>
-      <p>If sales fall short, collectors can claim a full refund. Once funded, they can return a token for its unreleased share while exits are open. Delivery depends on the artist.</p>
+      <p>Artists fund new work by selling numbered tokens. When the artist publishes the work, it appears on each token.</p>
+      <p>If the sale reaches its goal, the artist gets an advance and the balance over time. PND takes {fee}%.</p>
+      <p>If the sale falls short, collectors can claim a full refund. After funding, they can burn their token for the unreleased balance while exits are open. Delivery isn’t guaranteed.</p>
     </div>
   </details>
 }

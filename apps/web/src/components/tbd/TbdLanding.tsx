@@ -58,7 +58,7 @@ export function TbdLanding() {
   function input(field: typeof ideaFields[number], label: string, placeholder = "") {
     const numeric = field === "minimum" || field === "price"
     return <input aria-label={label} value={idea[field]} autoComplete="off"
-      placeholder={idea.work || idea.purpose ? "" : placeholder}
+      placeholder={placeholder}
       inputMode={numeric ? field === "price" ? "decimal" : "numeric" : "text"}
       maxLength={numeric ? field === "price" ? 26 : 7 : 180}
       style={numeric ? { width: Math.max(2, idea[field].length + .7) + "ch" } : undefined}
@@ -69,7 +69,6 @@ export function TbdLanding() {
   return <div className={styles.landing}>
     <div className={styles.toolbar}>
       <strong>TBD</strong>
-      <span className={styles.tagline}>Fund your next artwork with early sales.</span>
       <HowItWorks />
     </div>
     <form onSubmit={event => { event.preventDefault(); start() }}
@@ -78,9 +77,9 @@ export function TbdLanding() {
         <h1>What would<span> you make</span><br />if you could <em>sell it first?</em></h1>
         <div className={styles.sentence}>
           <span>If {input("minimum", "Minimum early sales")} {idea.minimum === "1" ? "person" : "people"} collected</span>
-          <label>{input("work", "What I’d make", hints[index][0])}<small>what I’d make</small></label>
+          <label>{input("work", "What I’d make", hints[index][0])}</label>
           <span>in advance, I could</span>
-          <label>{input("purpose", "What the money would let me do", hints[index][1])}<small>what the money would let me do</small></label>
+          <label>{input("purpose", "What the money would let me do", hints[index][1])}</label>
         </div>
       </div>
       <div className={styles.bottom}>

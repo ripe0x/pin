@@ -32,7 +32,7 @@ function Card({ title, artist, limit, preview = false }: {
     <img width={400} height={520} alt={`${title || "Untitled"} by ${artist}, token #${id}`} src={src} />
     {!preview && <figcaption>
       <div className={styles.line}>
-        <span>Token #{id} · Preview</span>
+        <span>Token #{id}</span>
         <div>
           <button disabled={id <= 1} aria-label="Previous token" onClick={() => setIndex(id - 1)}>←</button>
           <button disabled={id >= cap} aria-label="Next token" onClick={() => setIndex(id + 1)}>→</button>
@@ -69,20 +69,21 @@ function CollectorView({ draft, artist, address }: { draft: Draft; artist: strin
     <section className={styles.sale}>
       {d.purpose && <><h3>What the funding covers</h3><p>{d.purpose}</p></>}
       {d.notes && <p>{d.notes}</p>}
-      <h3>How the sale works</h3>
-      <p>The project is funded if at least {d.minimum} {d.minimum === "1" ? "token sells" : "tokens sell"} in {days(d.duration)}.</p>
-      <p>{supply(d)} Any later sale must be priced at {eth(floor)} or more.</p>
-      {+d.wallet > 0 && <p>Limit of {d.wallet} per wallet across all primary sales.</p>}
-      {+d.royalty > 0 && <p>Requested resale royalty of {d.royalty}%.</p>}
       <details open><summary>What do I get?</summary>
-        <p>A numbered token. When the artist publishes the work, it appears on your token. Delivery depends on the artist.</p>
+        <p>You get a numbered token now. The finished work appears on it when the artist publishes. Delivery isn’t guaranteed.</p>
+      </details>
+      <details><summary>Supply and later sales</summary>
+        <p>{supply(d)} Any later sale must be priced at {eth(floor)} or more.</p>
+        {+d.wallet > 0 && <p>Limit of {d.wallet} per wallet across all primary sales.</p>}
+        {+d.royalty > 0 && <p>Requested resale royalty of {d.royalty}%.</p>}
       </details>
       <details><summary>Where does my money go?</summary>
-        <p>After successful settlement, the artist can claim {eth(advance)} per token. PND receives {eth(fee)}. Up to {eth(locked)} is released over {days(d.stream)}.</p>
+        <p>Per token, the artist can claim {eth(advance)} when the funded sale settles and up to {eth(locked)} over {days(d.stream)}. PND receives {eth(fee)}.</p>
       </details>
       <details><summary>Can I get my money back?</summary>
         <p>If the sale falls short, you can return your token for the full {eth(unit)} after settlement.</p>
-        <p>Once funded, you can burn your token for its unreleased share. This starts at {eth(locked)} and falls to zero over {days(d.stream)}. If the artist marks the work complete, exits close within {EXIT_GRACE_DAYS} days, or sooner if the payout period ends first. Publishing is a separate step.</p>
+        <p>After funding, you can burn your token for its unreleased balance. It starts at {eth(locked)} and falls to zero over {days(d.stream)}.</p>
+        <p>Exits close when that period ends or {EXIT_GRACE_DAYS} days after the artist marks the work complete, whichever comes first. The artist can mark it complete before publishing.</p>
       </details>
     </section>
     {address !== "guest" && <PreviousWork address={address} />}
@@ -101,9 +102,9 @@ function Payout({ fields: d }: { fields: Fields }) {
         <div><dt>Advance</dt><dd>{eth(advance * count)}</dd></div>
         <div><dt>Over {days(d.stream)}</dt><dd>{eth(locked * count)}</dd></div>
         <div><dt>PND fee · {feePercent}%</dt><dd>{eth(fee * count)}</dd></div>
-        <div><dt>You could receive</dt><dd>{eth(total - fee * count)}</dd></div>
+        <div><dt>Maximum at goal</dt><dd>{eth(total - fee * count)}</dd></div>
       </dl>
-      <p>Assumes everyone keeps their token. Holders who leave take back their unreleased share.</p>
+      <p>Collectors who exit take back their unreleased balance.</p>
     </>}
   </div>
 }
@@ -218,7 +219,7 @@ export function ProjectEditor({ address, displayName, guest }: {
       </button>
     </div>
     {incoming && <div className={styles.prompt}>
-      <p>You already have a saved draft. Replace its matching fields with your new idea?</p>
+      <p>Update your saved draft with this idea?</p>
       <button onClick={() => {
         setDraft({ fields: { ...d, ...incoming } })
         setIncoming(null)
@@ -238,46 +239,40 @@ export function ProjectEditor({ address, displayName, guest }: {
           {number("minimum", "Minimum early sales")}
           {number("price", "Price per token", "ETH")}
           {number("duration", "Sale length", d.duration === "1" ? "day" : "days")}
-          <p>One person can buy several tokens. Each counts toward the goal.</p>
           <details>
             <summary>Payout {errors.advance || errors.stream ? "settings" : `· ${d.advance}% advance, balance over ${days(d.stream)}`}</summary>
             {number("advance", "Advance", "%")}
             {number("stream", "Release the rest over", d.stream === "1" ? "day" : "days")}
-            <p>You can claim the advance after successful settlement. The remainder becomes available gradually. Marking the work complete can shorten this period.</p>
+            <p>Marking the work complete can shorten the payout period.</p>
             <Payout fields={d} />
           </details>
           <details>
             <summary>Supply and later sales</summary>
-            <p>Sales can continue until the window closes or the early limit sells out.</p>
             {number("limit", "Early sale limit", "", "No limit")}
             {number("reserve", "Additional tokens for later", "", "0")}
             {number("floor", "Minimum later price", "ETH", d.price)}
             {!errors.limit && !errors.reserve && <p>{supply(d)} Unused slots and tokens given up by holders can be offered again.</p>}
-            {number("wallet", "Limit per wallet", "", "No limit")}
-            <p>Applies across all primary mints to that wallet.</p>
+            {number("wallet", "Wallet limit across sales", "", "No limit")}
             {number("royalty", "Resale royalty", "%", "0")}
             <p>Marketplaces decide whether to honor it.</p>
           </details>
         </section>
         <div className={styles.description}>
           <label className={styles.text}>What are you making?
-            <textarea rows={2} maxLength={180} placeholder="Describe the finished work" value={d.work} onChange={e => update("work", e.target.value)} />
+            <textarea rows={2} maxLength={180} value={d.work} onChange={e => update("work", e.target.value)} />
           </label>
           <label className={styles.text}>What will the funding cover?
             <textarea rows={2} maxLength={180} placeholder="Time, equipment, travel, or production costs" value={d.purpose} onChange={e => update("purpose", e.target.value)} />
           </label>
           <label className={styles.text}>Additional details <small>Optional</small>
-            <textarea rows={2} maxLength={4000} placeholder="What else should collectors know about the work or your timeline?" value={d.notes} onChange={e => update("notes", e.target.value)} />
+            <textarea rows={2} maxLength={4000} value={d.notes} onChange={e => update("notes", e.target.value)} />
           </label>
         </div>
       </fieldset>
       <div className={styles.author}>
         <Card title={d.title} artist={displayName} limit={d.limit} />
         <div>
-          <h2>{address === "guest" ? "Preview as the artist" : displayName}</h2>
-          <p>{address === "guest"
-            ? "Connect to show your artist name and previous work in the collector preview."
-            : "Your artist name and previous work come from your PND profile."}</p>
+          {address === "guest" && <p>Include your artist profile and previous work in the preview.</p>}
           <WalletButton className={styles.connect} />
         </div>
       </div>

@@ -11,7 +11,7 @@
 .editor { width: min(100% - 2 * var(--pad), 1250px); margin: 0 auto; }
 .identity { display: flex; align-items: center; gap: 1em; }
 .identity a, .landing .toolbar strong { color: var(--ink); font-size: 1.6em; font-weight: 570; letter-spacing: -.055em; }
-.identity span, .tagline { color: var(--quiet); }
+.identity span { color: var(--quiet); }
 .landing .help { margin-left: auto; }
 .help { position: relative; }
 .help summary { text-decoration: underline; text-underline-offset: .22em; white-space: nowrap; }
@@ -61,8 +61,7 @@
   gap: .35em;
   align-items: baseline;
 }
-.sentence label { display: grid; text-align: center; gap: .25em; }
-.sentence small { font-size: clamp(13px, .95vw, 19px); }
+.sentence label { display: grid; }
 .landing .bottom { font-size: clamp(18px, 1.66vw, 35px); }
 .landing .primary { font-size: clamp(16px, 1.24vw, 22px); }
 .landing .bottom input { max-width: min(13ch, 43vw); }
@@ -142,7 +141,6 @@
 .author .card figcaption { margin-top: 0; }
 .author .card button { width: 32px; }
 .author .card .line { gap: .2em; }
-.editor .author h2 { font-size: 1.6em; }
 .author p { margin: .5em 0 1em; color: var(--quiet); max-width: 42ch; }
 .connect { text-decoration: underline; text-underline-offset: .25em; min-height: 44px; }
 
@@ -250,11 +248,9 @@
   .editor .help { grid-row: 2; grid-column: 2; text-align: right; font-size: .9em; }
   .editor .help > div { right: 0; text-align: left; }
   .editor .toolbar small { grid-row: 2; grid-column: 1; }
-  .tagline { order: 3; width: 100%; }
   .landing .toolbar { gap: .35em; }
   .author { gap: 1.2em; }
   .heading .title, .terms .amount { font-size: clamp(34px, 9vw, 48px); }
-  .editor .author h2 { font-size: 1.3em; }
   .author .card .line { flex-wrap: wrap; }
   .draft { padding-block: 1.35em; }
   .toolbar small { order: 3; width: 100%; margin: 0; }
