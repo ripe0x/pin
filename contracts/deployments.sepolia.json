@@ -23,6 +23,13 @@
     "allowlistGate": "0x816c21845715933ddc82de5447f8064671decd7f3f7abecd2fb3a484ca86cfa3",
     "surfaceFactoryV2": "0x6856083d39189fa5ef736e02d32da318dce6985f8d481c3c9e77b20dd8b0f043",
     "saleFactoryV2": "0x7b3b1c92eb568c5de67f1cee4a45a5ae0610dceda0ec78cc6d3e91f98d2ef1e7",
-    "launcherV2": "0x57bfbdbf685111f0d13d5ee4bddd0c2759422c82a329f7decc06b5e30f80df27"
-  }
+    "launcherV2": "0x57bfbdbf685111f0d13d5ee4bddd0c2759422c82a329f7decc06b5e30f80df27",
+    "tbdImplementation": "0xad9372932a21ae2dfc9cb80e83386bb29ac75861f1f1371ec07061f3617a2f46",
+    "tbdRendererImplementation": "0x162376ad1a595e114c7dbef13d56be1601553a4d072d09dec941bdcae4954a15",
+    "tbdFactory": "0x66c6a3cb08089f3d9d9d1903c8e7577744c7df3c70e9ce99cebdae1a307ffe6d"
+  },
+  "tbdImplementation": "0x89046F5C1d957805140b9a79ded9d2740Bb8b231",
+  "tbdRendererImplementation": "0x94d64a87ABffc1b03505c9265257096BC3C6acf9",
+  "tbdFactory": "0xB80E364F66938E315E2f124d2BBf140D8c0c59a7",
+  "tbdFactoryDeployBlock": 12444639
 }
