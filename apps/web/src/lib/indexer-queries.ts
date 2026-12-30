@@ -370,6 +370,7 @@ export type ActivePndAuction = {
   auctionId: string
   tokenContract: string
   tokenId: string
+  metadata: TokenMetadataMedia
   seller: string
   amount: bigint
   reservePrice: bigint
@@ -392,19 +393,24 @@ export async function getActivePndAuctions(
   if (INDEXER_DISABLED || !sql) return null
   const db = sql
 
-  // Read the optional V2 fields by key so a cold load needs no separate
-  // schema probe. Missing V1 keys return NULL and retain the defaults below.
+  // Keep metadata in the retried list read. A failed secondary lookup used
+  // to look like missing metadata and cache a whole shelf of placeholders.
+  // Missing V1 keys return NULL and retain the V2 field defaults below.
   return readAuctionList("open", async () => {
     const rows = (await db.unsafe(
       `SELECT auction_id::text AS auction_id, house, token_contract,
-              token_id::text AS token_id, seller,
+              a.token_id::text AS token_id, seller,
               amount::text AS amount, reserve_price::text AS reserve_price,
               end_time::text AS end_time,
               first_bid_time::text AS first_bid_time,
               created_at_time::text AS created_at_time,
-              to_jsonb(a)->>'standard' AS standard, to_jsonb(a)->>'quantity' AS quantity
+              to_jsonb(a)->>'standard' AS standard, to_jsonb(a)->>'quantity' AS quantity,
+              m.name, m.description, m.image_url, m.animation_url
        FROM ${INDEXER_SCHEMA}.pnd_auctions a
-       WHERE status = 'active'
+       LEFT JOIN token_metadata m
+         ON m.contract = lower(a.token_contract) AND m.token_id = a.token_id::text
+        AND NOT m.burned
+       WHERE a.status = 'active'
        ORDER BY
          CASE WHEN end_time = 0 THEN 1 ELSE 0 END,
          end_time ASC
@@ -423,6 +429,10 @@ export async function getActivePndAuctions(
       created_at_time: string
       standard: string | null
       quantity: string | null
+      name: string | null
+      description: string | null
+      image_url: string | null
+      animation_url: string | null
     }>
 
     return rows.map((r) => ({
@@ -430,6 +440,12 @@ export async function getActivePndAuctions(
       auctionId: r.auction_id,
       tokenContract: r.token_contract,
       tokenId: r.token_id,
+      metadata: {
+        name: r.name,
+        description: r.description,
+        imageUrl: r.image_url,
+        animationUrl: r.animation_url,
+      },
       seller: r.seller,
       amount: BigInt(r.amount),
       reservePrice: BigInt(r.reserve_price),
