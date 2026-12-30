@@ -198,6 +198,39 @@ key so the v1 keys are untouched (Sepolia's top-level `deployer` and
 equivalent and is gitignored. A simulation has no receipts, so it can never
 produce a record.
 
+## TBD deploy
+
+`script/deploy-tbd.sh <env>` deploys the TBD factory: the token
+implementation, the stock renderer implementation and `TBDFactory`, through
+`script/DeployTBDFactory.s.sol`. It reads the same `script/env/<env>.env` as
+`deploy.sh` for the chain, RPC, wallet and deployer, and the factory settings
+from `script/env/tbd.env` (owner, fee recipient, fee, exit grace). It writes
+`tbdImplementation`, `tbdRendererImplementation`, `tbdFactory` and
+`tbdFactoryDeployBlock` into the deploy record from on-chain receipts.
+
+The factory deploys paused. Both deployment and recovery verify this state.
+After verification, the factory owner opens creation to everyone in a separate
+`setPaused(false)` transaction. The Sepolia rehearsal calls this step `unpause`.
+
+```bash
+DRY_RUN=1 script/deploy-tbd.sh sepolia
+DEPLOYER_ACCOUNT=ripe0x script/deploy-tbd.sh sepolia
+script/deploy-tbd.sh sepolia --resume
+```
+
+It always broadcasts with `--slow`, and it measures the chain's creation gas
+before sending: Sepolia has charged about 1,530 gas per byte of contract code
+since Glamsterdam (EIP-8037), where forge's local run may count 200, so every
+gas limit is scaled by what the node asks. `GAS_ESTIMATE_MULTIPLIER` overrides
+the measurement. Mainnet needs a clean `main`, takes no setting from the
+shell, and needs `TBD_MAINNET_ACK="rehearsed and reviewed"`. The Sepolia factory
+is already deployed. Start the rehearsal with
+`bash script/tbd-sepolia-rehearsal.sh factory --existing`. Use `ripe0x`
+as owner, creator, artist and payout, and set `TBD_COLLECTOR_ACCOUNT`
+to an existing local Foundry account name for the `wallets` step.
+See the [rehearsal guide](../docs/pnd-tbd.md#the-sepolia-rehearsal).
+CI runs the deployment and rehearsal scripts against a private node.
+
 ## Surface v2 assurance
 
 Beyond `forge test` (unit, fuzz and invariant suites under

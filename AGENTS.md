@@ -265,6 +265,12 @@ historical V1 design plans, not current architecture or deployment status.
 - `docs/pnd-surface-post-deploy.md` — everything deliberately deferred
   past the Surface system's launch (capture tooling, MURI adapter,
   additive minter/hook modules), so it doesn't get forgotten.
+- `docs/pnd-tbd.md` — TBD: fund a future artwork with an early
+  mint, a stream to the artist and an exit. Standalone ERC721 in
+  `contracts/src/tbd/`, no Surface dependency. Projects are minimal proxy
+  clones created through `TBDFactory`, whose owner can replace the
+  implementation for new projects only. Spec in issue #448; not deployed,
+  not audited. Reviewer brief: `docs/pnd-tbd-audit-brief.md`.
 - `docs/pnd-editions-README.md` — PND Editions: overview, file map, dev/test/
   deploy, verification status (entry point; links the design plan, interface
   spec, integration runbook, and e2e harness).
