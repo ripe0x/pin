@@ -909,13 +909,13 @@ async function loadCancellableAuctions(
   // component, but that pulled the lib's import graph (including the
   // pgCache → postgres chain) into the browser bundle — postgres is a
   // Node-only library and Next.js refuses to bundle it. The route returns
-  // the same shape and is already 1h-cached.
+  // the same shape and caches complete previews.
   const enriched = await mapWithConcurrency(cancellable, 8, async (s) => {
     let displayName = `#${s.tokenId.toString()}`
     let imageUrl: string | null = null
     try {
       const res = await fetch(
-        `/api/meta/${s.tokenContract}/${s.tokenId.toString()}`,
+        `/api/meta/${s.tokenContract}/${s.tokenId.toString()}?v=2`,
         { signal: AbortSignal.timeout(15_000) },
       )
       if (res.ok) {

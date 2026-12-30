@@ -1,5 +1,5 @@
 import "server-only"
-import { sql } from "./db"
+import { finishDatabaseWork, sql } from "./db"
 
 /**
  * Persistent contract identity index. See `db/migrations/021_contract_identity.sql`
@@ -85,7 +85,7 @@ export function writeContractIdentity(
   input: WriteContractIdentityInput,
 ): void {
   if (!sql) return
-  void sql`
+  void finishDatabaseWork(sql`
     INSERT INTO contract_identity
       (address, name, symbol, has_bytecode, is_erc721, is_erc1155, fetched_at)
     VALUES (
@@ -104,5 +104,5 @@ export function writeContractIdentity(
           is_erc721 = EXCLUDED.is_erc721,
           is_erc1155 = EXCLUDED.is_erc1155,
           fetched_at = EXCLUDED.fetched_at
-  `.catch(() => {})
+  `.catch(() => {}))
 }

@@ -1,6 +1,6 @@
 import "server-only"
 import { NFT_MARKET, MAINNET_CHAIN_ID } from "@pin/addresses"
-import { sql } from "./db"
+import { finishDatabaseWork, sql } from "./db"
 import { isPrimitiveV2IndexedRow, surfaceFactory } from "./collection"
 import { INDEXER_SCHEMA } from "./indexer-schema"
 
@@ -59,10 +59,14 @@ export async function withTimeout<T>(
 ): Promise<T | null> {
   let timer: NodeJS.Timeout | undefined
   try {
+    const work = fn()
     return await Promise.race([
-      fn(),
+      work,
       new Promise<null>((resolve) => {
-        timer = setTimeout(() => resolve(null), timeoutMs)
+        timer = setTimeout(() => {
+          void finishDatabaseWork(work)
+          resolve(null)
+        }, timeoutMs)
       }),
     ])
   } catch {
@@ -370,6 +374,7 @@ export type ActivePndAuction = {
   auctionId: string
   tokenContract: string
   tokenId: string
+  metadata: TokenMetadataMedia
   seller: string
   amount: bigint
   reservePrice: bigint
@@ -392,19 +397,24 @@ export async function getActivePndAuctions(
   if (INDEXER_DISABLED || !sql) return null
   const db = sql
 
-  // Read the optional V2 fields by key so a cold load needs no separate
-  // schema probe. Missing V1 keys return NULL and retain the defaults below.
+  // Keep metadata in the retried list read. A failed secondary lookup used
+  // to look like missing metadata and cache a whole shelf of placeholders.
+  // Missing V1 keys return NULL and retain the V2 field defaults below.
   return readAuctionList("open", async () => {
     const rows = (await db.unsafe(
       `SELECT auction_id::text AS auction_id, house, token_contract,
-              token_id::text AS token_id, seller,
+              a.token_id::text AS token_id, seller,
               amount::text AS amount, reserve_price::text AS reserve_price,
               end_time::text AS end_time,
               first_bid_time::text AS first_bid_time,
               created_at_time::text AS created_at_time,
-              to_jsonb(a)->>'standard' AS standard, to_jsonb(a)->>'quantity' AS quantity
+              to_jsonb(a)->>'standard' AS standard, to_jsonb(a)->>'quantity' AS quantity,
+              m.name, m.description, m.image_url, m.animation_url
        FROM ${INDEXER_SCHEMA}.pnd_auctions a
-       WHERE status = 'active'
+       LEFT JOIN token_metadata m
+         ON m.contract = lower(a.token_contract) AND m.token_id = a.token_id::text
+        AND NOT m.burned
+       WHERE a.status = 'active'
        ORDER BY
          CASE WHEN end_time = 0 THEN 1 ELSE 0 END,
          end_time ASC
@@ -423,6 +433,10 @@ export async function getActivePndAuctions(
       created_at_time: string
       standard: string | null
       quantity: string | null
+      name: string | null
+      description: string | null
+      image_url: string | null
+      animation_url: string | null
     }>
 
     return rows.map((r) => ({
@@ -430,6 +444,12 @@ export async function getActivePndAuctions(
       auctionId: r.auction_id,
       tokenContract: r.token_contract,
       tokenId: r.token_id,
+      metadata: {
+        name: r.name,
+        description: r.description,
+        imageUrl: r.image_url,
+        animationUrl: r.animation_url,
+      },
       seller: r.seller,
       amount: BigInt(r.amount),
       reservePrice: BigInt(r.reserve_price),
@@ -1256,7 +1276,8 @@ export async function getLatestCollectionTokenIds(
 export async function getTokenImagesFromMetadata(
   pairs: Array<{ contract: string; tokenId: string }>,
 ): Promise<Map<string, string>> {
-  if (INDEXER_DISABLED || !sql || pairs.length === 0) return new Map()
+  if (pairs.length === 0) return new Map()
+  if (INDEXER_DISABLED || !sql) throw new IndexerUnavailable()
   const contracts = pairs.map((p) => p.contract.toLowerCase())
   const tokenIds = pairs.map((p) => p.tokenId)
   const rows = (await sql`
@@ -1267,7 +1288,7 @@ export async function getTokenImagesFromMetadata(
      )
        AND image_url IS NOT NULL
        AND COALESCE(burned, false) = false
-  `.catch(() => [])) as Array<{
+  `) as Array<{
     contract: string
     token_id: string
     image_url: string
@@ -1292,7 +1313,8 @@ export type TokenMetadataMedia = {
 export async function getTokenMediaFromMetadata(
   pairs: Array<{ contract: string; tokenId: string }>,
 ): Promise<Map<string, TokenMetadataMedia>> {
-  if (INDEXER_DISABLED || !sql || pairs.length === 0) return new Map()
+  if (pairs.length === 0) return new Map()
+  if (INDEXER_DISABLED || !sql) throw new IndexerUnavailable()
   const contracts = pairs.map((p) => p.contract.toLowerCase())
   const tokenIds = pairs.map((p) => p.tokenId)
   const rows = (await sql`
@@ -1303,7 +1325,7 @@ export async function getTokenMediaFromMetadata(
      )
        AND (image_url IS NOT NULL OR animation_url IS NOT NULL)
        AND COALESCE(burned, false) = false
-  `.catch(() => [])) as Array<{
+  `) as Array<{
     contract: string
     token_id: string
     name: string | null
@@ -1906,6 +1928,8 @@ export type RecentSettledAuction = {
   tokenContract: string
   tokenId: string
   title: string | null
+  imageUrl: string | null
+  animationUrl: string | null
   seller: string
   amountWei: string
   settledAt: number
@@ -1920,7 +1944,9 @@ export async function getRecentSettledAuctions(limit = 40): Promise<RecentSettle
       `SELECT lower(a.house) AS house, a.auction_id::text AS auction_id,
               lower(a.token_contract) AS token_contract, a.token_id::text AS token_id,
               lower(a.seller) AS seller, a.amount::text AS amount,
-              a.settled_at_time::text AS settled_at, m.name
+              a.settled_at_time::text AS settled_at, m.name,
+              CASE WHEN NOT m.burned THEN m.image_url END AS image_url,
+              CASE WHEN NOT m.burned AND nullif(m.image_url, '') IS NULL THEN m.animation_url END AS animation_url
        FROM ${INDEXER_SCHEMA}.pnd_auctions a
        LEFT JOIN token_metadata m
          ON m.contract = lower(a.token_contract) AND m.token_id = a.token_id::text
@@ -1931,6 +1957,7 @@ export async function getRecentSettledAuctions(limit = 40): Promise<RecentSettle
     )) as Array<{
       house: string; auction_id: string; token_contract: string; token_id: string
       seller: string; amount: string; settled_at: string; name: string | null
+      image_url: string | null; animation_url: string | null
     }>
     return rows.map((r) => ({
       house: r.house,
@@ -1938,6 +1965,8 @@ export async function getRecentSettledAuctions(limit = 40): Promise<RecentSettle
       tokenContract: r.token_contract,
       tokenId: r.token_id,
       title: r.name,
+      imageUrl: r.image_url,
+      animationUrl: r.animation_url,
       seller: r.seller,
       amountWei: r.amount,
       settledAt: Number(r.settled_at),

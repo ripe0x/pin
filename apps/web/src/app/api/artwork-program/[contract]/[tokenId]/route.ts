@@ -11,7 +11,8 @@ export async function GET(
     return new Response(null, { status: 400 })
   if (!checkRateLimit("artwork-program", getClientIp(req), 60_000, 40).ok)
     return new Response(null, { status: 429 })
-  const media = await getTokenMediaFromMetadata([{ contract, tokenId }])
+  const media = await getTokenMediaFromMetadata([{ contract, tokenId }]).catch(() => null)
+  if (!media) return new Response(null, { status: 503, headers: { "Cache-Control": "no-store" } })
   const data = media.get(contract + ":" + tokenId)?.animationUrl
   if (!data || data.length > 16_000_000 || !/^data:text\/html[;,]/i.test(data))
     return new Response(null, { status: 404 })

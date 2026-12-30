@@ -42,7 +42,7 @@ function formatTimeLeft(endTimeSec: number): string {
 /**
  * Client-side lazy variant of `AuctionCard`. Renders a skeleton until
  * the card scrolls within ~400px of the viewport, then fetches token
- * metadata from `/api/meta/[contract]/[tokenId]` (1h-cached) and
+ * metadata from `/api/meta/[contract]/[tokenId]` and
  * upgrades to the full card.
  *
  * Bid + reserve + endTime are all known up-front (passed by parent
@@ -101,7 +101,7 @@ export function LazyAuctionCard({
   useEffect(() => {
     if (!hasLoaded) return
     let cancelled = false
-    fetch(`/api/meta/${contract}/${tokenId}`)
+    fetch(`/api/meta/${contract}/${tokenId}?v=2`)
       .then((r) => (r.ok ? r.json() : null))
       .then((data) => {
         if (cancelled || !data) return

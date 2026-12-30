@@ -40,7 +40,7 @@ export function useTokenInfo(
     const ctrl = new AbortController()
     const timer = setTimeout(async () => {
       try {
-        const res = await fetch(`/api/meta/${c.toLowerCase()}/${tokenId}`, {
+        const res = await fetch(`/api/meta/${c.toLowerCase()}/${tokenId}?v=2`, {
           signal: ctrl.signal,
         })
         if (!res.ok) {

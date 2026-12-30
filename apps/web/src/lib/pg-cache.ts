@@ -1,4 +1,4 @@
-import { sql } from "./db"
+import { finishDatabaseWork, sql } from "./db"
 
 /**
  * Postgres-backed shared cache (L2). Sits below `unstable_cache` (L1, in-
@@ -102,14 +102,14 @@ export async function pgCache<T>(
   // JSONB-object. Reads returned strings, callers did `.name` on them and
   // got `undefined`, and every cached metadata fell back to placeholders.
   const envelope: Envelope<T> = { v: value }
-  void sql`
+  void finishDatabaseWork(sql`
     INSERT INTO cache_entries (key, value, expires_at)
     VALUES (${key}, ${sql.json(envelope as never)}, NOW() + (${ttlSec} || ' seconds')::interval)
     ON CONFLICT (key) DO UPDATE
       SET value = EXCLUDED.value,
           expires_at = EXCLUDED.expires_at,
           updated_at = NOW()
-  `.catch(() => {})
+  `.catch(() => {}))
 
   return value
 }

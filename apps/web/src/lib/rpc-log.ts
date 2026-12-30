@@ -2,7 +2,7 @@ import "server-only"
 import { createHash } from "node:crypto"
 import { AsyncLocalStorage } from "node:async_hooks"
 import { fallback, http, type HttpTransportConfig, type Transport } from "viem"
-import { sql } from "./db"
+import { finishDatabaseWork, sql } from "./db"
 import { getMainnetRpcUrls } from "./alchemy-rpc"
 
 /**
@@ -94,7 +94,7 @@ export function logRpcEvent(ev: RpcEvent, opts?: { sample?: number }) {
   const sample = opts?.sample ?? DEFAULT_SAMPLE
   if (sample < 1 && Math.random() > sample) return
   const route = ev.route ?? currentRoute() ?? null
-  void sql`
+  void finishDatabaseWork(sql`
     INSERT INTO rpc_events (
       source, route, method, referer, ip_hash,
       duration_ms, status, upstream, ok
@@ -109,7 +109,7 @@ export function logRpcEvent(ev: RpcEvent, opts?: { sample?: number }) {
       ${ev.upstream ?? null},
       ${ev.ok}
     )
-  `.catch(() => {})
+  `.catch(() => {}))
 }
 
 /**

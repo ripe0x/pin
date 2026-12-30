@@ -1,10 +1,11 @@
 import "server-only"
+import { finishDatabaseWork } from "./db"
 import { unstable_cache } from "next/cache"
 import { getAuctionForToken, type AuctionState } from "./auctions"
 import { chooseDisplayMedia, type DisplayMedia } from "./display-media"
 import { getMediaDeliveries } from "./media-delivery"
 import { readEnsIdentities } from "./ens-identity-store"
-import { getActivePndAuctions, getTokenMediaFromMetadata } from "./indexer-queries"
+import { getActivePndAuctions } from "./indexer-queries"
 
 /**
  * View model for the landing auction shelf. JSON-safe so the shelf caches
@@ -55,14 +56,12 @@ const ALL_OPEN_LIMIT = 200
 /** Enrich raw active auctions with artwork + title into JSON-safe cards. */
 async function toShelfCards(live: ActiveAuction[]): Promise<AuctionShelfCard[]> {
   const refs = live.map((a) => ({ contract: a.tokenContract, tokenId: a.tokenId }))
-  const [deliveries, meta, identities] = await Promise.all([
-    getMediaDeliveries(refs).catch(() => new Map()),
-    getTokenMediaFromMetadata(refs).catch(() => new Map()),
-    readEnsIdentities(live.map((a) => a.seller)).catch(() => new Map()),
+  const [deliveries, identities] = await Promise.all([
+    getMediaDeliveries(refs),
+    readEnsIdentities(live.map((a) => a.seller)),
   ])
   return live.map((a) => {
     const key = `${a.tokenContract.toLowerCase()}:${a.tokenId}`
-    const tokenMeta = meta.get(key)
     const hasBid = a.firstBidTime > 0
     const identity = identities.get(a.seller.toLowerCase())
     return {
@@ -70,10 +69,10 @@ async function toShelfCards(live: ActiveAuction[]): Promise<AuctionShelfCard[]> 
       auctionId: a.auctionId,
       tokenContract: a.tokenContract,
       tokenId: a.tokenId,
-      title: tokenMeta?.name ?? null,
-      imageUrl: tokenMeta?.imageUrl ?? null,
-      animationUrl: tokenMeta?.animationUrl ?? null,
-      description: tokenMeta?.description ?? null,
+      title: a.metadata.name,
+      imageUrl: a.metadata.imageUrl,
+      animationUrl: a.metadata.animationUrl,
+      description: a.metadata.description,
       seller: a.seller,
       sellerLabel:
         identity?.ensName ?? `${a.seller.slice(0, 6)}…${a.seller.slice(-4)}`,
@@ -82,7 +81,7 @@ async function toShelfCards(live: ActiveAuction[]): Promise<AuctionShelfCard[]> 
       priceWei: (hasBid ? a.amount : a.reservePrice).toString(),
       endTime: a.endTime,
       quantity: a.tokenStandard === "erc1155" ? a.quantity.toString() : "1",
-      artwork: chooseDisplayMedia(tokenMeta ?? null, deliveries.get(key), {
+      artwork: chooseDisplayMedia(a.metadata, deliveries.get(key), {
         contract: a.tokenContract,
         tokenId: a.tokenId,
       }),
@@ -142,13 +141,13 @@ function distributeBySeller<T extends { seller: string }>(items: T[]): T[] {
 }
 
 /** Cached for 30 s across requests; a failed build is not cached. */
-export const getAuctionShelf = unstable_cache(buildAuctionShelf, ["landing-auctions-v1"], {
+export const getAuctionShelf = unstable_cache(() => finishDatabaseWork(buildAuctionShelf()), ["landing-auctions-v2"], {
   revalidate: 30,
   tags: ["landing-auctions"],
 })
 
 /** Every open PND auction, soonest-ending first. Cached 30 s across requests. */
-export const getOpenAuctions = unstable_cache(buildOpenAuctions, ["open-auctions-v1"], {
+export const getOpenAuctions = unstable_cache(() => finishDatabaseWork(buildOpenAuctions()), ["open-auctions-v2"], {
   revalidate: 30,
   tags: ["landing-auctions"],
 })
