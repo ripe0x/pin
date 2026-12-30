@@ -8,7 +8,6 @@ import {
   readDraft, type Draft, type Field, type Fields,
 } from "@/lib/tbd-draft"
 import { Amount } from "./Amount"
-import { PreviousWork } from "./PreviousWork"
 import { tokenPreview } from "./token-preview"
 import styles from "./tbd.module.css"
 
@@ -54,16 +53,15 @@ function CollectorView({ draft, artist, address }: { draft: Draft; artist: strin
   return <div className={styles.spread}>
     <article className={styles.article}>
       <h2>{d.title || "Untitled"}</h2>
-      <p className={styles.by}>by {artist}</p>
+      <p className={styles.by}>by <Link href={`/artist/${address}`}>{artist}</Link></p>
+      <div className={styles.amount}><Amount wei={unit} /> <small>per token</small></div>
+      <p>{d.minimum} early {d.minimum === "1" ? "sale" : "sales"} needed in {days(d.duration)} to raise {eth(total)}.</p>
       {d.work && <p className={styles.lede}>{d.work}</p>}
       {d.purpose && <><h3>What the funding covers</h3><p>{d.purpose}</p></>}
       {d.notes && <p>{d.notes}</p>}
-      <PreviousWork address={address} />
     </article>
     <aside className={styles.sale}>
       <Card title={d.title} artist={artist} limit={d.limit} preview />
-      <div className={styles.amount}><Amount wei={unit} /></div>
-      <p>{d.minimum} early {d.minimum === "1" ? "sale" : "sales"} needed in {days(d.duration)} to raise {eth(total)}.</p>
       <p>{supply(d)} Any later sale must be priced at {eth(floor)} or more.</p>
       {+d.wallet > 0 && <p>Limit of {d.wallet} per wallet across all primary sales.</p>}
       {+d.royalty > 0 && <p>Requested resale royalty of {d.royalty}%.</p>}
@@ -83,9 +81,7 @@ function CollectorView({ draft, artist, address }: { draft: Draft; artist: strin
 
 function Payout({ fields: d }: { fields: Fields }) {
   const { count, total, advance, locked, fee, errors } = calculate(d)
-  return <aside className={styles.payout}>
-    <p>At the minimum</p>
-    <div className={styles.amount}><Amount wei={total} /></div>
+  return <div className={styles.payout}>
     {!!total && !errors.advance && !errors.stream && <>
       <div aria-hidden className={styles.bar}>
         <span style={{ width: d.advance + "%" }} />
@@ -99,7 +95,7 @@ function Payout({ fields: d }: { fields: Fields }) {
       </dl>
       <p>Assumes everyone keeps their token. Holders who leave take back their unreleased share.</p>
     </>}
-  </aside>
+  </div>
 }
 
 export function ProjectEditor({ address, displayName }: { address: string; displayName: string }) {
@@ -211,37 +207,28 @@ export function ProjectEditor({ address, displayName }: { address: string; displ
       <button onClick={() => { sessionStorage.removeItem(ideaKey(address)); setIncoming(null) }}>Keep saved draft</button>
     </div>}
     {preview ? <CollectorView draft={draft} artist={displayName} address={address} /> : <>
-      <div className={styles.spread}>
-        <div>
+      <div className={styles.draft}>
+        <div className={styles.heading}>
           <textarea className={styles.title} aria-label="Project title" placeholder="Untitled" rows={1}
             maxLength={100} value={d.title} onChange={e => update("title", e.target.value.replace(/\n/g, " "))} />
-          <p className={styles.by}>by {displayName}</p>
+        </div>
+        <section className={styles.terms} aria-label="Funding">
+          <h2>Funding goal</h2>
+          <div className={styles.amount}><Amount wei={total} /></div>
           {number("minimum", "Minimum early sales")}
           {number("price", "Price per token", "ETH")}
-          <div className={styles.setting}>Funding goal <Amount wei={total} /></div>
-          <label className={styles.text}>What are you making?
-            <textarea rows={2} maxLength={180} placeholder="Describe the finished work" value={d.work} onChange={e => update("work", e.target.value)} />
-          </label>
-          <label className={styles.text}>What will the funding cover?
-            <textarea rows={2} maxLength={180} placeholder="Time, equipment, travel, or production costs" value={d.purpose} onChange={e => update("purpose", e.target.value)} />
-          </label>
-          <label className={styles.text}>Additional details <small>Optional</small>
-            <textarea rows={2} maxLength={4000} placeholder="What else should collectors know about the work or your timeline?" value={d.notes} onChange={e => update("notes", e.target.value)} />
-          </label>
-        </div>
-        <Card title={d.title} artist={displayName} limit={d.limit} />
-      </div>
-      <div className={styles.spread}>
-        <div className={styles.terms}>
-          <h2>Funding</h2>
           {number("duration", "Sale length", d.duration === "1" ? "day" : "days")}
-          <p>One person can buy several tokens. Each sale counts toward the minimum. Sales can continue until the window closes or the early limit sells out.</p>
-          <h3>Payout</h3>
-          {number("advance", "Advance", "%")}
-          {number("stream", "Release the rest over", d.stream === "1" ? "day" : "days")}
-          <p>You can claim the advance after successful settlement. The remainder becomes available gradually. Marking the work complete can shorten this period.</p>
+          <p>One person can buy several tokens. Each counts toward the goal.</p>
+          <details>
+            <summary>Payout {errors.advance || errors.stream ? "settings" : `· ${d.advance}% advance, balance over ${days(d.stream)}`}</summary>
+            {number("advance", "Advance", "%")}
+            {number("stream", "Release the rest over", d.stream === "1" ? "day" : "days")}
+            <p>You can claim the advance after successful settlement. The remainder becomes available gradually. Marking the work complete can shorten this period.</p>
+            <Payout fields={d} />
+          </details>
           <details>
             <summary>Supply and later sales</summary>
+            <p>Sales can continue until the window closes or the early limit sells out.</p>
             {number("limit", "Early sale limit", "", "No limit")}
             {number("reserve", "Additional tokens for later", "", "0")}
             {number("floor", "Minimum later price", "ETH", d.price)}
@@ -251,8 +238,19 @@ export function ProjectEditor({ address, displayName }: { address: string; displ
             {number("royalty", "Resale royalty", "%", "0")}
             <p>Marketplaces decide whether to honor it.</p>
           </details>
+        </section>
+        <div className={styles.description}>
+          <label className={styles.text}>What are you making?
+            <textarea rows={2} maxLength={180} placeholder="Describe the finished work" value={d.work} onChange={e => update("work", e.target.value)} />
+          </label>
+          <label className={styles.text}>What will the funding cover?
+            <textarea rows={2} maxLength={180} placeholder="Time, equipment, travel, or production costs" value={d.purpose} onChange={e => update("purpose", e.target.value)} />
+          </label>
+          <label className={styles.text}>Additional details <small>Optional</small>
+            <textarea rows={2} maxLength={4000} placeholder="What else should collectors know about the work or your timeline?" value={d.notes} onChange={e => update("notes", e.target.value)} />
+          </label>
+          <Card title={d.title} artist={displayName} limit={d.limit} />
         </div>
-        <Payout fields={d} />
       </div>
     </>}
     <div className={styles.bottom}>
