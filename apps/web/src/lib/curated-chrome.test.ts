@@ -36,6 +36,8 @@ test("gallery navigation covers discovery, artist pages and public Studio tools"
     "/guides",
     "/studio",
     "/studio/create",
+    "/tbd",
+    "/studio/0xabc/tbd",
   ])
     assert.deepEqual(chromeForPath(path), { navbar: "gallery", footer: false, padTop: false }, path)
 })

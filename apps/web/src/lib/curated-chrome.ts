@@ -66,8 +66,8 @@ export function chromeForPath(pathname: string): SiteChrome {
   }
   const page = pathname.replace(/\/$/, "")
   if (
-    /^\/(?:artists|works|auctions|collections|sites|guides|guides\/delist|delist|preserve|muri|about|log|archive\/singularity)$/.test(page) ||
-    /^\/studio(?:\/[^/]+(?:\/(?:auctions|catalog(?:\/import)?|collections|create|listings|migrate|mint-gate|sale|site))?)?$/.test(page) ||
+    /^\/(?:artists|works|auctions|collections|sites|tbd|guides|guides\/delist|delist|preserve|muri|about|log|archive\/singularity)$/.test(page) ||
+    /^\/studio(?:\/[^/]+(?:\/(?:auctions|catalog(?:\/import)?|collections|create|listings|migrate|mint-gate|sale|site|tbd))?)?$/.test(page) ||
     /^\/(?:catalog|dependency)(?:\/[^/]+)?$/.test(page) ||
     /^\/collections\/0x[0-9a-f]{40}(?:\/(?:batch\/)?\d+)?$/i.test(page) ||
     /^\/auction\/(?:new|0x[0-9a-fA-F]{40}\/[^/]+)$/.test(page) ||
