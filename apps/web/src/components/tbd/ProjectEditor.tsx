@@ -276,7 +276,7 @@ export function ProjectEditor({ address, displayName, guest }: {
         <div>
           <h2>{address === "guest" ? "Preview as the artist" : displayName}</h2>
           <p>{address === "guest"
-            ? "Connect to show your artist name and previous work in the collector preview. You can keep editing without a wallet."
+            ? "Connect to show your artist name and previous work in the collector preview."
             : "Your artist name and previous work come from your PND profile."}</p>
           <WalletButton className={styles.connect} />
         </div>

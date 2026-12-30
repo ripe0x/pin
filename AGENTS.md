@@ -9,6 +9,17 @@ For product decisions and site reviews, start with the
 [PND decision guide](docs/pnd-product-guide.md). It connects the artist's
 choices to the design of Studio, public pages and independent sites.
 
+## Product design and UI copy
+
+Treat product requirements as behavior by default. Before adding copy,
+ask what the person needs to decide or do at that moment. Let the
+interaction explain itself where it can. Keep essential labels, accessible
+names, error recovery, and consequences people need before committing.
+
+Review the full flow before shipping. Remove any sentence you cannot
+justify by naming what someone would misunderstand or be unable to do
+without it. Check that each claim is true for the step where it appears.
+
 ## Monorepo layout
 
 ```

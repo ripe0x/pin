@@ -9,7 +9,7 @@
 }
 .landing { padding: 0 var(--pad); }
 .editor { width: min(100% - 2 * var(--pad), 1250px); margin: 0 auto; }
-.start, .identity { display: flex; align-items: center; gap: 1em; }
+.identity { display: flex; align-items: center; gap: 1em; }
 .identity a, .landing .toolbar strong { color: var(--ink); font-size: 1.6em; font-weight: 570; letter-spacing: -.055em; }
 .identity span, .tagline { color: var(--quiet); }
 .landing .help { margin-left: auto; }
@@ -270,7 +270,6 @@
   .landing form > div:first-child { padding: 2.5svh 0 1svh; }
   .sentence { display: block; margin-top: 2.5svh; }
   .sentence label { margin: .3em 0 .8em; }
-  .start { width: 100%; flex-direction: column-reverse; gap: .5em; }
   .landing .primary { width: 100%; }
   .setting { gap: .35em; }
   .setting small { font-size: 13px; }
