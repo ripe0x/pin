@@ -341,7 +341,7 @@ Before real funds, record the results of the following checks against the propos
 
 Settled by the owner on December 28, 2026: the factory owner is `0xcb43078c32423f5348cab5885911c3b5fae217f9` (ripe0x.eth), a single address with no timelock. The fee recipient is `0xea194A186EBe76A84E2B2027f5f23F81939c05AD`. The fee is 3%.
 
-No live deployment has been made or requested.
+The [Sepolia deployment](../contracts/deployments.sepolia.json) from `4c31a27b` started paused. The [rehearsal](pnd-tbd.md#the-sepolia-rehearsal) verifies that deployment before funding, gives the short campaign 30 minutes and leaves creation paused. The live campaign rehearsal and mainnet deployment are outstanding.
 
 ## Decisions still open for the owner
 

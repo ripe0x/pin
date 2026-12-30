@@ -5,10 +5,10 @@
 #
 #   bash script/tbd-sepolia-rehearsal.sh <step>
 #
-# Steps, in order. the full rehearsal waits for the exit deadline:
+# Steps in order. The full rehearsal waits for the exit deadline.
+#   factory    verify the existing Sepolia deployment (Anvil deploys unless --existing)
 #   wallets    check dedicated Sepolia accounts for creator, artist, payout and two collectors
 #   fund       the owner sends test ETH to the creator, who passes it on
-#   factory    deploy the factory through script/deploy-tbd.sh with the mainnet settings
 #   grace      the owner sets the exit grace for the projects below
 #   unpause    the owner opens creation to everyone
 #   create     the creator creates two projects for the artist: one to fund, one to fail
@@ -18,7 +18,7 @@
 #   stream     an exit, a remint, a paid burn, a note, an artwork
 #   complete   the artist marks the work done
 #   after      exits are closed, the artist claims the rest, public sale, locks
-#   settings   the owner puts the grace back to three days and tries the pause
+#   settings   restore the three-day grace and leave creation paused
 #   failed     the second project missed its minimum: full refund
 #   sweep      the throwaway wallets send what is left back to the owner
 # Any time:
@@ -39,6 +39,10 @@ for tool in cast forge jq python3; do
 done
 
 STEP="${1:-}"
+if [ "$#" -gt 1 ] && ! { [ "$#" = 2 ] && [ "$STEP" = factory ] && [ "$2" = --existing ]; }; then
+  echo "expected a step or factory --existing" >&2
+  exit 1
+fi
 RPC="${TBD_REHEARSAL_RPC:-https://sepolia.gateway.tenderly.co}"
 DIR="${TBD_REHEARSAL_DIR:-$HOME/.tbd-sepolia-rehearsal}"
 STATE="$DIR/state"
@@ -58,10 +62,10 @@ PUBLIC_PRICE=3000000000000000
 FEE=30000000000000
 ADVANCE=400000000000000
 LOCKED=570000000000000
-# The project that funds sells out, so its window never has to run out. A
-# day leaves room to finish the early steps. The one that fails gets five minutes.
+# The first project sells out early. Allow 30 minutes to sign and mine
+# the short project's purchase after activation.
 WINDOW=86400
-SHORT_WINDOW=300
+SHORT_WINDOW=1800
 LAUNCH_GRACE=259200
 
 mkdir -p "$DIR"
@@ -185,14 +189,13 @@ refused() {
 exit_value() { calc "$LOCKED - $LOCKED * ($1 - $2) // $STREAM"; }
 
 CHAIN="$(retry cast chain-id --rpc-url "$RPC")"
-ENV_NAME=sepolia
 case "$CHAIN" in
   11155111)
     [ -z "${TBD_REHEARSAL_OWNER_UNLOCKED:-}" ] || fail "Sepolia requires a keystore"
     [ "$(echo "$OWNER" | tr 'A-F' 'a-f')" = 0xcb43078c32423f5348cab5885911c3b5fae217f9 ] || fail "on Sepolia the owner is ripe0x.eth" ;;
   31337)
     [[ "$RPC" =~ ^http://127\.0\.0\.1:[0-9]+$ ]] || fail "Anvil requires a loopback RPC"
-    ENV_NAME=anvil ;;
+    ;;
   1) echo "this is mainnet. The rehearsal never runs there." >&2; exit 1 ;;
   *) echo "chain $CHAIN is not Sepolia" >&2; exit 1 ;;
 esac
@@ -244,22 +247,19 @@ case "$STEP" in
 
   fund)
     once
+    need DONE_factory factory >/dev/null
     CREATOR="$(addr creator)"
     HAVE="$(balance "$OWNER")"
     FUND_TOTAL="$(get FUND_TOTAL)"
     if [ -z "$FUND_TOTAL" ]; then
       GAS_PRICE="$(retry cast gas-price --rpc-url "$RPC")"
-      # Sepolia charges about 1,530 gas per byte of new contract code since
-      # Glamsterdam, so the factory deploy is near fifty million gas and
-      # every write of new state costs more than on mainnet today. The
-      # throwaway wallets get enough for sixty million gas at today's price,
-      # never under 0.1 ETH. The owner keeps enough for the deploy with its
-      # gas limits, which sit above what is spent.
+      # Keep the existing gas reserve with the owner. The test accounts
+      # share at least 0.1 ETH or the cost of sixty million gas.
       FUND_TOTAL="${TBD_REHEARSAL_FUND:-$(calc "max(100000000000000000, $GAS_PRICE * 60000000)")}"
       NEEDED="$(calc "$FUND_TOTAL + max(50000000000000000, $GAS_PRICE * 150000000)")"
       say "  owner balance: $(cast from-wei "$HAVE") ETH, gas price $GAS_PRICE wei"
       [ "$(calc "1 if $HAVE >= $NEEDED else 0")" = 1 ] ||
-        fail "the owner needs about $(cast from-wei "$NEEDED") Sepolia ETH: $(cast from-wei "$FUND_TOTAL") for the throwaway wallets plus the factory deploy. What is left comes back in the 'sweep' step"
+        fail "the owner needs about $(cast from-wei "$NEEDED") Sepolia ETH: $(cast from-wei "$FUND_TOTAL") for the test wallets plus the owner gas reserve. What is left comes back in the 'sweep' step"
       put FUND_TOTAL "$FUND_TOTAL"
     fi
     send_owner "$CREATOR" --value "$FUND_TOTAL"
@@ -274,7 +274,9 @@ case "$STEP" in
 
   factory)
     once
-    [ -n "$(get FACTORY)" ] || {
+    # Only the private Anvil harness may deploy. A missing or bad Sepolia
+    # record must never turn an attachment into a new deployment.
+    if [ "$CHAIN" = 31337 ] && [ "${2:-}" != --existing ] && [ -z "$(get FACTORY)" ]; then
       RESUME=""
       if [ -e "broadcast/DeployTBDFactory.s.sol/$CHAIN/tbd-in-flight.json" ]; then
         [ -e "$DIR/factory.started" ] || fail "unrelated factory deployment needs reconciliation"
@@ -284,43 +286,50 @@ case "$STEP" in
       fi
       touch "$DIR/factory.started"
       say "  the owner signs the factory deploy (three contracts, one at a time)"
-      # The same script and settings mainnet will use. It writes the record
-      # (deployments.$ENV_NAME.json) from on-chain receipts.
-      VERIFY_NOW=0
-      if [ "$ENV_NAME" = sepolia ] && [ -n "${ETHERSCAN_API_KEY:-}" ]; then VERIFY_NOW=1; fi
-      env RPC_URL="$RPC" VERIFY="$VERIFY_NOW" DEPLOYER_ACCOUNT=ripe0x TBD_FACTORY_OWNER="$OWNER" \
+      # Exercise the production wrapper on the private node.
+      env RPC_URL="$RPC" VERIFY=0 TBD_FACTORY_OWNER="$OWNER" \
         TBD_FEE_RECIPIENT="$FEE_TO" TBD_FEE_BPS=300 TBD_EXIT_GRACE="$LAUNCH_GRACE" \
-        bash script/deploy-tbd.sh "$ENV_NAME" $RESUME 2>&1 | tee -a "$DIR/factory.log" | grep -E "^(  ok|  gas|  TBD|  note|  explorer|deploy complete|refusing)" | tee -a "$LOG" || {
+        bash script/deploy-tbd.sh anvil $RESUME 2>&1 | tee -a "$DIR/factory.log" | grep -E "^(  ok|  gas|  TBD|  note|  explorer|deploy complete|refusing)" | tee -a "$LOG" || {
           rc="${PIPESTATUS[0]}"
           [ "$rc" != 9 ] || exit 9
           fail "factory command failed. Check $DIR/factory.log before recovery"
         }
-      grep -q "deploy complete for $ENV_NAME" "$DIR/factory.log" || fail "the factory deploy did not finish. See $DIR/factory.log"
-      if [ "$RESUME" = --resume ] && [ "$VERIFY_NOW" = 1 ]; then
-        say "Check all three explorer verifications separately after resume."
-      fi
-      # The same gas scaling goes to the project creations below.
-      put GAS_MULT "$(grep -oE 'gas estimate multiplier [0-9]+' "$DIR/factory.log" | tail -1 | grep -oE '[0-9]+$' || echo 130)"
-      put IMPL "$(jq -r .tbdImplementation "deployments.$ENV_NAME.json")"
-      put RIMPL "$(jq -r .tbdRendererImplementation "deployments.$ENV_NAME.json")"
-      put FACTORY "$(jq -r .tbdFactory "deployments.$ENV_NAME.json")"
-      [ "$VERIFY_NOW" = 1 ] || say "  source not verified: set ETHERSCAN_API_KEY before this step, or use the verify commands in docs/pnd-tbd.md"
-    }
-    FACTORY="$(get FACTORY)"
-    IMPL="$(get IMPL)"
+      grep -q "deploy complete for anvil" "$DIR/factory.log" || fail "the factory deploy did not finish. See $DIR/factory.log"
+    fi
+    verified="$(env CHAIN_ID="$CHAIN" RPC_URL="$RPC" DEPLOYER="$OWNER" python3 script/tbd-receipts.py existing-factory)"
+    read -r IMPL RIMPL FACTORY <<<"$verified"
+    if [ -n "$(get FACTORY)" ]; then
+      eq "$(get FACTORY)" "$FACTORY" "same factory as the saved rehearsal"
+    fi
+    # A standalone deployment has no rehearsal log. Recover the measured
+    # multiplier from its archived journal, or take an explicit operator value.
+    archive="broadcast/DeployTBDFactory.s.sol/$CHAIN/tbd-in-flight-$FACTORY.json"
+    GAS_MULT="${GAS_ESTIMATE_MULTIPLIER:-$(get GAS_MULT)}"
+    if [ -z "$GAS_MULT" ] && [ -f "$archive" ]; then
+      GAS_MULT="$(jq -er '.multiplier' "$archive")"
+    fi
+    [[ "$GAS_MULT" =~ ^[1-9][0-9]*$ ]] || fail "missing or invalid gas multiplier, supply GAS_ESTIMATE_MULTIPLIER"
     eq "$(call "$FACTORY" 'owner()(address)')" "$(cast to-check-sum-address "$OWNER")" "factory owner"
     eq "$(call "$FACTORY" 'implementation()(address)')" "$IMPL" "factory implementation"
+    eq "$(call "$FACTORY" 'rendererImplementation()(address)')" "$RIMPL" "factory renderer implementation"
+    eq "$(call "$FACTORY" 'projectCount()(uint256)')" 0 "no projects before the rehearsal"
     eq "$(call "$FACTORY" 'feeRecipient()(address)')" "$FEE_TO" "fee recipient"
     eq "$(call "$FACTORY" 'feeBps()(uint16)')" 300 "fee 3%"
-    first_time eq "$(call "$FACTORY" 'exitGrace()(uint64)')" "$LAUNCH_GRACE" "exit grace three days, the launch value"
-    eq "$(call "$FACTORY" 'paused()(bool)')" true "creation paused at deployment"
+    eq "$(call "$FACTORY" 'exitGrace()(uint64)')" "$LAUNCH_GRACE" "exit grace three days, the launch value"
+    eq "$(call "$FACTORY" 'paused()(bool)')" true "creation paused before rehearsal"
     eq "$(call "$FACTORY" 'isProject(address)(bool)' "$IMPL")" false "the implementation is not a project"
     refused "$OWNER" "$IMPL" 'activate(address)' "$OWNER"
+    say "  verified factory $FACTORY, gas estimate multiplier $GAS_MULT%"
+    put GAS_MULT "$GAS_MULT"
+    put IMPL "$IMPL"
+    put RIMPL "$RIMPL"
+    put FACTORY "$FACTORY"
     finish
     ;;
 
   grace)
     once
+    need DONE_factory factory >/dev/null
     FACTORY="$(need FACTORY factory)"
     [ -n "$(get STREAM)" ] || put STREAM "$STREAM"
     [ -n "$(get REHEARSAL_GRACE)" ] || put REHEARSAL_GRACE "$REHEARSAL_GRACE"
@@ -357,7 +366,7 @@ case "$STEP" in
     CREATOR="$(addr creator)"
     ARTIST="$(addr artist)"
     GAS_MULT="${GAS_ESTIMATE_MULTIPLIER:-$(get GAS_MULT)}"
-    [ -n "$GAS_MULT" ] || GAS_MULT=130
+    [[ "$GAS_MULT" =~ ^[1-9][0-9]*$ ]] || fail "missing or invalid project gas multiplier"
     need DONE_unpause unpause >/dev/null
     export TBD_MAX_PER_ADDRESS=0 TBD_WINDOW_START=0 TBD_PUBLIC_ALLOTMENT=0
     wallet_args creator
@@ -592,9 +601,9 @@ case "$STEP" in
     eq "$(call "$TOKEN" 'exitGrace()(uint64)')" "$REHEARSAL_GRACE" "the project that exists kept its own grace"
     refused "$(addr creator)" "$FACTORY" 'setPaused(bool)' true
     send_owner "$FACTORY" 'setPaused(bool)' true
-    eq "$(call "$FACTORY" 'paused()(bool)')" true "paused"
-    send_owner "$FACTORY" 'setPaused(bool)' false
-    eq "$(call "$FACTORY" 'paused()(bool)')" false "resumed"
+    eq "$(call "$FACTORY" 'paused()(bool)')" true "creation paused at the settings receipt"
+    # A replay reads the original receipt block. Check the live state too.
+    eq "$(retry cast call "$FACTORY" 'paused()(bool)' --rpc-url "$RPC")" true "creation remains paused"
     # Other creators can use the factory once it opens. Check the two
     # rehearsal projects by address, independent of other callers.
     eq "$(call "$FACTORY" 'isProject(address)(bool)' "$TOKEN")" true "funded project still registered"
@@ -631,6 +640,9 @@ case "$STEP" in
     once
     need DONE_failed failed >/dev/null
     need DONE_after after >/dev/null
+    need DONE_settings settings >/dev/null
+    FACTORY="$(need FACTORY factory)"
+    eq "$(call "$FACTORY" 'paused()(bool)')" true "creation paused before sweep"
     for w in creator artist payout collector1 collector2; do
       # Reserve the starting balance and a gas allowance. Reuse the same
       # amounts and receipt indexes on restart even if gas prices changed.
@@ -648,6 +660,7 @@ case "$STEP" in
         say "  $w has nothing worth sending back"
       fi
     done
+    eq "$(retry cast call "$FACTORY" 'paused()(bool)' --rpc-url "$RPC")" true "rehearsal finished with creation paused"
     finish
     ;;
 

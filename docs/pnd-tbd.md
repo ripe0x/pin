@@ -316,7 +316,7 @@ Trust: the owner chooses the code that future projects run. An artist activating
 
 ## Deploy
 
-No deployment has been made. Rehearse on Sepolia first, with a factory owner, a creator, an artist, a payout address, a fee recipient and at least one collector that are all different wallets.
+The [Sepolia factory](https://evm.now/address/0xB80E364F66938E315E2f124d2BBf140D8c0c59a7?chainId=11155111) deployed paused from `4c31a27b`. The [deployment record](../contracts/deployments.sepolia.json) lists all three creation transactions. Use that factory for the [Sepolia rehearsal](#the-sepolia-rehearsal). Mainnet deployment is still pending.
 
 The project records these settings for mainnet. Verify them before any broadcast. Recording them here does not authorize deployment.
 
@@ -339,7 +339,7 @@ DRY_RUN=1 bash contracts/script/deploy-tbd.sh sepolia
 DEPLOYER_ACCOUNT=ripe0x bash contracts/script/deploy-tbd.sh sepolia
 ```
 
-The first line simulates without broadcasting or writing a deployment record. The second spends Sepolia ETH. Run either the standalone deployment or the rehearsal's factory step for a given deployment. Use the same reviewed checkout, dependency revisions and Foundry profile throughout. Use credential-free RPC endpoints. Public transactions require owner authorization.
+The first line simulates without broadcasting or writing a deployment record. The second spends Sepolia ETH and deploys a **new** factory. Skip both commands when rehearsing with the recorded factory. Use the same reviewed checkout, dependency revisions and Foundry profile throughout. Use credential-free RPC endpoints. Public transactions require owner authorization.
 
 The wrapper checks chain and signer, simulates and broadcasts sequentially. It measures creation gas against the selected node unless you supply an explicit percentage with `GAS_ESTIMATE_MULTIPLIER`. Failed measurement stops the deployment. It compares the three creation transactions with the build and constructor settings, reads the mined receipts, checks the deployed runtime bytes against the local artifacts, and reads the factory settings before writing the deployment record. `tbdFactoryDeployBlock` is the earliest of the three receipts. Use the factory receipt for the exact factory creation block. Explorer source verification is separate.
 
@@ -363,18 +363,22 @@ Check the deployment record, chain, factory address, implementations, owner, fee
 
 ### The Sepolia rehearsal
 
-One script runs the whole rehearsal in steps: `contracts/script/tbd-sepolia-rehearsal.sh`. It deploys the factory through `deploy-tbd.sh`, creates projects through `DeployTBD.s.sol`, signs everything for real, uses seven different addresses, checks every result against chain state and stops on the first difference. It refuses mainnet.
+Start with `factory --existing` in a fresh rehearsal directory. On Sepolia the `factory` step always reads the recorded deployment. It never signs, deploys or resumes a deployment. On private Anvil, `--existing` selects the same checks instead of a fresh local deployment. The script refuses mainnet.
+
+Have the matching default-profile build artifacts in `contracts/out/`. The script checks the chain, all three successful creation receipts and their sender, addresses, first block and runtime bytecode. It verifies the factory owner, token and renderer implementations, fee recipient, 3% fee, three-day grace, paused creation and zero projects. An active deployment journal or a mismatch stops the step before funding. Resolve it before continuing.
+
+Project creation uses the gas multiplier from the factory’s archived deployment journal. On a checkout without that archive, supply a reviewed percentage through `GAS_ESTIMATE_MULTIPLIER` on the factory step. The recorded Sepolia deployment used `894`. Confirm current gas estimates before signing. The script saves the multiplier and verified addresses in the rehearsal directory.
 
 Use Foundry, `jq`, Python 3 and the configured owner keystore `ripe0x`. Supply five dedicated, existing Foundry accounts named `tbd-creator`, `tbd-artist`, `tbd-payout`, `tbd-collector1` and `tbd-collector2`. Use interactive signing. Never reuse the older rehearsal wallets. The sweep subtracts each wallet's recorded starting balance and a gas allowance before returning any surplus to the owner. Keep all unrelated funds out of them. Use a fresh private `TBD_REHEARSAL_DIR` for each campaign pair. The default location is `~/.tbd-sepolia-rehearsal`.
 
-The default stream lasts seven days. Complete the first project while more than three days remain. The script exercises a paid exit after completion. Wait until the printed cutoff before finishing `after`. If the script reports time remaining, repeat that step later. Finish the short project's first purchase within five minutes of activation.
+The default stream lasts seven days. Complete the first project while more than three days remain. The script exercises a paid exit after completion. Wait until the printed cutoff before finishing `after`. If the script reports time remaining, repeat that step later. The short project stays open for **30 minutes from activation**. Its purchase is the fourth transaction in `mint`. Have both collectors ready before activating it.
 
 Run one step at a time from the repository root, reviewing signatures and results before proceeding.
 
 ```bash
+bash contracts/script/tbd-sepolia-rehearsal.sh factory --existing
 bash contracts/script/tbd-sepolia-rehearsal.sh wallets
 bash contracts/script/tbd-sepolia-rehearsal.sh fund
-bash contracts/script/tbd-sepolia-rehearsal.sh factory
 bash contracts/script/tbd-sepolia-rehearsal.sh grace
 bash contracts/script/tbd-sepolia-rehearsal.sh unpause
 bash contracts/script/tbd-sepolia-rehearsal.sh create
@@ -391,9 +395,9 @@ bash contracts/script/tbd-sepolia-rehearsal.sh sweep
 
 | Step | What it proves |
 | --- | --- |
+| `factory --existing` | Verifies the recorded deployment before funding and saves its addresses and gas multiplier locally |
 | `wallets` | Checks seven distinct addresses, including the owner and fee recipient |
 | `fund` | Estimates the test ETH needed and funds the participants |
-| `factory` | Deploys the factory and verifies that creation is paused |
 | `grace` | Records the stream and grace for both projects and sets the factory grace |
 | `unpause` | Confirms zero projects and rejects a non-owner opening. The owner signs `setPaused(false)`. The script checks the event and the new state |
 | `create` | Checks two mined creation events, all three shared runtimes, both proxy targets per project, renderer wiring, terms and inactivity |
@@ -401,9 +405,9 @@ bash contracts/script/tbd-sepolia-rehearsal.sh sweep
 | `finalize`, `stream` | Settlement, advance, paid exit and burn, remint and publication |
 | `complete` | Tests the earlier of natural expiry and completion plus grace. For positive grace a second collector exits copy 4 for the remaining value |
 | `after` | Verifies expiry, final claims, public repricing, zero-value burn, both locks and zero project balance |
-| `settings` | Restores the launch grace, checks existing terms, pauses and resumes creation, then verifies both projects by address |
+| `settings` | Restores the launch grace, checks existing terms, pauses creation and verifies both projects by address. Creation stays paused |
 | `failed` | Checks a full refund with zero fee after the second window ends |
-| `sweep` | Returns surplus test ETH after both projects settle, reserving the starting balances and estimated gas |
+| `sweep` | Checks that creation is paused before and after returning surplus test ETH. Preserves starting balances and a gas allowance |
 
 Use `bash contracts/script/tbd-sepolia-rehearsal.sh status` for progress. Preserve the directory, the Forge broadcast files and the chain record. A saved receipt allows a step to replay its checks at the original block. If a send was started but no receipt was saved, stop and reconcile it against the wallet and chain. Do not assume a dropped connection means a transaction failed. Project recovery checks the creator nonce and the latest creation receipt before accepting the project. If the evidence is missing, stop before signing anything else.
 

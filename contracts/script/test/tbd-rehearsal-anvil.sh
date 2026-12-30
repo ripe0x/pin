@@ -41,7 +41,7 @@ RECORD=deployments.anvil.json
 export TBD_REHEARSAL_RPC="$RPC" TBD_REHEARSAL_OWNER_ADDRESS="$OWNER" TBD_REHEARSAL_OWNER_UNLOCKED=1
 OUT="$TMP"
 step() {
-  bash script/tbd-sepolia-rehearsal.sh "$1" >"$OUT/$1.out" 2>&1 || { cat "$OUT/$1.out" >&2; fail "step $1 failed"; }
+  bash script/tbd-sepolia-rehearsal.sh "$@" >"$OUT/$1.out" 2>&1 || { cat "$OUT/$1.out" >&2; fail "step $1 failed"; }
 }
 # Run a step that dies right after its n-th transaction, then run it again.
 # The second run must send only what is left and pass every check.
@@ -60,6 +60,45 @@ forward() {
   cast rpc evm_mine --rpc-url "$RPC" >/dev/null
 }
 
+# Use a separate session for rejected attachments. A failed check must not
+# leave the factory available to later steps or start a deployment.
+reject_existing() {
+  local dir="$OUT/rejected-$1"
+  if TBD_REHEARSAL_DIR="$dir" bash script/tbd-sepolia-rehearsal.sh factory --existing >"$dir.out" 2>&1; then
+    fail "accepted $1"
+  fi
+  grep -q "$2" "$dir.out" || { cat "$dir.out"; fail "unexpected failure for $1"; }
+  [ ! -e "$dir/factory.started" ] || fail "attachment tried to deploy"
+  if grep -Eq '^(IMPL|RIMPL|FACTORY|GAS_MULT|DONE_factory)=' "$dir/state"; then fail "saved $1"; fi
+}
+
+# Reproduce the standalone Sepolia deployment followed by a fresh rehearsal.
+attach_existing() {
+  local before factory
+  RPC_URL="$RPC" GAS_ESTIMATE_MULTIPLIER=160 bash script/deploy-tbd.sh anvil >"$OUT/standalone.log"
+  before="$(cast nonce "$OWNER" --rpc-url "$RPC")"
+  factory="$(jq -er .tbdFactory "$RECORD")"
+  mv "$RECORD" "$OUT/original.json"
+  reject_existing missing 'missing or malformed input'
+  jq '.chainId = 1' "$OUT/original.json" >"$RECORD"
+  reject_existing chain 'deployment record chain mismatch'
+  jq '.txHashes.tbdFactory = .txHashes.tbdImplementation' "$OUT/original.json" >"$RECORD"
+  reject_existing receipt 'TBDFactory receipt address mismatch'
+  jq '.tbdFactoryDeployBlock += 1' "$OUT/original.json" >"$RECORD"
+  reject_existing block 'first deployment block mismatch'
+  cp "$OUT/original.json" "$RECORD"
+  GAS_ESTIMATE_MULTIPLIER=0 reject_existing gas 'invalid gas multiplier'
+  step factory --existing
+  done_ok factory
+  grep -q "^FACTORY=$factory$" "$TBD_REHEARSAL_DIR/state" || fail "wrong factory attached"
+  grep -q '^GAS_MULT=160$' "$TBD_REHEARSAL_DIR/state" || fail "deployment gas multiplier lost"
+  step factory --existing
+  grep -q 'already ran' "$OUT/factory.out" || fail "attachment did not persist"
+  [ ! -e "$TBD_REHEARSAL_DIR/factory.started" ] || fail "attachment ran deployment"
+  [ "$(cast nonce "$OWNER" --rpc-url "$RPC")" = "$before" ] || fail "attachment sent a transaction"
+  cmp "$RECORD" "$OUT/original.json" || fail "attachment modified the record"
+}
+
 # Confirm both possible deadlines using separate campaigns.
 rehearse() {
   local grace="$1" stream="$2"
@@ -70,26 +109,33 @@ rehearse() {
   if bash script/tbd-sepolia-rehearsal.sh create >"$OUT/early.out" 2>&1; then fail "create ran before the factory existed"; fi
   grep -q "run the 'factory' step first" "$OUT/early.out" || fail "a step out of order gave no hint"
 
-  step wallets
-  done_ok wallets
-  broken_then_step fund 2
+  if bash script/tbd-sepolia-rehearsal.sh fund >"$OUT/fund-early.out" 2>&1; then fail "fund ran before verification"; fi
+  grep -q "run the 'factory' step first" "$OUT/fund-early.out" || fail "fund skipped factory check"
   if [ "$grace" = 0 ]; then
     before="$(cast nonce "$OWNER" --rpc-url "$RPC")"
     TBD_REHEARSAL_STOP_FACTORY=1 bash script/tbd-sepolia-rehearsal.sh factory >"$OUT/interrupted" 2>&1 && fail "expected factory interruption"
     grep -q "stopped before recording" "$OUT/interrupted" || { cat "$OUT/interrupted"; fail "wrong interruption"; }
   fi
-  step factory
+  if [ "$stream" = 604800 ]; then
+    attach_existing
+  else
+    step factory
+    done_ok factory
+  fi
   if [ "$grace" = 0 ]; then
     eq_nonce="$(cast nonce "$OWNER" --rpc-url "$RPC")"
     [ "$eq_nonce" = "$((before+3))" ] || fail "duplicate factory deployment"
   fi
-  done_ok factory
   [ "$(jq -r .tbdFactory "$RECORD")" != null ] || fail "the factory step left no deploy record"
+  step wallets
+  done_ok wallets
+  broken_then_step fund 2
   step grace
   done_ok grace
   if bash script/tbd-sepolia-rehearsal.sh create >"$OUT/paused.out" 2>&1; then fail "create skipped unpause"; fi
   grep -q "run the 'unpause' step first" "$OUT/paused.out" || fail "missing unpause instruction"
   broken_then_step unpause 1
+  if [ "$stream" = 604800 ]; then reject_existing open 'creation paused before rehearsal'; fi
   if [ "$grace" = 0 ]; then
     TBD_REHEARSAL_STOP_CREATE=create-a bash script/tbd-sepolia-rehearsal.sh create >"$OUT/interrupted" 2>&1 && fail "expected project interruption"
     [ "$?" = 9 ] || { cat "$OUT/interrupted"; fail "unexpected project interruption"; }
@@ -97,6 +143,11 @@ rehearse() {
   step create
   done_ok create
   broken_then_step activate 1
+  local short factory
+  short="$(grep '^TOKEN_B=' "$TBD_REHEARSAL_DIR/state" | cut -d= -f2)"
+  factory="$(jq -er .tbdFactory "$RECORD")"
+  [ "$(cast call "$short" 'windowLength()(uint64)' --rpc-url "$RPC" | cut -d ' ' -f 1)" = 1800 ] || fail "wrong short window"
+  if [ "$grace" = 0 ]; then forward 301; fi
   broken_then_step mint 2
   # A step that already ran sends nothing the second time.
   step mint
@@ -122,15 +173,19 @@ rehearse() {
   fi
   broken_then_step after 5
   broken_then_step settings 2
+  [ "$(cast call "$factory" 'paused()(bool)' --rpc-url "$RPC")" = true ] || fail "settings reopened creation"
+  [ ! -e "$TBD_REHEARSAL_DIR/tx/settings-3.json" ] || fail "unexpected third owner transaction"
+  if [ "$stream" = 604800 ]; then reject_existing used 'no projects before the rehearsal'; fi
 
   if [ "$grace" = 0 ]; then
     # The short project's window is still open: the step waits and sends nothing.
     step failed
     grep -q "window is open for another" "$OUT/failed.out" || { cat "$OUT/failed.out" >&2; fail "the failed step did not wait for the window"; }
-    forward 301
+    forward 1801
   fi
   broken_then_step failed 1
   broken_then_step sweep 1
+  [ "$(cast call "$factory" 'paused()(bool)' --rpc-url "$RPC")" = true ] || fail "rehearsal ended open"
   for w in creator artist payout collector1 collector2; do
     address="$(grep "^wallet_$w=" "$TBD_REHEARSAL_DIR/state" | cut -d= -f2)"
     initial="$(grep "^initial_$w=" "$TBD_REHEARSAL_DIR/state" | cut -d= -f2)"

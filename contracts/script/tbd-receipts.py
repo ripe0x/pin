@@ -2,6 +2,7 @@
 import hashlib
 import json
 import os
+import re
 from pathlib import Path
 import subprocess
 import sys
@@ -111,6 +112,28 @@ def factory(mode):
         print("resume")
 
 
+def existing_factory():
+    """Read a completed rehearsal deployment without opening or resuming a journal."""
+    require(chain in (11155111, 31337), "unsupported rehearsal chain")
+    folder = Path("broadcast/DeployTBDFactory.s.sol") / str(chain)
+    require(not (folder / "tbd-in-flight.json").exists(), "reconcile the in-flight deployment first")
+    network = "sepolia" if chain == 11155111 else "anvil"
+    record = json.loads(Path(f"deployments.{network}.json").read_text())
+    require(record["chainId"] == chain, "deployment record chain mismatch")
+    addresses, blocks = [], []
+    for name, key in zip(names, ("tbdImplementation", "tbdRendererImplementation", "tbdFactory")):
+        txid = record["txHashes"][key]
+        require(re.fullmatch(r"0x[0-9a-fA-F]{64}", txid), f"invalid {name} transaction hash")
+        rec = receipt(txid, env["DEPLOYER"].lower())
+        address = cast("to-check-sum-address", rec["contractAddress"])
+        require(address.lower() == record[key].lower(), f"{name} receipt address mismatch")
+        runtime(address, name)
+        addresses.append(address)
+        blocks.append(int(rec["blockNumber"], 16))
+    require(min(blocks) == record["tbdFactoryDeployBlock"], "first deployment block mismatch")
+    print(*addresses)
+
+
 def project(txid):
     """Verify a mined project before activation against the original TBD_* inputs."""
     creator = env["TBD_CREATOR"].lower()
@@ -161,7 +184,9 @@ def project(txid):
 if __name__ == "__main__":
     try:
         require(int(rpc("chain-id")) == chain, "wrong network")
-        if sys.argv[1] == "project":
+        if sys.argv[1] == "existing-factory":
+            existing_factory()
+        elif sys.argv[1] == "project":
             project(sys.argv[2])
         else:
             require(sys.argv[1] in ("begin", "resume", "verify"), "unknown action")
