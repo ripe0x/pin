@@ -117,7 +117,7 @@ contract TBDReentrancyTest is TBDBase {
         bad.arm(abi.encodeCall(TBD.refund, (2)), 0);
         uint256[] memory ids = new uint256[](1);
         ids[0] = 1;
-        p.refundBatch(ids);
+        bad.run(abi.encodeCall(TBD.refundBatch, (ids)));
 
         _assertBlocked();
         assertEq(address(bad).balance - balBefore, PRICE, "one refund, not two");

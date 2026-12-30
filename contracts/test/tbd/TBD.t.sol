@@ -476,8 +476,12 @@ contract TBDTest is TBDBase {
         assertEq(stranger.balance, PRICE);
     }
 
-    function test_refundBatch_anyoneCanPushRefundsAndBurnedIdsAreSkipped() public {
+    function test_refundBatch_holderCanRefundOwnCopiesAndBurnedIdsAreSkipped() public {
         _fund(p, 9);
+        address holder = _holder(1);
+        address other = _holder(3);
+        vm.prank(other);
+        p.transferFrom(other, holder, 3);
         vm.prank(_holder(2));
         p.refund(2);
 
@@ -487,11 +491,11 @@ contract TBDTest is TBDBase {
         ids[2] = 3;
         ids[3] = 999; // never existed
         ids[4] = 1; // duplicate
-        vm.prank(stranger);
+        vm.prank(holder);
         p.refundBatch(ids);
-        assertEq(_holder(1).balance, PRICE);
+        assertEq(holder.balance, 2 * PRICE);
         assertEq(_holder(2).balance, PRICE);
-        assertEq(_holder(3).balance, PRICE);
+        assertEq(other.balance, 0, "refund follows the transferred copy");
         assertEq(p.liveEarly(), 6);
         assertEq(p.held(), 6 * PRICE);
     }
@@ -507,11 +511,12 @@ contract TBDTest is TBDBase {
         vm.expectRevert(ITBD.NothingToClaim.selector);
         p.claim();
 
-        uint256[] memory ids = new uint256[](9);
+        uint256[] memory ids = new uint256[](1);
         for (uint256 i = 0; i < 9; i++) {
-            ids[i] = i + 1;
+            ids[0] = i + 1;
+            vm.prank(_holder(i + 1));
+            p.refundBatch(ids);
         }
-        p.refundBatch(ids);
         assertEq(address(p).balance, 0);
         assertEq(p.held(), 0);
         assertEq(payout.balance, 0);
@@ -540,14 +545,14 @@ contract TBDTest is TBDBase {
     function test_refund_reachesReceiverThatRejectsEth() public {
         RejectingReceiver r = new RejectingReceiver();
         _mintEach(p, 8);
-        vm.deal(address(r), PRICE);
-        vm.prank(address(r));
-        p.mint{value: PRICE}(1); // id 9
+        vm.deal(stranger, PRICE);
+        vm.prank(stranger);
+        p.mintTo{value: PRICE}(1, address(r)); // id 9
         vm.warp(uint256(p.windowEnd()) + 1);
         p.finalize();
         uint256[] memory ids = new uint256[](1);
         ids[0] = 9;
-        p.refundBatch(ids);
+        r.refundBatch(p, ids);
         assertEq(address(r).balance, PRICE, "refund is forced through");
     }
 

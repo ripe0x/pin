@@ -92,7 +92,7 @@ Per early copy: `advance = price * advanceBps / 10000`, `fee = price * feeBps / 
 | Pending | Activation before the scheduled start | The artist can still manage the project. Early minting waits for the start |
 | Open | The later of the scheduled start and `activate` | `mint`, `mintTo` |
 | Closed | The window passes, or a capped early limit sells out | `finalize` |
-| Failed | `finalize` with fewer than `minCopies` | A holder can `refund` or `burn` for the full price. Anyone can call `refundBatch` to pay current holders |
+| Failed | `finalize` with fewer than `minCopies` | A holder can `refund` or `burn` for the full price, or use `refundBatch` for copies they own |
 | Streaming | `finalize` with enough copies | `exit`, `burn`, `remint`, `claim`, `complete`, `openPublic`, `setPublicPrice`, `mintPublic` |
 | Ended | The project reaches `streamEnd` | Claims, public sales and zero-value burns remain available. Exits and remints have closed |
 
@@ -117,6 +117,8 @@ Copies can be transferred in any state. The current holder owns any right to exi
 ## Money
 
 The early escrow is recorded in `held`. Before settlement and on failure, the artist can claim nothing. On failure, the full early price stays reserved for each live copy until its refund.
+
+`refundBatch(tokenIds)` is holder only, like `refund`. Every live copy in the batch must belong to the caller or the whole transaction reverts. Missing, already refunded and duplicate ids are skipped. Other people cannot push refunds to holders or pay the gas for them through this function. An unclaimed refund stays reserved without expiry.
 
 After successful settlement, each live early copy has the same exit value during the stream. Integer division rounds the accrued amount down.
 
@@ -240,9 +242,10 @@ An approved operator cannot burn. It has to take the copy by transfer first.
 
 ## Working with a marketplace
 
-TBD implements ERC721, ERC165 and ERC2981. Consider three things when a marketplace takes custody or enforces royalties.
+TBD implements ERC721, ERC165 and ERC2981. Consider these points when a marketplace takes custody or enforces royalties.
 
 * The exit travels with the token. While a copy sits in a market's escrow the seller cannot exit it, and whoever buys it can. A listed copy keeps losing exit value while it waits
+* After a failed raise, refunds are holder only too. The market must return the copy to its beneficiary or explicitly call a refund itself. A third party cannot burn a custodied copy through `refundBatch` and force ETH into custody
 * `valueOf` quotes the current redemption amount. It can change before a purchase or exit lands
 * Where the royalty is enforced, it is paid to the payout address. If that market credits royalties to a balance that only the credited address can withdraw, the payout address must be a wallet or a contract that can make that call
 

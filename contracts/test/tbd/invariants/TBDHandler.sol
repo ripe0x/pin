@@ -293,6 +293,7 @@ contract TBDHandler is Test {
         if (batch) {
             uint256[] memory one = new uint256[](1);
             one[0] = id;
+            vm.prank(holder);
             p.refundBatch(one);
         } else {
             vm.prank(holder);

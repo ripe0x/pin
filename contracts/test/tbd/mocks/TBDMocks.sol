@@ -1,8 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0
 pragma solidity ^0.8.24;
 
+import {TBD} from "../../../src/tbd/TBD.sol";
+
 /// @dev Reverts on any plain ETH transfer.
 contract RejectingReceiver {
+    function refundBatch(TBD token, uint256[] calldata tokenIds) external {
+        token.refundBatch(tokenIds);
+    }
+
     receive() external payable {
         revert("no eth");
     }

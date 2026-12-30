@@ -365,13 +365,15 @@ contract TBD is ERC721Upgradeable, ReentrancyGuardUpgradeable, IERC2981, IERC721
         _refund(tokenId, holder);
     }
 
-    /// @notice After a failed raise: refund many copies to their current
-    ///         owners. Callable by anyone. Ids that no longer exist are skipped.
+    /// @notice After a failed raise: burn and refund copies owned by the caller.
+    ///         A live copy owned by someone else reverts the whole batch.
+    ///         Ids that no longer exist are skipped.
     function refundBatch(uint256[] calldata tokenIds) external nonReentrant {
         if (!failed) revert NotFailed();
         for (uint256 i = 0; i < tokenIds.length; i++) {
             address holder = _ownerOf(tokenIds[i]);
             if (holder == address(0)) continue;
+            if (holder != msg.sender) revert NotTokenOwner();
             _refund(tokenIds[i], holder);
         }
     }

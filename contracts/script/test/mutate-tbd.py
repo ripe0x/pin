@@ -31,6 +31,7 @@ T = "test/tbd/"
 
 def quick(label, f):
     """The one test file most likely to kill this mutant. A wrong guess only costs time."""
+    if label == "ref:batch owner check removed": return T + "TBDRefundBatch.t.sol"
     if f == R: return T + "TBDRenderer.t.sol"
     if f == F: return T + "TBDFactory.t.sol"
     if f in (DS, DF): return T + "TBDDeploy.t.sol"
@@ -153,11 +154,11 @@ M = [
  ("ref:owner check removed", P, "if (holder != msg.sender) revert NotTokenOwner();\n        _refund", "_refund"),
  ("ref:batch failed check removed", P, "if (!failed) revert NotFailed();\n        for", "for"),
  ("ref:batch skip removed", P, "if (holder == address(0)) continue;", ""),
+ ("ref:batch owner check removed", P, "            if (holder != msg.sender) revert NotTokenOwner();\n            _refund", "            _refund"),
  ("ref:pays locked not price", P, "uint256 amount = earlyPrice;", "uint256 amount = lockedPerToken;"),
  ("ref:does not burn", P, "_burn(tokenId);\n        liveEarly -= 1;\n        held -= amount;\n        emit Refunded", "liveEarly -= 1;\n        held -= amount;\n        emit Refunded"),
  ("ref:liveEarly not reduced", P, "liveEarly -= 1;\n        held -= amount;\n        emit Refunded", "held -= amount;\n        emit Refunded"),
  ("ref:held not reduced", P, "held -= amount;\n        emit Refunded", "emit Refunded"),
- ("ref:pays the caller", P, "emit Refunded(tokenId, holder, amount);\n        SafeTransferLib.forceSafeTransferETH(holder, amount);", "emit Refunded(tokenId, holder, amount);\n        SafeTransferLib.forceSafeTransferETH(msg.sender, amount);"),
  ("ref:guard removed", P, "function refund(uint256 tokenId) external nonReentrant {", "function refund(uint256 tokenId) external {"),
  ("ref:batch guard removed", P, "function refundBatch(uint256[] calldata tokenIds) external nonReentrant {", "function refundBatch(uint256[] calldata tokenIds) external {"),
  # exit
