@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react"
 import { useRouter } from "next/navigation"
 import { HowItWorks } from "./HowItWorks"
-import { calculate, emptyDraft, ideaKey, ideaFields } from "@/lib/tbd-draft"
+import { calculate, emptyDraft, ideaKey, ideaFields, landingIdea } from "@/lib/tbd-draft"
 import { numberKeys } from "./numberKeys"
 import { Amount } from "./Amount"
 import styles from "./tbd.module.css"
@@ -24,7 +24,7 @@ export function TbdLanding() {
   const [focused, setFocused] = useState(false)
   const [error, setError] = useState("")
   const paused = focused || Boolean(idea.work || idea.purpose)
-  const { total } = calculate(idea)
+  const { total, errors } = calculate(idea)
 
   useEffect(() => {
     if (paused || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return
@@ -39,10 +39,13 @@ export function TbdLanding() {
   }, [paused])
 
   function start() {
-    const edited = ideaFields.some(key => idea[key] !== emptyDraft[key])
-    if (edited) {
+    const values = landingIdea(idea)
+    if (values) {
+      if (errors.minimum || errors.price) {
+        setError(errors.minimum || errors.price || "")
+        return
+      }
       try {
-        const values = Object.fromEntries(ideaFields.filter(k => idea[k] !== emptyDraft[k]).map(k => [k, idea[k].trim()]))
         sessionStorage.setItem(ideaKey("landing"), JSON.stringify(values))
       } catch {
         setError("Allow browser storage to carry your idea into the draft.")
@@ -70,7 +73,7 @@ export function TbdLanding() {
       <HowItWorks />
     </div>
     <form onSubmit={event => { event.preventDefault(); start() }}
-      onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}>
+      onChange={() => setError("")} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}>
       <div>
         <h1>What would<span> you make</span><br />if you could <em>sell it first?</em></h1>
         <div className={styles.sentence}>

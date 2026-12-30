@@ -15,6 +15,19 @@ export type Draft = { fields: Fields }
 export const draftKey = (address: string) => "pnd:tbd:draft:1:" + address.toLowerCase()
 export const ideaKey = (address: string) => draftKey(address) + ":idea"
 export const ideaFields = ["work", "purpose", "minimum", "price"] as const
+// Preserve every number shown in a new estimate, even when one happens to
+// match the default. Empty text hints must never replace a saved description.
+export function landingIdea(fields: Fields): Partial<Fields> | null {
+  if (ideaFields.every(k => fields[k] === emptyDraft[k])) return null
+  const { minimum, price, work, purpose } = fields
+  return { minimum, price, ...(work.trim() && { work: work.trim() }), ...(purpose.trim() && { purpose: purpose.trim() }) }
+}
+
+export function conflictsWithDraft(saved: Fields, patch: Partial<Fields>) {
+  return (Object.keys(patch) as Field[]).some(field =>
+    saved[field] !== emptyDraft[field] && saved[field] !== patch[field])
+}
+
 export const eth = (n: bigint) => formatEther(n) + " ETH"
 
 export function readDraft(raw: string | null): Draft {

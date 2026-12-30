@@ -7,7 +7,7 @@ import { type RefObject, useEffect, useMemo, useRef, useState } from "react"
 import { PreviousWork } from "./PreviousWork"
 import { numberKeys } from "./numberKeys"
 import {
-  calculate, draftKey, emptyDraft, eth, EXIT_GRACE_DAYS, FEE_BPS, ideaFields, ideaKey,
+  calculate, conflictsWithDraft, draftKey, emptyDraft, eth, EXIT_GRACE_DAYS, FEE_BPS, ideaFields, ideaKey,
   readDraft, type Draft, type Field, type Fields, type NumericField,
 } from "@/lib/tbd-draft"
 import { Amount } from "./Amount"
@@ -133,7 +133,7 @@ export function ProjectEditor({ address, displayName, guest }: {
     if (address !== "guest" && guest.current) {
       const fields = guest.current.fields
       if (Object.keys(fields).some(k => fields[k as Field] !== emptyDraft[k as Field])) {
-        patch = fields
+        patch = { ...fields }
       }
     }
     try {
@@ -145,8 +145,7 @@ export function ProjectEditor({ address, displayName, guest }: {
         }
       }
     } catch { /* Drafting works even when session storage is disabled. */ }
-    const conflict = (Object.keys(patch) as Field[]).some(field =>
-      saved.fields[field] !== emptyDraft[field] && saved.fields[field] !== patch[field])
+    const conflict = conflictsWithDraft(saved.fields, patch)
     if (conflict) setIncoming(patch)
     setDraft(conflict ? saved : { fields: { ...saved.fields, ...patch } })
   }, [address, key, guest])

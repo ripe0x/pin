@@ -37,7 +37,7 @@
 }
 .landing form > div:first-child { margin: auto 0; padding: 5vh 0 8vh; }
 .landing h1 {
-  font-size: min(10vw, 235px);
+  font-size: min(10vw, 18svh, 235px);
   font-weight: 425;
   font-variation-settings: "opsz" 40;
   line-height: 1;
@@ -260,11 +260,16 @@
   .toolbar small { order: 3; width: 100%; margin: 0; }
 }
 @media (max-width: 680px) {
-  .landing h1 { font-size: min(17.7vw, 108px); }
+  .landing h1 { font-size: min(16.2vw, 6.7svh); }
+  .landing h1 br { display: none; }
+  .landing .bottom { padding: .85em 0; gap: .65em; }
+  .landing .bottom > div:first-child { font-size: clamp(16px, 4.6vw, 21px); }
+  .landing form { min-height: auto; }
+  .landing .toolbar { padding: .65em 0; }
   .landing h1 span, .landing h1 em { display: block; }
-  .landing form > div:first-child { padding: 4vh 0; }
-  .sentence { display: block; }
-  .sentence label { margin: .45em 0 1.2em; }
+  .landing form > div:first-child { padding: 2.5svh 0 1svh; }
+  .sentence { display: block; margin-top: 2.5svh; }
+  .sentence label { margin: .3em 0 .8em; }
   .start { width: 100%; flex-direction: column-reverse; gap: .5em; }
   .landing .primary { width: 100%; }
   .setting { gap: .35em; }

@@ -1,6 +1,6 @@
 import { test } from "node:test"
 import { strict as assert } from "node:assert"
-import { calculate, draftKey, emptyDraft, eth, readDraft, stepNumber } from "./tbd-draft.ts"
+import { calculate, conflictsWithDraft, landingIdea, draftKey, emptyDraft, eth, readDraft, stepNumber } from "./tbd-draft.ts"
 import { tokenPreview } from "../components/tbd/token-preview.js"
 
 test("the default early minimum pays an advance, stream and fee per token", () => {
@@ -66,4 +66,14 @@ test("ETH steps preserve wei and respect the early price", () => {
   assert.equal(stepNumber(emptyDraft, "price", -1), "0.03")
   assert.equal(stepNumber(emptyDraft, "floor", -1), "0.04")
   assert.equal(stepNumber({ ...emptyDraft, price: "0.001000000000000001" }, "price", 1), "0.002000000000000001")
+})
+
+test("an untouched calculator resumes the draft and a new estimate keeps both numbers", () => {
+  assert.equal(landingIdea(emptyDraft), null)
+  const patch = landingIdea({ ...emptyDraft, minimum: "50" })!
+  assert.deepEqual(patch, { minimum: "50", price: "0.04" })
+  assert.equal(conflictsWithDraft({ ...emptyDraft, price: "1" }, patch), true)
+  assert.equal(conflictsWithDraft({ ...emptyDraft, title: "Saved title" }, patch), false)
+  assert.equal(conflictsWithDraft({ ...emptyDraft, title: "Saved title" }, { ...emptyDraft, title: "Guest" }), true)
+  assert.notEqual(draftKey("guest"), draftKey("0xAa"))
 })
