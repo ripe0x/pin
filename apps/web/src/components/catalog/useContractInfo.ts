@@ -14,6 +14,27 @@ export type ContractInfo = {
   isERC1155: boolean
 }
 
+// A catalog can mount dozens of rows in one render. Each cold request can
+// start a separate function and Postgres pool. Pass a slot to the next
+// waiting row as soon as the previous request finishes or is aborted.
+const waiting: Array<() => void> = []
+let slots = 4
+
+async function loadContractInfo(address: string, signal: AbortSignal): Promise<ContractInfo> {
+  if (slots > 0) slots--
+  else await new Promise<void>(resolve => waiting.push(resolve))
+  try {
+    signal.throwIfAborted()
+    const res = await fetch(`/api/contract-info/${address}`, { signal })
+    if (!res.ok) throw new Error(`lookup ${res.status}`)
+    return await res.json()
+  } finally {
+    const next = waiting.shift()
+    if (next) next()
+    else slots++
+  }
+}
+
 /**
  * Fetch lightweight contract identity (name / symbol / standard /
  * totalSupply / has-bytecode) from `/api/contract-info`. Debounced so
@@ -41,25 +62,24 @@ export function useContractInfo(address: string, debounceMs = 350) {
       return
     }
     const lower = trimmed.toLowerCase()
-    if (data && data.address === lower) return
+    if (data && data.address === lower) {
+      setIsLoading(false)
+      return
+    }
 
     setIsLoading(true)
     setError(null)
     const ctrl = new AbortController()
     const timer = setTimeout(async () => {
       try {
-        const res = await fetch(`/api/contract-info/${lower}`, {
-          signal: ctrl.signal,
-        })
-        if (!res.ok) throw new Error(`lookup ${res.status}`)
-        const json = (await res.json()) as ContractInfo
-        setData(json)
+        const json = await loadContractInfo(lower, ctrl.signal)
+        if (!ctrl.signal.aborted) setData(json)
       } catch (e) {
-        if ((e as Error).name === "AbortError") return
+        if (ctrl.signal.aborted) return
         setError((e as Error).message)
         setData(null)
       } finally {
-        setIsLoading(false)
+        if (!ctrl.signal.aborted) setIsLoading(false)
       }
     }, debounceMs)
 

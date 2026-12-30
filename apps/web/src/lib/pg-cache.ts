@@ -55,7 +55,14 @@ function isEnvelope<T>(v: unknown): v is Envelope<T> {
  */
 const FORK_MODE = process.env.NEXT_PUBLIC_USE_LOCAL_RPC === "1"
 
-export async function pgCache<T>(
+// Register the whole operation before the first query. A background refresh
+// may outlive the response while connecting, reading, or fetching a miss.
+export function pgCache<T>(key: string, ttlSec: number, fetcher: () => Promise<T>): Promise<T> {
+  const work = readThrough(key, ttlSec, fetcher)
+  return sql && !FORK_MODE ? finishDatabaseWork(work) : work
+}
+
+async function readThrough<T>(
   key: string,
   ttlSec: number,
   fetcher: () => Promise<T>,
@@ -87,11 +94,15 @@ export async function pgCache<T>(
 
   const value = await fetcher()
 
-  // Write-through. ON CONFLICT keeps the row fresh on every miss without
-  // requiring an upsert dance from callers. Fire-and-forget the write so
-  // a slow DB doesn't add to render latency — if the write fails, the
-  // next visit just re-fetches.
-  //
+  await writeCacheEntry(key, value, ttlSec)
+  return value
+}
+
+// A serverless response can suspend postgres.js between Describe and Bind.
+// Keep the write in the caller's promise, including during cache revalidation.
+// If the database refuses the write, the freshly fetched result is still valid.
+export async function writeCacheEntry<T>(key: string, value: T, ttlSec: number): Promise<void> {
+  if (FORK_MODE || !sql) return
   // postgres.js auto-serializes objects to JSONB when bound to a JSONB
   // column. We use `sql.json(...)` to be explicit and to handle the cases
   // where T can be a primitive (string | null for ENS) — the helper
@@ -102,16 +113,18 @@ export async function pgCache<T>(
   // JSONB-object. Reads returned strings, callers did `.name` on them and
   // got `undefined`, and every cached metadata fell back to placeholders.
   const envelope: Envelope<T> = { v: value }
-  void finishDatabaseWork(sql`
+  await sql`
     INSERT INTO cache_entries (key, value, expires_at)
     VALUES (${key}, ${sql.json(envelope as never)}, NOW() + (${ttlSec} || ' seconds')::interval)
     ON CONFLICT (key) DO UPDATE
       SET value = EXCLUDED.value,
           expires_at = EXCLUDED.expires_at,
           updated_at = NOW()
-  `.catch(() => {}))
-
-  return value
+  `.catch((error: unknown) => {
+    // Keys can contain addresses and driver messages may include query data.
+    const code = (error as { code?: string } | null)?.code
+    console.warn("[pg-cache] write failed", { code: code ?? "unknown" })
+  })
 }
 
 /**

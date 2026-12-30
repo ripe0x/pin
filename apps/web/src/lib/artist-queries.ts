@@ -72,7 +72,7 @@ export async function resolveEnsAddress(
       // deferred to the next `getArtistIdentity` call for this
       // address; we store null here rather than make a second RPC
       // round-trip on every forward lookup.
-      writeEnsIdentity(address, { ensName, avatarUrl: null })
+      await writeEnsIdentity(address, { ensName, avatarUrl: null })
     }
     return address ?? null
   } catch {
@@ -127,7 +127,7 @@ export const getArtistProfile = cache(async (address: Address) => {
         client.getEnsText({ name: ensName, key: "description" }).catch(() => null),
         client.getEnsText({ name: ensName, key: "url" }).catch(() => null),
       ]) : [null, null, null]
-      writeEnsIdentity(address, { ensName, avatarUrl })
+      await writeEnsIdentity(address, { ensName, avatarUrl })
       return { ensName, avatarUrl, bio: bio?.trim().slice(0, 1000), website: profileWebsite(url) }
     },
   ), 3500)
@@ -334,7 +334,7 @@ export async function getArtistIdentity(
   }
 
   const resolved = await resolveEnsIdentityLive(lower)
-  writeEnsIdentity(lower, {
+  await writeEnsIdentity(lower, {
     ensName: resolved.ensName,
     avatarUrl: resolved.avatarUrl,
   })

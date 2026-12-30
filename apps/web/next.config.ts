@@ -1,6 +1,11 @@
 import type { NextConfig } from "next"
 
 const nextConfig: NextConfig = {
+  // The runtime and old previews share Postgres. Label connections with
+  // the build context and public deploy ID even when runtime env differs.
+  env: {
+    PND_DB_CLIENT: `pnd-web/${process.env.CONTEXT || "local"}/${process.env.DEPLOY_ID || "dev"}`.slice(0, 63),
+  },
   transpilePackages: ["@pin/abi", "@pin/addresses", "@pin/shared", "@pin/token-metadata"],
   // @networked-art/punks-sdk (the Homage gallery's local punk renderer) has a
   // node:fs directory-loader in its main entry that the browser path never

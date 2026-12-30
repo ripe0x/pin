@@ -55,6 +55,7 @@ function makeClient(): ReturnType<typeof postgres> | null {
     connect_timeout: IS_SERVERLESS ? 4 : 10,
     prepare: false,
     connection: {
+      application_name: process.env.PND_DB_CLIENT || "pnd-web/local",
       statement_timeout: IS_SERVERLESS ? 4000 : 10000,
     },
   })
