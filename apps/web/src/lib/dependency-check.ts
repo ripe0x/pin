@@ -2,6 +2,7 @@ import "server-only"
 import { unstable_cache } from "next/cache"
 import type { Address } from "viem"
 import { finishDatabaseWork, sql } from "./db"
+import { writeCacheEntry } from "./pg-cache"
 import { INDEXER_SCHEMA } from "./indexer-schema"
 import { getArtistIdentity, getEnsUrl } from "./artist-queries"
 import {
@@ -1015,18 +1016,7 @@ async function fetchAndCacheReport(
     ? DEPENDENCY_SCAN_TTL_S
     : DEPENDENCY_SCAN_PARTIAL_TTL_S
 
-  if (sql) {
-    const envelope = { v: fresh }
-    void finishDatabaseWork(sql`
-      INSERT INTO cache_entries (key, value, expires_at)
-      VALUES (${key}, ${sql.json(envelope as never)}, NOW() + (${ttl} || ' seconds')::interval)
-      ON CONFLICT (key) DO UPDATE
-        SET value = EXCLUDED.value,
-            expires_at = EXCLUDED.expires_at,
-            updated_at = NOW()
-    `.catch(() => {}))
-  }
-
+  await writeCacheEntry(key, fresh, ttl)
   return fresh
 }
 
@@ -1037,7 +1027,7 @@ async function fetchAndCacheReport(
  * written by `fetchAndCacheReport`.
  */
 export const getDependencyReport = unstable_cache(
-  fetchAndCacheReport,
+  (address: string) => finishDatabaseWork(fetchAndCacheReport(address)),
   ["artist-dependency-v9"],
   {
     revalidate: DEPENDENCY_SCAN_PARTIAL_TTL_S,

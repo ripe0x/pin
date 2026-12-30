@@ -19,8 +19,7 @@ import { finishDatabaseWork, sql } from "./db"
  *   reason to re-probe.
  *
  * Write API:
- *   writeContractIdentity(address, fields): upserts. Fire-and-forget so
- *   the user-facing path never waits on Postgres write latency.
+ *   writeContractIdentity(address, fields): waits for the upsert and tolerates failure.
  *
  * When DATABASE_URL is unset (local dev with no pg), both functions no-op
  * (read returns null, write swallows). Caller falls through to live RPC
@@ -80,12 +79,12 @@ export type WriteContractIdentityInput = {
   isERC1155: boolean
 }
 
-export function writeContractIdentity(
+export async function writeContractIdentity(
   address: string,
   input: WriteContractIdentityInput,
-): void {
+): Promise<void> {
   if (!sql) return
-  void finishDatabaseWork(sql`
+  await finishDatabaseWork(sql`
     INSERT INTO contract_identity
       (address, name, symbol, has_bytecode, is_erc721, is_erc1155, fetched_at)
     VALUES (

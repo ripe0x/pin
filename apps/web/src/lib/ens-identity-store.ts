@@ -127,15 +127,12 @@ export type WriteEnsIdentityInput = {
   avatarUrl: string | null
 }
 
-export function writeEnsIdentity(
+export async function writeEnsIdentity(
   address: string,
   input: WriteEnsIdentityInput,
-): void {
+): Promise<void> {
   if (!sql) return
-  // Fire-and-forget: an upstream resolve already cost the caller the wait;
-  // don't add Postgres write latency on top. If the write fails the next
-  // read will simply re-resolve.
-  void finishDatabaseWork(sql`
+  await finishDatabaseWork(sql`
     INSERT INTO ens_identities (address, ens_name, avatar_url, resolved_at)
     VALUES (
       ${address.toLowerCase()},

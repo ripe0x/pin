@@ -243,7 +243,7 @@ async function resolveContractInfo(address: string): Promise<ContractInfo> {
   // Cold path OR stale-failure re-probe. One multicall + bytecode read,
   // persist identity to the index, return everything.
   const probed = await probeContractIdentity(lower as Address)
-  writeContractIdentity(lower, {
+  await writeContractIdentity(lower, {
     name: probed.name,
     symbol: probed.symbol,
     hasBytecode: probed.hasBytecode,
