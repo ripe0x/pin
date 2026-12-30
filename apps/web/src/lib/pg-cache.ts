@@ -57,8 +57,13 @@ const FORK_MODE = process.env.NEXT_PUBLIC_USE_LOCAL_RPC === "1"
 
 // Register the whole operation before the first query. A background refresh
 // may outlive the response while connecting, reading, or fetching a miss.
-export function pgCache<T>(key: string, ttlSec: number, fetcher: () => Promise<T>): Promise<T> {
-  const work = readThrough(key, ttlSec, fetcher)
+export function pgCache<T>(
+  key: string,
+  ttlSec: number,
+  fetcher: () => Promise<T>,
+  shouldCache?: (value: T) => boolean,
+): Promise<T> {
+  const work = readThrough(key, ttlSec, fetcher, shouldCache)
   return sql && !FORK_MODE ? finishDatabaseWork(work) : work
 }
 
@@ -66,6 +71,7 @@ async function readThrough<T>(
   key: string,
   ttlSec: number,
   fetcher: () => Promise<T>,
+  shouldCache?: (value: T) => boolean,
 ): Promise<T> {
   if (FORK_MODE || !sql) return fetcher()
 
@@ -94,7 +100,7 @@ async function readThrough<T>(
 
   const value = await fetcher()
 
-  await writeCacheEntry(key, value, ttlSec)
+  if (!shouldCache || shouldCache(value)) await writeCacheEntry(key, value, ttlSec)
   return value
 }
 
