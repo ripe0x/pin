@@ -31,8 +31,8 @@
 #                         override script/env/tbd.env. Refused on mainnet.
 #   TBD_MAINNET_ACK       a real mainnet broadcast needs this set to
 #                         "rehearsed and reviewed".
-#   --resume              passthrough to `forge script --resume`, for a
-#                         broadcast that stopped part way.
+#   --resume              reconcile receipts, then resume only a matching
+#                         partial run or just record a completed one.
 #
 # --slow is always passed: the deployer is an EIP-7702 delegated account and
 # accepts only one in-flight transaction.
@@ -45,7 +45,7 @@
 # record. A simulation has no receipts, so it can never produce a record.
 set -euo pipefail
 
-for tool in forge cast jq; do
+for tool in forge cast jq python3; do
   command -v "$tool" >/dev/null || { echo "refusing: $tool is not on PATH" >&2; exit 1; }
 done
 
@@ -58,7 +58,12 @@ case "$ENV_NAME" in
     ;;
 esac
 RESUME_FLAG=0
-if [ "${2:-}" = "--resume" ]; then RESUME_FLAG=1; fi
+if [ "$#" = 2 ] && [ "$2" = "--resume" ]; then
+  RESUME_FLAG=1
+elif [ "$#" != 1 ]; then
+  echo "refusing unexpected deployment arguments" >&2
+  exit 1
+fi
 
 cd "$(dirname "$0")/.."
 ENV_FILE="script/env/${ENV_NAME}.env"
@@ -110,7 +115,7 @@ case "$ENV_NAME" in
 esac
 
 echo "== deploy-tbd.sh $ENV_NAME =="
-echo "  rpc            $RPC_URL"
+export CHAIN_ID DEPLOYER RPC_URL
 echo "  dry run        $DRY_RUN"
 echo "  resume         $RESUME_FLAG"
 echo "  factory owner  $TBD_FACTORY_OWNER"
@@ -122,7 +127,7 @@ echo "  exit grace     $TBD_EXIT_GRACE seconds"
 
 ACTUAL_CHAIN_ID="$(cast chain-id --rpc-url "$RPC_URL")"
 [ "$ACTUAL_CHAIN_ID" = "$CHAIN_ID" ] ||
-  { echo "refusing: $RPC_URL reports chain id $ACTUAL_CHAIN_ID, expected $CHAIN_ID" >&2; exit 1; }
+  { echo "refusing: RPC reports chain id $ACTUAL_CHAIN_ID, expected $CHAIN_ID" >&2; exit 1; }
 echo "  ok: chain id $ACTUAL_CHAIN_ID"
 
 if [ "${REQUIRE_MAIN_BRANCH:-0}" = "1" ]; then
@@ -204,24 +209,52 @@ fi
 # largest contract and scale every limit by the same factor, with a quarter
 # of headroom. On a chain forge prices correctly this comes out at forge's
 # own default.
-if [ -z "${GAS_ESTIMATE_MULTIPLIER:-}" ] && [ "$RESUME_FLAG" = "0" ] && [ -n "${DEPLOYER:-}" ]; then
+JOURNAL="broadcast/DeployTBDFactory.s.sol/$CHAIN_ID/tbd-in-flight.json"
+if [ "$RESUME_FLAG" = 0 ]; then
+  [ ! -e "$JOURNAL" ] || { echo "unresolved deployment, reconcile with --resume" >&2; exit 1; }
   DRY_FILE="broadcast/DeployTBDFactory.s.sol/${CHAIN_ID}/dry-run/run-latest.json"
-  rm -f "$DRY_FILE"
-  if forge script script/DeployTBDFactory.s.sol --rpc-url "$RPC_URL" --sender "$DEPLOYER" >/dev/null 2>&1 && [ -f "$DRY_FILE" ] &&
+  forge script script/DeployTBDFactory.s.sol --rpc-url "$RPC_URL" --sender "$DEPLOYER" >/dev/null
+  if [ -n "${GAS_ESTIMATE_MULTIPLIER:-}" ]; then
+    [[ "$GAS_ESTIMATE_MULTIPLIER" =~ ^[1-9][0-9]*$ ]] || { echo "invalid gas multiplier" >&2; exit 1; }
+    echo "  gas: using supplied multiplier"
+  elif [ -f "$DRY_FILE" ] &&
     NODE_GAS="$(cast estimate --rpc-url "$RPC_URL" --from "$DEPLOYER" --create "$(forge inspect src/tbd/TBD.sol:TBD bytecode)" 2>/dev/null)"; then
     LOCAL_GAS="$(cast to-dec "$(jq -r '.transactions[0].transaction.gas' "$DRY_FILE")")"
     GAS_ESTIMATE_MULTIPLIER="$(((NODE_GAS * 125 * 130 + LOCAL_GAS * 100 - 1) / (LOCAL_GAS * 100)))"
     [ "$GAS_ESTIMATE_MULTIPLIER" -ge 130 ] || GAS_ESTIMATE_MULTIPLIER=130
     echo "  gas: the node asks $NODE_GAS for the token implementation; gas estimate multiplier $GAS_ESTIMATE_MULTIPLIER%"
   else
-    echo "  warn: could not measure this chain's creation gas; using forge's own limits" >&2
+    echo "refusing: creation gas measurement failed" >&2
+    exit 1
   fi
 fi
 [ -z "${GAS_ESTIMATE_MULTIPLIER:-}" ] || FORGE_ARGS+=(--gas-estimate-multiplier "$GAS_ESTIMATE_MULTIPLIER")
-[ "$RESUME_FLAG" = "0" ] || FORGE_ARGS+=(--resume)
+if [ "$RESUME_FLAG" = 1 ]; then
+  [ -f "$JOURNAL" ] || { echo "refusing: no in-flight deployment to reconcile" >&2; exit 1; }
+  ACTION="$(python3 script/tbd-receipts.py resume)"
+  FORGE_ARGS+=(--resume)
+else
+  export GAS_ESTIMATE_MULTIPLIER
+  python3 script/tbd-receipts.py begin
+  ACTION=deploy
+fi
 # forge reads ETHERSCAN_API_KEY from the environment; the key stays out of argv.
 [ "$VERIFY" != "1" ] || FORGE_ARGS+=(--verify)
-forge "${FORGE_ARGS[@]}"
+if [ "$ACTION" = record ]; then
+  echo "  all three creations already mined, rechecking without broadcasting"
+  if [ "$VERIFY" = 1 ]; then
+    echo "  note: explorer verification outstanding after recovery. Verify all three contracts separately." >&2
+  fi
+else
+  forge "${FORGE_ARGS[@]}"
+  if [ "$ENV_NAME" = anvil ] && [ "${TBD_REHEARSAL_STOP_FACTORY:-}" = 1 ]; then
+    echo "  note: stopped before recording"
+    exit 9
+  fi
+fi
+echo "  gas: gas estimate multiplier $(jq -er .multiplier "$JOURNAL")%"
+python3 script/tbd-receipts.py verify >/dev/null
+echo "  ok: all three deployed runtimes match the build"
 
 # --- record, from on-chain receipts ---------------------------------------
 
@@ -309,4 +342,5 @@ case "$ENV_NAME" in
   sepolia) echo "  explorer  https://sepolia.etherscan.io/address/${FACTORY}" ;;
   anvil) : ;;
 esac
+mv "$JOURNAL" "${JOURNAL%.json}-$FACTORY.json"
 echo "deploy complete for $ENV_NAME: $RECORD_FILE"

@@ -1,10 +1,5 @@
 #!/usr/bin/env bash
-# Runs every step of script/tbd-sepolia-rehearsal.sh against a local Anvil
-# node, twice: with no exit grace, the way Sepolia runs it, and with a one
-# hour grace and time moved forward. Steps are killed half way and run
-# again. Proves the rehearsal script itself before it is pointed at a
-# public network.
-#
+# Local rehearsal of immediate, shortened and natural endings.
 #   bash script/test/tbd-rehearsal-anvil.sh
 set -euo pipefail
 
@@ -15,6 +10,9 @@ done
 
 PORT="${ANVIL_PORT:-18548}"
 RPC="http://127.0.0.1:$PORT"
+for dir in broadcast/DeployTBD{,Factory}.s.sol/31337; do
+  [ ! -e "$dir" ] || { echo "use a fresh checkout to preserve $dir" >&2; exit 1; }
+done
 TMP="$(mktemp -d)"
 ANVIL_PID=""
 cleanup() {
@@ -22,6 +20,7 @@ cleanup() {
   if [ -f "$TMP/record.backup" ]; then cp "$TMP/record.backup" deployments.anvil.json; else rm -f deployments.anvil.json; fi
   rm -rf "$TMP" broadcast/DeployTBD.s.sol/31337 broadcast/DeployTBDFactory.s.sol/31337
 }
+[ ! -f deployments.anvil.json ] || cp deployments.anvil.json "$TMP/record.backup"
 trap cleanup EXIT
 fail() { echo "rehearsal-anvil: $*" >&2; exit 1; }
 
@@ -35,10 +34,10 @@ for _ in $(seq 1 40); do
 done
 
 # The owner is the node's first account, unlocked, the way the local deploy
-# target signs. The throwaway wallets are real keystores, as on Sepolia.
+# target signs. Five other disposable accounts take the remaining roles.
 OWNER=0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266
 RECORD=deployments.anvil.json
-[ ! -f "$RECORD" ] || cp "$RECORD" "$TMP/record.backup"
+
 export TBD_REHEARSAL_RPC="$RPC" TBD_REHEARSAL_OWNER_ADDRESS="$OWNER" TBD_REHEARSAL_OWNER_UNLOCKED=1
 OUT="$TMP"
 step() {
@@ -61,12 +60,12 @@ forward() {
   cast rpc evm_mine --rpc-url "$RPC" >/dev/null
 }
 
-# The whole rehearsal once, with the grace given. Zero is what Sepolia runs.
+# Confirm both possible deadlines using separate campaigns.
 rehearse() {
-  local grace="$1"
-  OUT="$TMP/out-$grace"
+  local grace="$1" stream="$2"
+  OUT="$TMP/out-$grace-$stream"
   mkdir "$OUT"
-  export TBD_REHEARSAL_DIR="$TMP/state-$grace" TBD_REHEARSAL_GRACE="$grace"
+  export TBD_REHEARSAL_DIR="$TMP/state-$grace-$stream" TBD_REHEARSAL_GRACE="$grace" TBD_REHEARSAL_STREAM="$stream"
 
   if bash script/tbd-sepolia-rehearsal.sh create >"$OUT/early.out" 2>&1; then fail "create ran before the factory existed"; fi
   grep -q "run the 'factory' step first" "$OUT/early.out" || fail "a step out of order gave no hint"
@@ -74,11 +73,24 @@ rehearse() {
   step wallets
   done_ok wallets
   broken_then_step fund 2
+  if [ "$grace" = 0 ]; then
+    before="$(cast nonce "$OWNER" --rpc-url "$RPC")"
+    TBD_REHEARSAL_STOP_FACTORY=1 bash script/tbd-sepolia-rehearsal.sh factory >"$OUT/interrupted" 2>&1 && fail "expected factory interruption"
+    grep -q "stopped before recording" "$OUT/interrupted" || { cat "$OUT/interrupted"; fail "wrong interruption"; }
+  fi
   step factory
+  if [ "$grace" = 0 ]; then
+    eq_nonce="$(cast nonce "$OWNER" --rpc-url "$RPC")"
+    [ "$eq_nonce" = "$((before+3))" ] || fail "duplicate factory deployment"
+  fi
   done_ok factory
   [ "$(jq -r .tbdFactory "$RECORD")" != null ] || fail "the factory step left no deploy record"
   step grace
   done_ok grace
+  if [ "$grace" = 0 ]; then
+    TBD_REHEARSAL_STOP_CREATE=create-a bash script/tbd-sepolia-rehearsal.sh create >"$OUT/interrupted" 2>&1 && fail "expected project interruption"
+    [ "$?" = 9 ] || { cat "$OUT/interrupted"; fail "unexpected project interruption"; }
+  fi
   step create
   done_ok create
   broken_then_step activate 1
@@ -90,8 +102,16 @@ rehearse() {
   # The early copies sold out, so nothing has to be waited for.
   broken_then_step finalize 1
   broken_then_step stream 2
+  forward 60
   broken_then_step complete 1
   if [ "$grace" != 0 ]; then
+    grep -q 'paid exit during grace' "$OUT/complete.out" || fail "missing paid exit"
+    remaining="$(awk '/Remaining seconds/ {print $NF}' "$OUT/complete.out")"
+    if [ "$stream" = "$grace" ]; then
+      [ "$remaining" -lt "$grace" ] || fail "natural end should arrive first"
+    else
+      [ "$remaining" = "$grace" ] || fail "missing full grace"
+    fi
     # With a grace, the next step waits for it and sends nothing.
     step after
     grep -q "Exits are open for another" "$OUT/after.out" || fail "the after step did not wait for the grace"
@@ -107,8 +127,12 @@ rehearse() {
     forward 301
   fi
   broken_then_step failed 1
-  step sweep
-  done_ok sweep
+  broken_then_step sweep 1
+  for w in creator artist payout collector1 collector2; do
+    address="$(grep "^wallet_$w=" "$TBD_REHEARSAL_DIR/state" | cut -d= -f2)"
+    initial="$(grep "^initial_$w=" "$TBD_REHEARSAL_DIR/state" | cut -d= -f2)"
+    python3 -c "assert $(cast balance "$address" --rpc-url "$RPC") >= $initial"
+  done
   step status
   grep -q "project state: 6" "$OUT/status.out" || fail "status does not show the project ended"
   if grep -q "FAILED" "$TBD_REHEARSAL_DIR/log.txt"; then fail "the log records a failure"; fi
@@ -116,10 +140,10 @@ rehearse() {
 }
 
 CHECKS=0
-rehearse 0
-grep -q "ended in the same block" "$TMP/out-0/complete.out" || fail "a zero grace did not end exits at once"
-rehearse 3600
-grep -q "exits are still open" "$TMP/out-3600/complete.out" || fail "a one hour grace did not keep exits open"
+rehearse 0 259200
+grep -q "ended in the same block" "$TMP/out-0-259200/complete.out" || fail "a zero grace did not end exits at once"
+rehearse 259200 604800
+rehearse 259200 259200
 
 [ -z "${VERBOSE:-}" ] || cat "$TMP"/state-*/log.txt
 echo "rehearsal-anvil: ok ($CHECKS checks)"

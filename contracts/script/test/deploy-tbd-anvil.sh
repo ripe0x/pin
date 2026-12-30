@@ -15,6 +15,9 @@ PORT="${ANVIL_PORT:-18549}"
 RPC="http://127.0.0.1:$PORT"
 DEPLOYER=0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266
 FEE_TO=0xea194A186EBe76A84E2B2027f5f23F81939c05AD
+for dir in broadcast/DeployTBD{,Factory}.s.sol/31337; do
+  [ ! -e "$dir" ] || { echo "use a fresh checkout to preserve $dir" >&2; exit 1; }
+done
 TMP="$(mktemp -d)"
 ANVIL_PID=""
 RECORD=deployments.anvil.json
@@ -65,6 +68,8 @@ eq "$(cast nonce "$DEPLOYER" --rpc-url "$RPC")" "$NONCE" "refused deploys sent n
 # The real thing, with a record that already holds other keys.
 echo '{"launcherV2":"0x0000000000000000000000000000000000000001","txHashes":{"launcherV2":"0xabc"}}' >"$RECORD"
 bash script/deploy-tbd.sh anvil >"$TMP/deploy.log" 2>&1 || { cat "$TMP/deploy.log" >&2; fail "deploy failed"; }
+grep -q "all three deployed runtimes match" "$TMP/deploy.log" || fail "runtime verification missing"
+if grep -Fq "$RPC" "$TMP/deploy.log"; then fail "RPC URL in deployment log"; fi
 grep -q "deploy complete for anvil: $RECORD" "$TMP/deploy.log" || fail "deploy did not finish"
 eq "$(cast nonce "$DEPLOYER" --rpc-url "$RPC")" "$((NONCE + 3))" "three transactions"
 FACTORY="$(jq -r .tbdFactory "$RECORD")"

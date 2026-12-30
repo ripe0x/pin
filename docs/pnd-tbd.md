@@ -2,11 +2,11 @@
 
 TBD is the product's name, not a placeholder. It was called Premint while it was being built, and the branch and some history still use that word.
 
-Fund a future artwork. Collectors buy early copies of a work that does not exist yet. If a minimum is met, the artist can claim an advance at once and the rest of the money streams to them. Until it has streamed, the holder of an early copy can burn it and take back whatever has not. The same token becomes the finished artwork.
+Fund a future artwork. Collectors buy numbered early copies of a work that doesn't exist yet. If enough copies sell, settlement makes an advance available to the artist, books a fee and starts a stream. While the stream is running, the holder can give up an early copy for its remaining exit value. The same token becomes the finished work when the artist publishes it.
 
-Delivery is trust. Nothing in the contract can force the artist to make the work. What the contract does guarantee is the money: who can take what, and when.
+Delivery depends on the artist. The contract governs payments and deadlines. It cannot tell whether the artist made the work.
 
-Status: built and tested on branch `premint-v1`. Not deployed. Not audited. Before mainnet it needs a Sepolia rehearsal with separate factory owner, creator, artist, recipient and collector wallets, and an independent review of the release candidate. The factory owner, the fee recipient and the fee rate are settled (see [Deploy](#deploy)). The royalty is a per project term. Spec and decision history are in issue #448. The reviewer brief is [pnd-tbd-audit-brief.md](pnd-tbd-audit-brief.md).
+Built on `premint-v1`. Two local reviews checked selected financial and control flows at `d7a14bc`. The launch audit and live Sepolia rehearsal remain outstanding. See the [reviewer brief](pnd-tbd-audit-brief.md), [deployment settings](#deploy) and [decision history](https://github.com/ripe0x/pin/issues/448).
 
 ## Where it lives
 
@@ -20,7 +20,7 @@ Status: built and tested on branch `premint-v1`. Not deployed. Not audited. Befo
 | `contracts/script/DeployTBD.s.sol` | Creates a project through the factory from environment values. Never activates it |
 | `contracts/script/tbd-abi.sh` | Writes the ABIs and prints their hashes |
 | `contracts/test/tbd/` | Unit, activation, factory, fixture, reentrancy, renderer, recipient, value, public price, deploy and invariant tests |
-| `contracts/test/tbd/reference/` | Independent integer model (`tbd_model.py`) and the script that prints the fixture values (`gen_fixtures.py`) |
+| `contracts/test/tbd/reference/` | The author's integer reference model (`tbd_model.py`) and the script that prints the fixture values (`gen_fixtures.py`) |
 | `contracts/script/test/e2e-tbd-anvil.sh` | Full lifecycle against a local node through the factory and both deploy scripts, including an implementation swap |
 | `contracts/script/test/mutate-tbd.py` | Curated mutation run |
 
@@ -28,29 +28,38 @@ TBD does not depend on Surface. Each project is a standalone ERC721 with no admi
 
 ## The deal, from each side
 
-Artist: set an early price, a minimum, an edition size and a stream length. Nothing opens until you activate the project yourself. If the minimum is met you can claim the advance at once and the rest streams to you. Publish whenever. When the work is done, call `complete`: exits stay open three more days, then end, and what is left is yours. Nobody can make you show work or hit a date, and nothing checks that call but your own name.
+**Artist.** Review the price, minimum, live edition cap and stream length before you activate. Choose where the money goes. Once someone settles a successful raise, you can claim the advance. The rest accrues over time after the fee. Publish whenever you're ready. Calling `complete()` can shorten the time left for exits. Publishing alone never changes the deadline.
 
-Collector: pay the early price for a numbered copy. If the raise falls short you get everything back. After that you can burn the token for whatever has not streamed, until the stream ends or three days after the artist marks the work as done, whichever comes first. The exit is for the wait, not for judging the result. It covers you if the artist goes quiet, and it gives you three days to leave once the artist says they are done. It does not check that they are. The token is the artwork when it arrives.
+**Collector.** A failed raise entitles the current holder to the full early price. On a successful raise, only the part left in the stream is available to recover. Giving up the copy ends your ownership. The artist can mark the work complete before publishing anything. Check the project's grace period before buying and the actual deadline once the stream starts. Public sale copies carry no exit value.
 
 ## What a collector can rely on at mint
 
-These hold for every project, whatever its terms. They are enforced when the project is created or in the code path, not left to the artist.
+These rules apply to projects running this version of TBD. Check the implementation as well as the project terms.
 
 | Promise | How it is enforced |
 | --- | --- |
-| The artist agreed to this project | No ETH is accepted until the named artist calls `activate` |
-| The artist chose where the money goes | Whoever creates a project cannot set the payout address. The artist names it in `activate(payout)` |
-| A failed raise refunds in full | `refund` pays the whole early price |
-| Exits end only at the stream's end or three days after the artist's word | `streamEnd` is written by `finalize` and by `complete`, which only the artist can call, once, and which can only shorten it, to the project's `exitGrace` after the call. The factory sets that term, 3 days as launched, and it is fixed once the project exists |
+| The artist at activation consented | The current artist must call `activate` before minting can begin. The artist role can change before or after that call |
+| The artist controls the payout | `activate(payout)` sets it. The current artist can change it later, including for amounts already accrued but unclaimed |
+| A failed raise refunds in full | After settlement each current holder can recover the whole early price per copy |
+| Completion can shorten the stream | Exits end at the earlier of the original deadline and completion plus the project's own `exitGrace`. This can be zero |
 | The public sale will not undercut the early price | `minPublicPrice` is at least `earlyPrice`, and the public price can never be set below it, at opening or later |
 | Nobody pays a price they did not send | Every mint takes the exact price or reverts, so a price change that lands first refuses the mint instead of overcharging |
-| Terms never change | Every term is written once, when the project is created. There is no setter |
+| The sale terms are fixed | The early price, public price floor, fee and timing rules are set at creation. The artist can move the public price within those terms |
 | The code never changes | A project is a minimal proxy that hard codes its implementation. Nobody can swap it, the factory owner included |
 | The artist cannot take what holders can still exit for | `claimable` is computed after holders, always |
 
-What a collector cannot rely on: that the stream runs its full nominal length. The artist can call `complete` at any moment after the raise is funded, including the same block, and the contract cannot tell real work from none. What a collector can rely on: after that call, exits stay open for three days on the same curve, and until they end the artist can take nothing a holder could still leave with. So an artist who calls it with nothing made gains only what holders who did not act within three days left behind. A collector who is away for those three days is trusting the artist. If the artist never calls `complete`, the exit stays open on its curve until the stream runs out.
+**What happens during grace?** The stream keeps running on its original curve. At the deadline the remaining exit value drops to zero and the artist can claim the balance. The artist can call `complete()` as early as the block that settles the raise. You might never see the work before exits close.
 
-Worked example with the fixture terms (price 0.05, advance 40%, fee 3%, 12 early copies, 0.6 ETH raised): the artist can claim 0.24 at once, and the other 0.342 streams over 365 days while holders can still take their share back. If the artist calls `complete` in the block the raise is funded, they still have only the 0.24 for three days, and every holder can leave in that time with almost all of their 0.0285. After the three days the artist can claim what holders left: 0.582 in all if nobody exited, everything but the 0.018 fee.
+Suppose 12 early copies sell for 0.05 ETH each. With a 40% advance, a 3% fee and a 365-day stream, the 0.6 ETH raised covers a 0.24 ETH advance, a 0.018 ETH fee and a 0.342 ETH holder reserve. If the artist marks the work complete immediately, the project has three days of grace and nobody exits, the amounts change as follows.
+
+| Time since settlement | Artist's cumulative entitlement (ETH) | Available per early copy (ETH) |
+| --- | ---: | ---: |
+| Settlement | 0.24 | 0.0285 |
+| One day | 0.240936986301369852 | 0.028421917808219179 |
+| Twelve seconds before the deadline | 0.242810828767123284 | 0.028265764269406393 |
+| Deadline | 0.582 | 0 |
+
+If all 12 copies exit immediately instead, holders receive 0.342 ETH in total. The artist keeps the 0.24 ETH advance and the 0.018 ETH fee remains payable to the fee recipient. All figures exclude gas.
 
 ## Terms
 
@@ -59,19 +68,19 @@ Every term is fixed when the project is created and can never change.
 | Term | Meaning |
 | --- | --- |
 | `earlyPrice` | Wei per early copy. Exact payment only |
-| `minCopies` | Early copies needed for the raise to succeed |
+| `minCopies` | Early copies needed for the raise to succeed. One person, including the artist, can buy multiple copies subject to the wallet limit |
 | `earlyLimit` | Max early copies. Zero means an uncapped window |
-| `cap` | Max live copies. In uncapped mode it is fixed at finalize as early copies sold plus `publicAllotment` |
+| `cap` | Maximum copies live at once. For an uncapped window, it starts at zero and a successful `finalize` sets it to early copies sold plus `publicAllotment` |
 | `windowStart`, `windowLength` | The scheduled start, and how long the early mint runs. The window opens at the scheduled start or at activation, whichever is later, and always runs its full length from there |
 | `streamLength` | Seconds over which the locked part streams |
-| `exitGrace` | Seconds exits stay open after the artist calls `complete`. Set by the factory, not by whoever creates the project. 3 days as launched. At most 30 days (`MAX_EXIT_GRACE`). Zero is allowed and means `complete` ends exits in its own block |
+| `exitGrace` | Maximum seconds exits can remain open after `complete`. Set at creation from the factory's current setting. Three days at launch, configurable from zero to 30 days for later projects |
 | `advanceBps` | Share of the price the artist can claim at once |
 | `feeBps`, `feeRecipient` | Share of every primary sale booked as a fee: each early copy at a successful finalize, each remint, each public copy as it sells. At most 10% (`MAX_FEE_BPS`). Zero allowed |
 | `minPublicPrice` | Floor for the public sale price. At least `earlyPrice`. Equal keeps the artist free to price the public sale the same. Higher promises early collectors a discount |
 | `maxPerAddress` | Lifetime primary mints per receiving address across every mint path. Zero means no limit |
 | `royaltyBps` | EIP2981 rate. The receiver follows the payout address |
 
-Bounds: the window and the stream are each at most 100 years, the scheduled start at most 100 years out, the price and the public allotment at most uint128, the fee at most 10%, the royalty at most 50%. They exist so that `finalize` can never revert on an accepted set of terms, since a raise that cannot finalize can never refund.
+Bounds: the window and the stream are each at most 100 years, the scheduled start at most 100 years out, the early price and the public allotment at most uint128, the fee at most 10%, the royalty at most 50%. The advance and fee rates together must be below 100%.
 
 Per early copy: `advance = price * advanceBps / 10000`, `fee = price * feeBps / 10000`, `locked = price - advance - fee`. The locked part is what streams, and the most an exit can ever pay.
 
@@ -79,48 +88,51 @@ Per early copy: `advance = price * advanceBps / 10000`, `fee = price * feeBps / 
 
 | State | Enters when | What can happen |
 | --- | --- | --- |
-| Inactive | Creation | The artist can set the renderer, and `activate(payout)`. Nobody can mint or finalize |
-| Pending | `activate`, if the scheduled start is still ahead | Nothing |
+| Inactive | Creation | The current artist can review terms and call `activate(payout)`. Nobody can mint or finalize |
+| Pending | Activation before the scheduled start | The artist can still manage the project. Early minting waits for the start |
 | Open | The later of the scheduled start and `activate` | `mint`, `mintTo` |
 | Closed | The window passes, or a capped early limit sells out | `finalize` |
-| Failed | `finalize` with fewer than `minCopies` | `refund` or `burn` for the full price |
+| Failed | `finalize` with fewer than `minCopies` | A holder can `refund` or `burn` for the full price. Anyone can call `refundBatch` to pay current holders |
 | Streaming | `finalize` with enough copies | `exit`, `burn`, `remint`, `claim`, `complete`, `openPublic`, `setPublicPrice`, `mintPublic` |
-| Ended | The stream runs out, or three days pass after the artist calls `complete` | `claim`, `burn` for nothing, `openPublic`, `setPublicPrice`, `mintPublic` |
+| Ended | The project reaches `streamEnd` | Claims, public sales and zero-value burns remain available. Exits and remints have closed |
 
 `remint` and `mintPublic` each have a recipient form too, `remintTo` and `mintPublicTo`. See [Buying for someone else](#buying-for-someone-else).
 
-Anyone can call `finalize`. The stream clock starts at finalize.
+**Settlement requires a transaction.** Anyone can call `finalize()` after `windowEnd`, or immediately if the early limit sells out. Reaching the minimum alone does not close the sale. Until someone finalizes, the money stays in escrow. No stream starts, no fee accrues and no refund can be paid. A successful stream starts at finalization, even if the window closed weeks earlier.
+
+Show a closed campaign awaiting settlement separately from a settled campaign. Offer the public action to finalize funding or enable refunds. Anyone can later call `claim()` and `claimFee()` to pay the designated addresses. Callers pay gas and earn no reward for settling or distributing funds.
 
 ## Activation
 
-Anyone can create a project and name any address as its artist. So a project existing proves nothing about the artist. `activate(payout)` is the artist's consent: it can only be called by the artist, once, and until it is called `mint` and `finalize` revert and the contract holds no ETH.
+Anyone can name an artist when creating a project. Creation alone shows no consent. The current artist can nominate a successor with `transferArtist`, and the successor takes over by calling `acceptArtist`. This can happen before activation. Only the artist at activation can open the project, once.
 
-It is also where the artist says where the money goes. The terms have no payout field, so whoever creates a project cannot choose it. `activate(payout)` sets the address that receives claims and royalties. Zero means the artist's own address. It replaces anything set before it, including an earlier `setPayout`. Until activation the payout reads as the artist. The artist can still change it later with `setPayout`.
+The payout defaults to the original artist. The artist can call `setPayout` even before activation. Then `activate(payout)` replaces the previous choice, with zero meaning the activating artist. A handover changes who controls the project and leaves the payout in place. Show the existing payout during a handover. Changes redirect future claims, including unclaimed earnings, and update the royalty receiver.
 
-The artist should read the terms and the renderer before activating. Both are readable onchain, the renderer can only be changed by the artist, and the `Activated` event records the payout and renderer in force at that moment.
+Before activation, review the terms and renderer onchain. To see who agreed, compare the artist in `ProjectCreated` with the artist in `Activated`. The latter also records the payout and renderer at activation. Read `artist()` and `payout()` for the current addresses.
 
-A scheduled start in the future is kept. If activation comes after the scheduled start, the window opens at activation and still runs its full length. There is no way to end up with a shortened window, and no need to create a new project to reschedule.
+A future scheduled start is kept. If activation comes later, the window runs from activation for the full scheduled length unless it sells out first.
 
-Transfers are free in every state. Value follows the token, and the only way to take ETH out of a token is to burn it. So there is no way to drain a token and then sell it.
+Copies can be transferred in any state. The current holder owns any right to exit or receive a refund.
 
 ## Money
 
-One storage counter, `held`, is the ETH inside the early escrow.
+The early escrow is recorded in `held`. Before settlement and on failure, the artist can claim nothing. On failure, the full early price stays reserved for each live copy until its refund.
 
-Every live early copy has the same exit value at the same moment:
+After successful settlement, each live early copy has the same exit value during the stream. Integer division rounds the accrued amount down.
 
 `exitValue = locked - locked * (now - streamStart) / streamLength`
 
-It never rises, and it is zero at and after `streamEnd`. So what holders are owed is always `liveEarly * exitValue`. The artist can claim only what is left above that:
+At and after `streamEnd`, `exitValue` is zero. The artist's claim on a successful project is what remains after reserving every live early copy's exit value, plus public proceeds.
 
 `claimable = held - liveEarly * exitValue + publicProceeds`
 
-Holders are computed first. No ordering of calls can leave them short, and no rounding dust needs sweeping. The advance is not pushed at finalize. It is simply claimable from that moment.
+The advance becomes claimable at successful settlement. The payout address receives it when someone calls `claim`.
 
 | Action | Effect on the ledger |
 | --- | --- |
 | `mint`, `mintTo` | `held += price * quantity` |
 | `finalize`, success | The fee moves from `held` to `feeOwed`. No external call |
+| `refund`, `refundBatch` after failure | Each refunded copy burns and its full price leaves `held` for the current holder |
 | `exit` | The copy is burned, `held -= exitValue`, the holder is paid |
 | `burn` | Pays exactly `valueOf`: an exit while streaming, a refund after a failed raise. A copy worth nothing is destroyed and no ledger value moves |
 | `remint`, `remintTo` | `feeOwed += fee`, `held += price - fee` |
@@ -129,7 +141,7 @@ Holders are computed first. No ordering of calls can leave them short, and no ro
 | `mintPublic`, `mintPublicTo` | `feeOwed += fee`, `publicProceeds += payment - fee`. Never enters `held` |
 | `setPublicPrice` | None. It changes the price and the fee per copy for later public mints only |
 
-Remint needs no special case. The new copy has the same exit value as every other early copy, and the rest of what the reminter paid falls into the artist's claimable amount: the advance plus the share that would already have streamed. This is the same math as Founding Patron.
+A remint costs the full early price even just before the deadline. The replacement copy has the same remaining exit value as other early copies. After reserving that amount and the fee, the advance and the share already streamed become claimable by the artist.
 
 The fee is pulled, never pushed, so a broken fee recipient cannot block finalize, remint or a public mint. Payouts to holders use a transfer that a reverting receiver cannot block.
 
@@ -152,25 +164,24 @@ With the fixture terms and a 3% fee: 13 early payments of 0.05 book 0.0195, and 
 
 Three things to know:
 
-* The fee is earned on funding, not on delivery. It is booked when money comes in and never streams
+* The fee on early copies is booked at successful settlement. Remints and public copies book their fee at purchase. Delivery has no effect on fees
 * A collector who exits gets the unstreamed locked part back. The advance and the fee on that copy stay where they went
-* The fee is a term of the project, not a referral. It applies wherever the mint happens. The factory sets it for every project it creates, and the artist accepts it by activating. An artist who clones the implementation themselves, outside the factory, can set any fee including zero. Such a project is not one the factory knows
+* The fee is a term of the project, not a referral. It applies wherever the mint happens. The factory sets it for every project it creates, and the artist accepts it by activating. An artist who clones the implementation themselves, outside the factory, can set a fee from zero to 10%, subject to the combined rate limit. Such a project is not one the factory knows
 
 ## Ending the stream
 
-The stream ends one of two ways. It runs out at `streamStart + streamLength`. Or the artist calls `complete`, which ends it one `exitGrace` later, or on its own date if that is sooner. The grace is three days as launched, and this document says three days throughout. A project created after the factory owner changes the setting carries its own value: read `exitGrace()`. After the end, everything left in escrow is the artist's.
+The original end is `streamStart + streamLength`. If the artist marks the work complete, the end becomes `min(original end, completedAt + exitGrace)`. The launch setting is three days. Each project keeps the grace it received at creation.
 
 `complete()` is the artist saying the work is done. It is its own call. It reads nothing from the renderer and changes nothing about the art, so publishing an image, swapping a renderer or locking the artwork never ends exits by accident, and ending exits never touches the art.
 
 * Artist only, once, never undone. `completedAt` records the moment
-* If the stream has more than three days left, it now ends three days after the call. Until then exits and remint stay open on the same curve, and the call itself moves no money. It can only shorten the stream, never extend it
-* With three days or less of stream left, or after the stream has run out, it is only a marker and moves nothing
-* It needs no artwork. It can be called from the block the raise is funded. It is the artist's word
-* The three days are the project's `exitGrace`, a term written once at creation like every other. The factory owner sets the value new projects get, from zero to 30 days. Changing it never reaches a project that exists, and the artist and the creator have no say in it. A project created at zero gives holders no time after `complete`: read `exitGrace()` before buying
+* The call moves no ETH. If less than the grace period remains, the original end stands. After expiry the call only records completion
+* With zero grace, exits close immediately on completion. The factory owner can set a grace from zero to 30 days for future projects
+* Completion requires successful funding and no proof of publication. There is no delivery deadline or required update
 
-Why three days, and not none or more: the exit protects a collector while they wait for work that does not exist yet. It is not a review period for work that does. With no grace at all, an artist could close every exit in the block the raise is funded and holders would have no move. Three days makes that impossible and stays short. An artist who wants no one leaving after seeing the piece calls `complete`, waits the three days, then publishes. An artist who publishes first gives holders up to three days to leave after seeing it.
+Show the publication state separately from the artist's declaration. Before purchase, display the project's `exitGrace()`. During the stream, show `valueOf(id)` beside the exact `streamEnd()` and update the deadline on `Completed`. Exits require inclusion before this timestamp.
 
-There is no delivery deadline and no required update.
+The exit covers the wait for the work. It gives no guaranteed time to judge the finished piece.
 
 ## Public sale
 
@@ -188,9 +199,9 @@ Opening the public sale:
 
 ## Supply and ids
 
-* Live supply is live early copies plus public copies. It never exceeds `cap`
+* Live supply counts the early and public copies still in circulation. Once set, `cap` limits this number. It does not limit lifetime sales, revenue or the highest token id
 * Open remint spots are early copies sold in the window minus live early copies, while remint is open. Unsold early capacity never becomes a remint spot
-* Remint closes when the public sale opens or when the stream ends, which `complete` can bring forward to three days after the call
+* Remint closes when the public sale opens or the stream ends, whichever comes first
 * Public capacity is `cap` minus live supply. An exit or a burn after the public sale opens frees a public slot, whichever kind of copy it was
 * Ids start at 1 and only go up. A burned id is never used again, so with remints or exits the highest id can exceed `cap`
 * Every id below the first public id is an early copy. `isEarly(id)` reads this onchain
@@ -201,7 +212,7 @@ Every mint path has a recipient form: `mintTo(quantity, recipient)`, `remintTo(r
 
 They exist because the plain forms mint to the caller. A contract that buys through `mint`, such as a checkout, a relayer or another protocol's account, ends up holding the copy itself, and if it has no way to move tokens the copy is stranded. Through the recipient form the copy goes straight to the person.
 
-* The wallet limit counts against the recipient, not the payer. So someone can spend another address's allowance, but only by paying full price for a copy that address then owns
+* The wallet limit counts against the recipient, not the payer. So someone can spend another address's allowance, but only by paying full price for a copy that address then owns. Transfers and burns never restore the recipient's lifetime allowance
 * The recipient owns the exit and any refund. Paying for a copy gives no claim on it
 * The mint uses `_mint`, not `_safeMint`. A recipient contract gets no callback and must be able to hold an ERC721
 * The zero address is refused
@@ -221,7 +232,7 @@ TBD implements `IERC721Value`, draft ERC-8060, the same interface Shapes uses: a
 | Streaming or ended, public copy | 0 | Destroys it. No ETH moves |
 | Ended, early copy | 0 | Destroys it. No ETH moves |
 
-Two things differ from `exit`, on purpose. `exit` refuses to burn a copy for nothing, so it is the safe call for a person. `burn` follows the draft and will destroy a copy that is worth nothing, because a generic client needs one call that means the same thing on every such token. And `burn` is refused during the raise, where the draft would have it destroy a zero value copy: a copy burned then would leave its whole price behind with nobody entitled to it.
+For a holder who wants ETH, offer `exit` during streaming or `refund` on failure. Both refuse a zero-value burn. Show a separate confirmation for `burn` explaining that it permanently destroys the token and can pay zero. Value depends on when the transaction is included.
 
 A burn that pays emits `Exited` or `Refunded`, the same as the call it stands for. A burn for nothing emits `Burned`. A burned copy frees its spot: an early one returns to the remint pool while remint is open, and either kind adds to public capacity.
 
@@ -229,10 +240,10 @@ An approved operator cannot burn. It has to take the copy by transfer first.
 
 ## Working with a marketplace
 
-A project is a plain ERC721 with ERC165 and ERC2981, so it lists anywhere. Three things are worth knowing on a market that takes custody of the token or enforces royalties.
+TBD implements ERC721, ERC165 and ERC2981. Consider three things when a marketplace takes custody or enforces royalties.
 
 * The exit travels with the token. While a copy sits in a market's escrow the seller cannot exit it, and whoever buys it can. A listed copy keeps losing exit value while it waits
-* `valueOf` is a hard floor for an early copy while streaming. A client can show it beside a price and warn about an ask below it
+* `valueOf` quotes the current redemption amount. It can change before a purchase or exit lands
 * Where the royalty is enforced, it is paid to the payout address. If that market credits royalties to a balance that only the credited address can withdraw, the payout address must be a wallet or a contract that can make that call
 
 Every project created from one implementation has the same code hash, the 45 byte proxy. A market that pins a collection's code hash is pinning something that can never change for that project.
@@ -267,21 +278,21 @@ Notes keep working after both locks.
 ## What the contract does not do
 
 * It cannot force delivery. A collector's protection is the exit, and it shrinks with time
-* It does not guarantee the stream length. The artist can call `complete` at any time after funding, and exits then end three days later
+* The artist can shorten the stream after funding. The project may reach its natural end before the grace period runs out
 * It does not check that anything was made before `complete` is called
 * It does not stop a creator from choosing odd terms. Activation means the artist accepted them, not that they are good
 * It does not stop an artist from selling more copies somewhere else, outside this contract and its fee
 * The wallet limit is per receiving address and does not stop someone using many addresses. Anyone can use up an address's allowance by buying copies for it at full price
 * `burn` will destroy a copy that is worth nothing, for nothing. `exit` will not
-* An artist can buy their own early copies to reach the minimum. It costs them the fee
+* The minimum counts copies sold. It says nothing about how many independent collectors participated
 * There is no pause and no rescue function. ETH forced into the contract outside its functions stays there
 
 ## The factory
 
-`TBDFactory` is one shared contract. It does three jobs.
+The factory starts open. Pausing stops future creation only. A project created earlier can still activate and accept funds. A cap on one project leaves other projects unrestricted.
 
 1. **Creates projects.** `create(terms)` clones the token and its stock renderer, sets every term, wires the two together, and emits `ProjectCreated(project, artist, creator, renderer, implementation)`. Anyone can call it for any artist. The caller gets no role and cannot set the payout. The project stays inactive until the artist calls `activate(payout)`
-2. **Says which projects are PND's.** `isProject(address)` and `implementationOf(address)` answer for any address. The event is how the indexer finds new projects
+2. **Records provenance.** `isProject(address)` and `implementationOf(address)` identify projects created by this factory and the code each uses. An indexer can discover them from `ProjectCreated`
 3. **Holds what the owner can change for new projects.** The implementation new projects are cloned from, the fee, the exit grace, and a pause
 
 | Owner setting | Call | Reaches existing projects |
@@ -304,14 +315,14 @@ Trust: the owner chooses the code that future projects run. An artist activating
 
 No deployment has been made. Rehearse on Sepolia first, with a factory owner, a creator, an artist, a payout address, a fee recipient and at least one collector that are all different wallets.
 
-Settled for mainnet (December 28, 2026):
+The project records these settings for mainnet. Verify them before any broadcast. Recording them here does not authorize deployment.
 
 | Setting | Value |
 | --- | --- |
 | Factory owner | `0xcb43078c32423f5348cab5885911c3b5fae217f9` (ripe0x.eth) |
 | Fee recipient | `0xea194A186EBe76A84E2B2027f5f23F81939c05AD` |
 | Fee | 3% (`300` bps) on every primary sale |
-| Exit grace | 3 days (`259200` seconds) after the artist calls `complete` |
+| Exit grace | Up to 3 days (`259200` seconds) after completion, bounded by natural expiry |
 | Exit grace cap | 30 days, in the token and mirrored in the factory. No floor: the owner can set zero. Raising the cap takes a new implementation and a new factory |
 | Timelock | None. The owner is a single address and its settings apply to the next project created |
 | Royalty | Not a factory setting. Each project sets its own `royaltyBps` |
@@ -325,18 +336,13 @@ DRY_RUN=1 bash contracts/script/deploy-tbd.sh sepolia
 DEPLOYER_ACCOUNT=ripe0x bash contracts/script/deploy-tbd.sh sepolia
 ```
 
-The first line simulates and writes nothing. The second deploys and asks for the keystore password once.
+The first line simulates without broadcasting or writing a deployment record. The second spends Sepolia ETH. Run either the standalone deployment or the rehearsal's factory step for a given deployment. Use the same reviewed checkout, dependency revisions and Foundry profile throughout. Use credential-free RPC endpoints. Public transactions require owner authorization.
 
-| What it does | Why |
-| --- | --- |
-| Checks the chain id against the name | A mainnet RPC under the name `sepolia` stops before anything is sent |
-| Sends one transaction at a time (`--slow`) | The deployer is an EIP-7702 delegated account and takes only one in-flight transaction |
-| Measures the chain's real creation gas and scales every gas limit by it | Sepolia has charged about 1,530 gas per byte of contract code since Glamsterdam (EIP-8037, October 6, 2026), about seven times what forge's local run may count. Left alone, every creation would run out of gas |
-| Re-reads every receipt and every factory setting before writing the record | A simulation, a half sent broadcast or a wrong setting can never produce a record |
-| Verifies the source when `VERIFY=1` and `ETHERSCAN_API_KEY` is set | On by default for Sepolia and mainnet. `VERIFY=0` skips it on Sepolia |
-| On mainnet: needs a clean `main` equal to `origin/main`, takes no setting from the shell, and needs `TBD_MAINNET_ACK="rehearsed and reviewed"` | Mainnet comes after the rehearsal and an independent review |
+The wrapper checks chain and signer, simulates and broadcasts sequentially. It measures creation gas against the selected node unless you supply an explicit percentage with `GAS_ESTIMATE_MULTIPLIER`. Failed measurement stops the deployment. It compares the three creation transactions with the build and constructor settings, reads the mined receipts, checks the deployed runtime bytes against the local artifacts, and reads the factory settings before writing the deployment record. `tbdFactoryDeployBlock` is the earliest of the three receipts. Use the factory receipt for the exact factory creation block. Explorer source verification is separate.
 
-A broadcast that stopped part way resumes with `bash contracts/script/deploy-tbd.sh sepolia --resume`.
+**Recovery.** Keep the original `broadcast/DeployTBDFactory.s.sol/<chain-id>/` folder, including the in-flight journal and Forge run. Preserve the matching build artifacts in `contracts/out/` and Forge's local cache. Check the intended chain, signer, transaction hashes, nonces and receipts before resuming. Use the original settings and account with `bash contracts/script/deploy-tbd.sh sepolia --resume`. The wrapper stops on pending transactions, missing evidence or mismatches. If all three transactions mined, it verifies and records them without resending. If only a prefix mined, review the remaining unsigned calls before authorizing a resume. Resolve any ambiguity on chain before another attempt. Never clear the journal to force a retry. Check explorer verification independently after recovery.
+
+Mainnet requires clean `main` equal to the fetched `origin/main`, the configured settings, a completed review and rehearsal, and separate authorization. The current factory starts open to everyone. Pausing affects future creations only. Resolve the scope of any pilot before deployment.
 
 Mainnet, only after the rehearsal and an independent review, from a clean `main`:
 
@@ -344,15 +350,17 @@ Mainnet, only after the rehearsal and an independent review, from a clean `main`
 TBD_MAINNET_ACK="rehearsed and reviewed" DEPLOYER_ACCOUNT=ripe0x bash contracts/script/deploy-tbd.sh mainnet
 ```
 
-The token implementation is 19 KB. Nothing that large from this repository has been deployed on Sepolia since Glamsterdam. At 1,530 gas per byte it needs about 30 million gas, above the 16.7 million a transaction could use before. EIP-8037 meters state creation apart so that a deployment this size fits. If a Sepolia node still refuses it, the script stops at the first transaction with the node's error and nothing else is spent.
+The token implementation is about 19 KB. Keep the real creation gas estimates, limits and mined costs from Sepolia. Anvil cannot establish inclusion or cost on a public chain.
 
 ### The Sepolia rehearsal
 
 One script runs the whole rehearsal in steps: `contracts/script/tbd-sepolia-rehearsal.sh`. It deploys the factory through `deploy-tbd.sh`, creates projects through `DeployTBD.s.sol`, signs everything for real, uses seven different addresses, checks every result against chain state and stops on the first difference. It refuses mainnet.
 
-You need Foundry, `jq`, `python3`, and the `ripe0x` keystore with Sepolia ETH. The `fund` step says how much, from the gas price at that moment: at 0.1 gwei about 0.15 ETH, and most of it comes back in the last step. The script asks for the keystore password each time the owner signs: `fund`, `factory`, `grace`, and three times in `settings`.
+Use Foundry, `jq`, Python 3 and the configured owner keystore `ripe0x`. Supply five dedicated, existing Foundry accounts named `tbd-creator`, `tbd-artist`, `tbd-payout`, `tbd-collector1` and `tbd-collector2`. Use interactive signing. Never reuse the older rehearsal wallets. The sweep subtracts each wallet's recorded starting balance and a gas allowance before returning any surplus to the owner. Keep all unrelated funds out of them. Use a fresh private `TBD_REHEARSAL_DIR` for each campaign pair. The default location is `~/.tbd-sepolia-rehearsal`.
 
-One sitting, about fifteen minutes, with nothing to wait for. Run these in order from the repository root:
+The default stream lasts seven days. Complete the first project while more than three days remain. The script exercises a paid exit after completion. Wait until the printed cutoff before finishing `after`. If the script reports time remaining, repeat that step later. Finish the short project's first purchase within five minutes of activation.
+
+Run one step at a time from the repository root, reviewing signatures and results before proceeding.
 
 ```bash
 bash contracts/script/tbd-sepolia-rehearsal.sh wallets
@@ -373,68 +381,60 @@ bash contracts/script/tbd-sepolia-rehearsal.sh sweep
 
 | Step | What it proves |
 | --- | --- |
-| `wallets` | Makes throwaway keystores for a creator, an artist, a payout address and two collectors. Test ETH only |
-| `fund` | The owner sends test ETH to the creator, who passes it on |
-| `factory` | The factory deploys through `deploy-tbd.sh` with the mainnet settings, and the record is written to `deployments.sepolia.json` |
-| `grace` | Only the owner can set the exit grace, and never above its cap. Sets zero for the projects below, so nothing has to be waited for |
-| `create` | A third party creates two projects for the artist through `DeployTBD.s.sol`. Each carries the factory's fee and grace, is inactive, and gives its creator no role |
-| `activate` | The artist activates both and names the payout |
-| `mint` | Early copies, one bought for someone else and counted against the recipient. The first project sells out |
-| `finalize` | A sold out raise settles before its window ends: fee booked, stream starts, the advance reaches the payout to the wei |
-| `stream` | An exit and a paid `burn` pay exactly the unstreamed part. A remint fills the open spot. A note and an artwork are set |
-| `complete` | Only the artist can mark the work done. With a zero grace exits close in that block, days before the stream would have ended |
-| `after` | The payout gets the rest, the fee recipient gets the fee, the public sale opens, the price moves, a copy burns for nothing, the artwork and renderer lock, and nothing is left in the contract |
-| `settings` | The owner puts the grace back to three days and the project that exists keeps its own. Pause and resume |
-| `failed` | The second project missed its minimum: no fee, and its copy refunds in full through `burn`. Its window is five minutes, which has passed by now |
-| `sweep` | The throwaway wallets send what is left back to the owner |
+| `wallets` | Checks seven distinct addresses, including the owner and fee recipient |
+| `fund` | Estimates the test ETH needed and funds the participants |
+| `factory` | Deploys and verifies the factory through the wrapper |
+| `grace` | Records the stream and grace for both projects and sets the factory grace |
+| `create` | Checks two mined creation events, all three shared runtimes, both proxy targets per project, renderer wiring, terms and inactivity |
+| `activate`, `mint` | The artist names the payout. The first project sells out. The second receives one purchase |
+| `finalize`, `stream` | Settlement, advance, paid exit and burn, remint and publication |
+| `complete` | Tests the earlier of natural expiry and completion plus grace. For positive grace a second collector exits copy 4 for the remaining value |
+| `after` | Verifies expiry, final claims, public repricing, zero-value burn, both locks and zero project balance |
+| `settings` | Restores the launch grace, checks existing terms, pauses and resumes creation |
+| `failed` | Checks a full refund with zero fee after the second window ends |
+| `sweep` | Returns surplus test ETH after both projects settle, reserving the starting balances and estimated gas |
 
-`bash contracts/script/tbd-sepolia-rehearsal.sh status` shows the addresses and what has run. Everything is logged to `~/.tbd-sepolia-rehearsal/log.txt`. Commit `contracts/deployments.sepolia.json` afterwards: it holds the Sepolia factory.
+Use `bash contracts/script/tbd-sepolia-rehearsal.sh status` for progress. Preserve the directory, the Forge broadcast files and the chain record. A saved receipt allows a step to replay its checks at the original block. If a send was started but no receipt was saved, stop and reconcile it against the wallet and chain. Do not assume a dropped connection means a transaction failed. Project recovery checks the creator nonce and the latest creation receipt before accepting the project. If the evidence is missing, stop before signing anything else.
 
-A step that already ran sends nothing when run again. A step that stopped half way, for instance on a dropped connection, can be run again: every receipt is kept, so it sends only what is left and repeats every check.
+For alternative runs, set `TBD_REHEARSAL_STREAM` and `TBD_REHEARSAL_GRACE` in seconds before `grace`. CI advances time on a private Anvil node and covers three cases.
 
-The rehearsal runs a zero grace because the same code runs on both chains and a rehearsal should not take a day. Mainnet launches at three days. To watch a real grace run out on Sepolia, set `TBD_REHEARSAL_GRACE` to its length in seconds before the `grace` step: `complete` then leaves exits open and `after` waits for them to close.
-
-The same script runs against a local node in CI (`contracts/script/test/tbd-rehearsal-anvil.sh`), once with no grace and once with an hour's grace and time moved forward, with steps killed half way and run again. `contracts/script/test/deploy-tbd-anvil.sh` covers the deploy script.
-
-### Once: the factory, by hand
-
-`deploy-tbd.sh` above is the way to deploy. Underneath it runs this forge script, shown here so the settings are visible:
-
-```bash
-cd contracts
-TBD_FACTORY_OWNER=0xcb43078c32423f5348cab5885911c3b5fae217f9 TBD_FEE_RECIPIENT=0xea194A186EBe76A84E2B2027f5f23F81939c05AD TBD_FEE_BPS=300 TBD_EXIT_GRACE=259200 \
-forge script script/DeployTBDFactory.s.sol --rpc-url https://sepolia.gateway.tenderly.co --account ripe0x --slow --broadcast
-```
-
-All four values are required and none has a default. A fee of zero and an exit grace of zero must be written out as `0`. The exit grace is in seconds. The script deploys the token implementation, the renderer implementation and the factory, prints the three addresses, and reads the factory back to check every setting.
+| Stream | Grace | Expected result |
+| --- | --- | --- |
+| 3 days | 0 | Exits close in the completion block |
+| 7 days | 3 days | Completion shortens the stream and leaves three days |
+| 3 days | 3 days | With time elapsed before completion, the original end comes first |
 
 ### Per project
 
 ```bash
 cd contracts
-TBD_FACTORY="$FACTORY" \
+export TBD_FACTORY="$FACTORY" \
 TBD_NAME="Future Work" TBD_SYMBOL=FUTURE \
 TBD_ARTIST="$ARTIST" \
 TBD_EARLY_PRICE=50000000000000000 TBD_MIN_PUBLIC_PRICE=100000000000000000 \
 TBD_MIN_COPIES=10 TBD_EARLY_LIMIT=20 TBD_CAP=30 \
 TBD_WINDOW_LENGTH=604800 TBD_STREAM_LENGTH=31536000 \
-TBD_ADVANCE_BPS=4000 TBD_ROYALTY_BPS="$ROYALTY_BPS" \
+TBD_ADVANCE_BPS=4000 TBD_ROYALTY_BPS="$ROYALTY_BPS"
 forge script script/DeployTBD.s.sol --rpc-url https://sepolia.gateway.tenderly.co --account ripe0x --broadcast
 ```
 
 `$FACTORY` is the address the factory script prints. There is none yet. `$ARTIST` and `$ROYALTY_BPS` are the project's own. There is no payout setting: the artist names it when activating.
 
-What the script does:
+The Forge simulation checks the terms and wiring. Independently check the mined transaction before activation. Keep the same exported inputs and supply the approved creator, implementations, fee recipient, fee and grace. With the launch settings on Sepolia, run the following from `contracts/`. Set `CREATOR` to the address that signed the creation transaction. Use the actual creation transaction hash.
 
-1. Reads every term from the environment, and the fee and the exit grace from the factory. A value that does not fit its type stops the script. It is never cut down to a different valid term. A fee or an exit grace in the environment is ignored
-2. Prints the resolved terms and the fee before sending anything
-3. Calls `create` on the factory: one transaction for the token and its renderer, already wired
-4. Reads the project back and compares every term with what was asked for, checks the payout is still the artist, and checks the factory knows it
-5. Stops there. It never activates
+```bash
+CHAIN_ID=11155111 RPC_URL=https://sepolia.gateway.tenderly.co \
+TBD_CREATOR="$CREATOR" TBD_IMPLEMENTATION="$IMPLEMENTATION" \
+TBD_RENDERER_IMPLEMENTATION="$RENDERER_IMPLEMENTATION" \
+TBD_FEE_RECIPIENT="$FEE_RECIPIENT" TBD_FEE_BPS=300 TBD_EXIT_GRACE=259200 \
+python3 script/tbd-receipts.py project "$CREATION_TX"
+```
 
-Then the artist, from the artist wallet:
+The verifier prints the token and renderer addresses only after confirming the receipt, factory event, deployed code, clone targets, project terms and initial state. Check these addresses against the intended project. After any implementation change use the corresponding reviewed build.
 
-1. Reads the printed terms against `cast call` on the token
+The artist then uses their own wallet for the following steps.
+
+1. Checks the approved terms against `cast call` on the token
 2. Changes the renderer if they want
 3. Calls `activate(payout)` with the address that should receive claims and royalties, or the zero address to be paid at the artist address
 
@@ -456,7 +456,7 @@ forge verify-contract "$FACTORY" src/tbd/TBDFactory.sol:TBDFactory \
   --chain sepolia --rpc-url https://sepolia.gateway.tenderly.co --guess-constructor-args --watch
 ```
 
-The two implementations take no constructor arguments. Projects need no verification of their own: each is a standard minimal proxy, which explorers recognize and link to the verified implementation.
+The two implementations take no constructor arguments. Each project has two minimal proxies. Check both against the expected targets before activation, even when an explorer recognizes them.
 
 ## Export the ABI
 
@@ -474,10 +474,12 @@ cd contracts
 forge test --match-path 'test/tbd/**'
 FOUNDRY_PROFILE=invariant FOUNDRY_INVARIANT_FAIL_ON_REVERT=true forge test --match-path 'test/tbd/invariants/*'
 bash script/test/e2e-tbd-anvil.sh
+bash script/test/deploy-tbd-anvil.sh
+bash script/test/tbd-rehearsal-anvil.sh
 python3 -I script/test/mutate-tbd.py .
 python3 -I test/tbd/reference/gen_fixtures.py
 ```
 
 The mutation run tries one targeted test file per mutant first, then every unit suite, then the invariant suites. A full run takes about 50 minutes on two cores. To split it, give a shard as the third argument on copies of the tree: `python3 -I script/test/mutate-tbd.py . "" 0/2` and `1/2`.
 
-Results for the current commit are in the [reviewer brief](pnd-tbd-audit-brief.md).
+See the [reviewer brief](pnd-tbd-audit-brief.md) for prior runs, their scope and their limits.

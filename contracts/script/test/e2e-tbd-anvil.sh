@@ -29,6 +29,9 @@ PND_DEPLOYER=0x14dC79964da2C08b23698B3D3cc7Ca32193d9955
 FACTORY_OWNER=0x23618e81E3f5cdF7f54C3d65f7FBc0aBf5B21E8f
 PRICE=50000000000000000
 PUBLIC_PRICE=120000000000000000
+for dir in broadcast/DeployTBD{,Factory}.s.sol/31337; do
+  [ ! -e "$dir" ] || { echo "use a fresh checkout to preserve $dir" >&2; exit 1; }
+done
 TMP="$(mktemp -d)"
 ANVIL_PID=""
 cleanup() {

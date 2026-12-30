@@ -5,8 +5,8 @@
 #
 #   bash script/tbd-sepolia-rehearsal.sh <step>
 #
-# Steps, in order. One sitting, about fifteen minutes, with no waiting:
-#   wallets    make throwaway Sepolia keystores for creator, artist, payout and two collectors
+# Steps, in order. the full rehearsal waits for the exit deadline:
+#   wallets    check dedicated Sepolia accounts for creator, artist, payout and two collectors
 #   fund       the owner sends test ETH to the creator, who passes it on
 #   factory    deploy the factory through script/deploy-tbd.sh with the mainnet settings
 #   grace      the owner sets the exit grace for the projects below
@@ -23,18 +23,14 @@
 # Any time:
 #   status     where things stand
 #
-# The exit grace is zero here, so `complete` closes exits in its own block
-# and nothing has to be waited for. Mainnet launches at three days. To see
-# a real grace run out on Sepolia, set TBD_REHEARSAL_GRACE to its length in
-# seconds before the `grace` step: `after` then waits for it.
-#
-# The owner signs with the `ripe0x` keystore and is asked for its password
-# each time. The throwaway wallets hold test ETH only. Their keystores sit
-# in ~/.tbd-sepolia-rehearsal under a fixed password, which is why they must
-# never hold anything of value.
+# The default is a seven-day stream with three days of grace. Set
+# TBD_REHEARSAL_STREAM and TBD_REHEARSAL_GRACE in seconds before grace.
+# Sepolia uses existing tbd-<role> accounts with interactive signing.
+# Anvil uses its local disposable accounts. No new keys are written.
 #
 # This script refuses mainnet. Nothing here deploys to mainnet.
 set -euo pipefail
+umask 077
 
 cd "$(dirname "$0")/.."
 for tool in cast forge jq python3; do
@@ -46,7 +42,6 @@ RPC="${TBD_REHEARSAL_RPC:-https://sepolia.gateway.tenderly.co}"
 DIR="${TBD_REHEARSAL_DIR:-$HOME/.tbd-sepolia-rehearsal}"
 STATE="$DIR/state"
 LOG="$DIR/log.txt"
-PW=tbd-rehearsal
 OWNER="${TBD_REHEARSAL_OWNER_ADDRESS:-0xcb43078C32423F5348Cab5885911C3B5faE217F9}"
 FEE_TO=0xea194A186EBe76A84E2B2027f5f23F81939c05AD
 # On a local node the owner is one of the node's own unlocked accounts.
@@ -66,7 +61,6 @@ LOCKED=570000000000000
 # day leaves room to finish the early steps. The one that fails gets five minutes.
 WINDOW=86400
 SHORT_WINDOW=300
-STREAM=259200
 LAUNCH_GRACE=259200
 
 mkdir -p "$DIR"
@@ -102,7 +96,14 @@ balance() { retry cast balance "$1" ${2:+--block "$2"} --rpc-url "$RPC"; }
 gained() { calc "$(balance "$1" "$BLOCK") - $(balance "$1" "$((BLOCK - 1))")"; }
 now() { retry cast block latest --field timestamp --rpc-url "$RPC"; }
 utc() { python3 -c "import datetime; print(datetime.datetime.fromtimestamp($1, datetime.timezone.utc).strftime('%Y-%m-%d %H:%M UTC'))"; }
-addr() { cast wallet address --keystore "$DIR/$1" --password "$PW"; }
+addr() { need "wallet_$1" wallets; }
+wallet_args() {
+  if [ "$CHAIN" = 31337 ]; then
+    SIGNER=(--unlocked)
+  else
+    SIGNER=(--account "tbd-$1")
+  fi
+}
 calc() { python3 -c "print($1)"; }
 
 # Every receipt is kept. Running a step again never sends a transaction
@@ -125,27 +126,40 @@ settle() {
 }
 # Send once, keep the receipt. `$1` is the label, the rest is the cast send line.
 deliver() {
-  local label="$1" file
+  local label="$1" file hash block_hash sender
   shift
   N=$((N + 1))
   file="$DIR/tx/$STEP-$N.json"
+  sender="${!#}"
+  if [ -f "$file.sending" ]; then
+    eq "$(cat "$file.sending")" "$sender $label" "original transaction intent"
+  fi
   if [ -s "$file" ]; then
-    RECEIPT="$(cat "$file")"
+    hash="$(jq -er .transactionHash "$file")"
+    block_hash="$(jq -er .blockHash "$file")"
+    RECEIPT="$(retry cast receipt "$hash" --async --json --rpc-url "$RPC")"
+    eq "$(printf '%s' "$RECEIPT" | jq -er .blockHash)" "$block_hash" "receipt remains in original block"
     say "  already sent, checking again: $label"
   else
+    # A dropped response is ambiguous. Never repeat the send automatically.
+    (set -C; echo "$sender $label" >"$file.sending") || fail "reconcile $file.sending with the signer and chain before retrying"
     RECEIPT="$(cast send "$@" --rpc-url "$RPC" --json)"
     [ "$(printf '%s\n' "$RECEIPT" | jq -r '.status')" = 0x1 ] || fail "the transaction reverted: $label"
-    printf '%s\n' "$RECEIPT" >"$file"
+    printf '%s\n' "$RECEIPT" >"$file.tmp"
+    mv "$file.tmp" "$file"
     # Test hook: stop as if the connection dropped right after this transaction.
     if [ "${TBD_REHEARSAL_STOP_AFTER:-0}" = "$N" ]; then say "stopped after transaction $N (test hook)"; exit 9; fi
   fi
+  eq "$(printf '%s' "$RECEIPT" | jq -r '.from|ascii_downcase')" "$(echo "$sender" | tr A-F a-f)" "receipt sender"
+  eq "$(printf '%s' "$RECEIPT" | jq -r '.to|ascii_downcase')" "$(echo "$1" | tr A-F a-f)" "receipt recipient"
   settle "$label"
 }
 # send <wallet> <to> <signature> [args...]
 send() {
   local who="$1"
   shift
-  deliver "$who: $*" "$@" --keystore "$DIR/$who" --password "$PW"
+  wallet_args "$who"
+  deliver "$who: $*" "$@" "${SIGNER[@]}" --from "$(addr "$who")"
 }
 send_owner() {
   [ -s "$DIR/tx/$STEP-$((N + 1)).json" ] || say "  the owner signs: $*"
@@ -167,30 +181,59 @@ refused() {
   done
   fail "could not tell whether this reverts ($*): $err"
 }
-logged() { grep -E "^ *$2: 0x" "$1" | tail -1 | grep -oE '0x[0-9a-fA-F]{40}'; }
 exit_value() { calc "$LOCKED - $LOCKED * ($1 - $2) // $STREAM"; }
 
 CHAIN="$(retry cast chain-id --rpc-url "$RPC")"
 ENV_NAME=sepolia
 case "$CHAIN" in
-  11155111) [ "$(echo "$OWNER" | tr 'A-F' 'a-f')" = 0xcb43078c32423f5348cab5885911c3b5fae217f9 ] || fail "on Sepolia the owner is ripe0x.eth" ;;
-  31337) ENV_NAME=anvil ;;
+  11155111)
+    [ -z "${TBD_REHEARSAL_OWNER_UNLOCKED:-}" ] || fail "Sepolia requires a keystore"
+    [ "$(echo "$OWNER" | tr 'A-F' 'a-f')" = 0xcb43078c32423f5348cab5885911c3b5fae217f9 ] || fail "on Sepolia the owner is ripe0x.eth" ;;
+  31337)
+    [[ "$RPC" =~ ^http://127\.0\.0\.1:[0-9]+$ ]] || fail "Anvil requires a loopback RPC"
+    ENV_NAME=anvil ;;
   1) echo "this is mainnet. The rehearsal never runs there." >&2; exit 1 ;;
   *) echo "chain $CHAIN is not Sepolia" >&2; exit 1 ;;
 esac
 
-# The grace the rehearsal projects carry. Chosen once, in the `grace` step.
+if [ -z "$(get CHAIN)" ]; then
+  [ ! -s "$STATE" ] || fail "use a new rehearsal directory for this script version"
+  put CHAIN "$CHAIN"
+fi
+eq "$(get CHAIN)" "$CHAIN" "rehearsal chain"
 REHEARSAL_GRACE="$(get REHEARSAL_GRACE)"
-[ -n "$REHEARSAL_GRACE" ] || REHEARSAL_GRACE="${TBD_REHEARSAL_GRACE:-0}"
+[ -n "$REHEARSAL_GRACE" ] || REHEARSAL_GRACE="${TBD_REHEARSAL_GRACE:-$LAUNCH_GRACE}"
+STREAM="$(get STREAM)"
+[ -n "$STREAM" ] || STREAM="${TBD_REHEARSAL_STREAM:-604800}"
+[[ "$REHEARSAL_GRACE" =~ ^(0|[1-9][0-9]{0,6})$ ]] && (( REHEARSAL_GRACE <= 2592000 )) || fail "invalid grace"
+[[ "$STREAM" =~ ^[1-9][0-9]{0,9}$ ]] && (( STREAM <= 3153600000 )) || fail "invalid stream"
+deadline() {
+  local natural=$(( $(need T0 finalize) + STREAM )) proposed=$(( $1 + REHEARSAL_GRACE ))
+  echo "$((natural < proposed ? natural : proposed))"
+}
 
 say ""
 say "== $STEP  ($(date -u +%Y-%m-%dT%H:%M:%SZ), chain $CHAIN)"
 
 case "$STEP" in
   wallets)
+    once
+    seen="$(printf '%s %s' "$OWNER" "$FEE_TO" | tr A-F a-f)"
+    i=0
     for w in creator artist payout collector1 collector2; do
-      [ -f "$DIR/$w" ] || cast wallet new "$DIR" "$w" --unsafe-password "$PW" >/dev/null 2>&1
-      say "  $w: $(addr "$w")"
+      i=$((i+1))
+      if [ "$CHAIN" = 31337 ]; then
+        address="$(cast rpc eth_accounts --rpc-url "$RPC" | jq -er ".[$i]")"
+      else
+        address="$(cast wallet address --account "tbd-$w")"
+      fi
+      address="$(cast to-check-sum-address "$address")"
+      lower="$(echo "$address" | tr A-F a-f)"
+      [[ " $seen " != *" $lower "* ]] || fail "wallet roles must be distinct"
+      seen="$seen $lower"
+      put "wallet_$w" "$address"
+      put "initial_$w" "$(balance "$address")"
+      say "  $w: $address"
     done
     say "  owner: $OWNER"
     say "  fee recipient: $FEE_TO"
@@ -231,14 +274,30 @@ case "$STEP" in
   factory)
     once
     [ -n "$(get FACTORY)" ] || {
+      RESUME=""
+      if [ -e "broadcast/DeployTBDFactory.s.sol/$CHAIN/tbd-in-flight.json" ]; then
+        [ -e "$DIR/factory.started" ] || fail "unrelated factory deployment needs reconciliation"
+        RESUME=--resume
+      elif [ -e "$DIR/factory.started" ]; then
+        fail "verify prior deployment and restore its record before retrying"
+      fi
+      touch "$DIR/factory.started"
       say "  the owner signs the factory deploy (three contracts, one at a time)"
       # The same script and settings mainnet will use. It writes the record
       # (deployments.$ENV_NAME.json) from on-chain receipts.
       VERIFY_NOW=0
       if [ "$ENV_NAME" = sepolia ] && [ -n "${ETHERSCAN_API_KEY:-}" ]; then VERIFY_NOW=1; fi
       env RPC_URL="$RPC" VERIFY="$VERIFY_NOW" DEPLOYER_ACCOUNT=ripe0x TBD_FACTORY_OWNER="$OWNER" \
-        bash script/deploy-tbd.sh "$ENV_NAME" 2>&1 | tee "$DIR/factory.log" | grep -E "^(  ok|  gas|  TBD|  note|  explorer|deploy complete|refusing)" | tee -a "$LOG" || true
+        TBD_FEE_RECIPIENT="$FEE_TO" TBD_FEE_BPS=300 TBD_EXIT_GRACE="$LAUNCH_GRACE" \
+        bash script/deploy-tbd.sh "$ENV_NAME" $RESUME 2>&1 | tee -a "$DIR/factory.log" | grep -E "^(  ok|  gas|  TBD|  note|  explorer|deploy complete|refusing)" | tee -a "$LOG" || {
+          rc="${PIPESTATUS[0]}"
+          [ "$rc" != 9 ] || exit 9
+          fail "factory command failed. Check $DIR/factory.log before recovery"
+        }
       grep -q "deploy complete for $ENV_NAME" "$DIR/factory.log" || fail "the factory deploy did not finish. See $DIR/factory.log"
+      if [ "$RESUME" = --resume ] && [ "$VERIFY_NOW" = 1 ]; then
+        say "Check all three explorer verifications separately after resume."
+      fi
       # The same gas scaling goes to the project creations below.
       put GAS_MULT "$(grep -oE 'gas estimate multiplier [0-9]+' "$DIR/factory.log" | tail -1 | grep -oE '[0-9]+$' || echo 130)"
       put IMPL "$(jq -r .tbdImplementation "deployments.$ENV_NAME.json")"
@@ -262,6 +321,7 @@ case "$STEP" in
   grace)
     once
     FACTORY="$(need FACTORY factory)"
+    [ -n "$(get STREAM)" ] || put STREAM "$STREAM"
     [ -n "$(get REHEARSAL_GRACE)" ] || put REHEARSAL_GRACE "$REHEARSAL_GRACE"
     refused "$(addr creator)" "$FACTORY" 'setExitGrace(uint64)' "$REHEARSAL_GRACE"
     refused "$OWNER" "$FACTORY" 'setExitGrace(uint64)' 2592001
@@ -278,23 +338,39 @@ case "$STEP" in
     ARTIST="$(addr artist)"
     GAS_MULT="${GAS_ESTIMATE_MULTIPLIER:-$(get GAS_MULT)}"
     [ -n "$GAS_MULT" ] || GAS_MULT=130
+    need DONE_grace grace >/dev/null
+    export TBD_MAX_PER_ADDRESS=0 TBD_WINDOW_START=0 TBD_PUBLIC_ALLOTMENT=0
+    wallet_args creator
     create() {
-      env TBD_FACTORY="$FACTORY" TBD_NAME="$1" TBD_SYMBOL="$2" TBD_ARTIST="$ARTIST" \
-        TBD_EARLY_PRICE="$PRICE" TBD_MIN_PUBLIC_PRICE="$FLOOR" TBD_MIN_COPIES="$3" TBD_EARLY_LIMIT=3 TBD_CAP=6 \
-        TBD_WINDOW_LENGTH="$5" TBD_STREAM_LENGTH="$STREAM" TBD_ADVANCE_BPS=4000 TBD_ROYALTY_BPS=500 \
-        forge script script/DeployTBD.s.sol --rpc-url "$RPC" --broadcast --slow --keystore "$DIR/creator" --password "$PW" \
-        --sender "$CREATOR" --gas-estimate-multiplier "$GAS_MULT" >"$DIR/$4.log" 2>&1 || { tail -20 "$DIR/$4.log" >&2; fail "create failed. See $DIR/$4.log"; }
-      grep -q 'terms verified against chain state' "$DIR/$4.log" || fail "the project script did not verify its terms"
+      local mark="$DIR/$4.nonce" run="broadcast/DeployTBD.s.sol/$CHAIN/run-latest.json"
+      local tx nonce pending result
+      nonce="$(cast nonce "$CREATOR" --rpc-url "$RPC")"
+      pending="$(cast nonce "$CREATOR" --block pending --rpc-url "$RPC")"
+      eq "$nonce" "$pending" "no pending creator transaction"
+      export TBD_FACTORY="$FACTORY" TBD_NAME="$1" TBD_SYMBOL="$2" TBD_ARTIST="$ARTIST"
+      export TBD_EARLY_PRICE="$PRICE" TBD_MIN_PUBLIC_PRICE="$FLOOR" TBD_MIN_COPIES="$3" TBD_EARLY_LIMIT=3 TBD_CAP=6
+      export TBD_WINDOW_LENGTH="$5" TBD_STREAM_LENGTH="$STREAM" TBD_ADVANCE_BPS=4000 TBD_ROYALTY_BPS=500
+      if [ ! -e "$mark" ]; then
+        (set -C; echo "$nonce" >"$mark") || fail "project transaction already started"
+        forge script script/DeployTBD.s.sol --rpc-url "$RPC" --broadcast --slow "${SIGNER[@]}" \
+          --sender "$CREATOR" --gas-estimate-multiplier "$GAS_MULT" >"$DIR/$4.log" 2>&1 || { tail -20 "$DIR/$4.log" >&2; fail "create failed. See $DIR/$4.log"; }
+        if [ "$CHAIN" = 31337 ] && [ "${TBD_REHEARSAL_STOP_CREATE:-}" = "$4" ]; then exit 9; fi
+      fi
+      # A retry may only recover this exact creation, never buy another nonce.
+      nonce="$(cat "$mark")"
+      eq "$(cast nonce "$CREATOR" --rpc-url "$RPC")" "$((nonce+1))" "one creation mined"
+      tx="$(jq -er '.transactions | select(length==1) | .[0].hash' "$run")" || fail "missing creation hash"
+      eq "$(cast to-dec "$(cast tx "$tx" nonce --rpc-url "$RPC")")" "$nonce" "creator nonce"
+      result="$(env CHAIN_ID="$CHAIN" RPC_URL="$RPC" TBD_CREATOR="$CREATOR" TBD_FACTORY="$FACTORY" \
+        TBD_IMPLEMENTATION="$(get IMPL)" TBD_RENDERER_IMPLEMENTATION="$(get RIMPL)" \
+        TBD_FEE_RECIPIENT="$FEE_TO" TBD_FEE_BPS=300 TBD_EXIT_GRACE="$REHEARSAL_GRACE" \
+        python3 script/tbd-receipts.py project "$tx")"
+      put "$4-tx" "$tx"
+      put "$6" "${result##* }"
+      put "$7" "${result%% *}"
     }
-    if [ -z "$(get TOKEN)" ]; then
-      create "TBD Rehearsal" TBDR 2 create-a "$WINDOW"
-      put TOKEN "$(cast to-check-sum-address "$(logged "$DIR/create-a.log" 'TBD')")"
-      put RENDERER "$(cast to-check-sum-address "$(logged "$DIR/create-a.log" 'TBDRenderer')")"
-    fi
-    if [ -z "$(get TOKEN_B)" ]; then
-      create "TBD Rehearsal Short" TBDS 3 create-b "$SHORT_WINDOW"
-      put TOKEN_B "$(cast to-check-sum-address "$(logged "$DIR/create-b.log" 'TBD')")"
-    fi
+    if [ -z "$(get TOKEN)" ]; then create "TBD Rehearsal" TBDR 2 create-a "$WINDOW" RENDERER TOKEN; fi
+    if [ -z "$(get TOKEN_B)" ]; then create "TBD Rehearsal Short" TBDS 3 create-b "$SHORT_WINDOW" RENDERER_B TOKEN_B; fi
     TOKEN="$(get TOKEN)"
     RENDERER="$(get RENDERER)"
     TOKEN_B="$(get TOKEN_B)"
@@ -368,7 +444,7 @@ case "$STEP" in
     say "  ok  settled before the window closed, because the early copies sold out"
     eq "$(call "$TOKEN" 'state()(uint8)')" 5 "streaming"
     eq "$(call "$TOKEN" 'streamStart()(uint64)')" "$T0" "stream start"
-    eq "$(call "$TOKEN" 'streamEnd()(uint64)')" "$((T0 + STREAM))" "stream end, three days on"
+    eq "$(call "$TOKEN" 'streamEnd()(uint64)')" "$((T0 + STREAM))" "natural stream end"
     eq "$(call "$TOKEN" 'feeOwed()(uint256)')" "$((3 * FEE))" "fee booked on three copies"
     eq "$(call "$TOKEN" 'held()(uint256)')" "$((3 * (PRICE - FEE)))" "held after the fee"
     send collector2 "$TOKEN" 'claim()'
@@ -412,7 +488,9 @@ case "$STEP" in
     send artist "$TOKEN" 'complete()'
     [ -n "$(get COMPLETED)" ] || put COMPLETED "$TS"
     eq "$(call "$TOKEN" 'completedAt()(uint64)')" "$TS" "completed at the call"
-    eq "$(call "$TOKEN" 'streamEnd()(uint64)')" "$((TS + REHEARSAL_GRACE))" "exits end $REHEARSAL_GRACE seconds after the call, days before the stream would have"
+    END="$(deadline "$TS")"
+    eq "$(call "$TOKEN" 'streamEnd()(uint64)')" "$END" "earlier of natural end and grace"
+    say "Remaining seconds: $((END - TS))"
     refused "$(addr artist)" "$TOKEN" 'complete()'
     if [ "$REHEARSAL_GRACE" = 0 ]; then
       eq "$(call "$TOKEN" 'state()(uint8)')" 6 "ended in the same block"
@@ -422,7 +500,10 @@ case "$STEP" in
       eq "$(call "$TOKEN" 'state()(uint8)')" 5 "still streaming through the grace"
       [ "$(call "$TOKEN" 'exitValue()(uint256)')" != 0 ] || fail "exit value dropped to zero at complete"
       say "  ok  exits are still open"
-      say "Exits close at $(utc "$((TS + REHEARSAL_GRACE))"). Run 'after' any time past that."
+      send collector2 "$TOKEN" 'exit(uint256)' 4
+      [ "$TS" -lt "$END" ] || fail "late exit"
+      eq "$(calc "$(gained "$(addr collector2)") + $GAS_COST")" "$(exit_value "$TS" "$(need T0 finalize)")" "paid exit during grace"
+      say "Exits close at $(utc "$END"). Run 'after' any time past that."
     fi
     finish
     ;;
@@ -435,7 +516,7 @@ case "$STEP" in
     C1="$(addr collector1)"
     C2="$(addr collector2)"
     PAYOUT="$(addr payout)"
-    END="$((COMPLETED + REHEARSAL_GRACE))"
+    END="$(deadline "$COMPLETED")"
     eq "$(call "$TOKEN" 'streamEnd()(uint64)')" "$END" "the end has not moved"
     NOW="$(now)"
     if [ -z "$REPLAY" ] && [ "$NOW" -lt "$END" ]; then
@@ -467,7 +548,7 @@ case "$STEP" in
     eq "$(call "$TOKEN" 'royaltyInfo(uint256,uint256)(address,uint256)' 3 10000 | head -1)" "$PAYOUT" "royalty goes to the payout"
     send collector2 "$TOKEN" 'burn(uint256)' 3
     eq "$(calc "$(gained "$C2") + $GAS_COST")" 0 "burning after the end moves no ETH"
-    eq "$(call "$TOKEN" 'totalSupply()(uint256)')" 3 "three copies live: 4, 5 and 6"
+    eq "$(call "$TOKEN" 'totalSupply()(uint256)')" "$((REHEARSAL_GRACE == 0 ? 3 : 2))" "live copies after exits and burns"
 
     send collector2 "$TOKEN" 'claim()'
     eq "$(gained "$PAYOUT")" "$(calc "$FLOOR + $PUBLIC_PRICE - ($FLOOR + $PUBLIC_PRICE) * 300 // 10000")" "public proceeds less the fee"
@@ -521,12 +602,22 @@ case "$STEP" in
     ;;
 
   sweep)
+    once
+    need DONE_failed failed >/dev/null
+    need DONE_after after >/dev/null
     for w in creator artist payout collector1 collector2; do
-      HAVE="$(balance "$(addr "$w")")"
-      KEEP="$(calc "$(retry cast gas-price --rpc-url "$RPC") * 21000 * 3")"
-      if [ "$(calc "1 if $HAVE > $KEEP else 0")" = 1 ]; then
-        cast send "$OWNER" --value "$(calc "$HAVE - $KEEP")" --keystore "$DIR/$w" --password "$PW" --rpc-url "$RPC" >/dev/null
-        say "  $w sent back $(cast from-wei "$(calc "$HAVE - $KEEP")") ETH"
+      # Reserve the starting balance and a gas allowance. Reuse the same
+      # amounts and receipt indexes on restart even if gas prices changed.
+      amount="$(get "sweep_$w")"
+      if [ -z "$amount" ]; then
+        HAVE="$(balance "$(addr "$w")")"
+        KEEP="$(calc "$(need "initial_$w" wallets) + $(retry cast gas-price --rpc-url "$RPC") * 21000 * 3")"
+        amount="$(calc "max(0, $HAVE - $KEEP)")"
+        put "sweep_$w" "$amount"
+      fi
+      if [ "$amount" != 0 ]; then
+        send "$w" "$OWNER" --value "$amount"
+        say "  $w sent back $(cast from-wei "$amount") ETH"
       else
         say "  $w has nothing worth sending back"
       fi
@@ -536,7 +627,11 @@ case "$STEP" in
 
   status)
     for k in FACTORY IMPL RIMPL TOKEN RENDERER TOKEN_B; do say "  $k: $(get "$k")"; done
-    grep -E '^DONE_' "$STATE" | sed 's/^DONE_/  done: /' | tee -a "$LOG" || true
+    grep -E '^DONE_' "$STATE" | sed 's/^DONE_/  done: /' | tee -a "$LOG" || {
+          rc="${PIPESTATUS[0]}"
+          [ "$rc" != 9 ] || exit 9
+          fail "factory command failed. Check $DIR/factory.log before recovery"
+        }
     TOKEN="$(get TOKEN)"
     if [ -n "$TOKEN" ]; then
       say "  project state: $(call "$TOKEN" 'state()(uint8)') (0 inactive, 2 open, 3 closed, 4 failed, 5 streaming, 6 ended)"

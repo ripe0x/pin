@@ -156,8 +156,13 @@ jobs:
             --fail-none --json /tmp/slither-v2.json
           python3 script/test/check-slither.py /tmp/slither-v2.json
 
-  # Surface v2 symbolic proofs (halmos): royalty bound, supply-cap floor,
-  # referral conservation and caller-namespaced clone salts. About a minute.
+      - name: Fail on new medium-or-higher TBD findings
+        run: |
+          slither src/tbd --filter-paths '(^|/)(lib|test|script)/|(^|/)src/(?!tbd/)' \
+            --fail-none --json /tmp/slither-tbd.json
+          python3 script/test/check-slither.py --tbd /tmp/slither-tbd.json
+
+  # Keep the existing job name for branch protection. Check both protocols.
   contracts-v2-symbolic:
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -183,12 +188,18 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Halmos
+      - name: Halmos (Surface v2)
         run: |
           python3 -m pip install halmos==0.3.3
           for c in SymbolicSurfaceTest SymbolicSaleTest SymbolicFactoryNamespaceTest; do
             halmos --contract "$c" --solver z3 --solver-timeout-branching 120s --solver-timeout-assertion 120s
           done
+
+      - name: Halmos (TBD)
+        # Halmos supports CREATE, but not Foundry's deployCode cheatcode.
+        env:
+          FOUNDRY_DYNAMIC_TEST_LINKING: 'false'
+        run: halmos --contract SymbolicTBDTest --solver z3 --solver-timeout-branching 120s --solver-timeout-assertion 120s
 
   contracts-v2-mutation:
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
