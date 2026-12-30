@@ -141,14 +141,17 @@ export const getArtistProfile = cache(async (address: Address) => {
 
 // Resolve names independently of the permanent reverse-lookup index.
 // An ENS name can move, and an alias needn't be the wallet's primary.
+/** Null means the name has no address. A failed lookup throws, so an outage
+ *  is never reported as a missing artist. */
 export const resolveArtistName = cache(async (raw: string) => {
+  let name: string
   try {
-    const name = normalize(raw)
-    if (!name.includes(".")) return null
-    return await pgCache("artist-forward:" + name, 3600, () => client.getEnsAddress({ name }))
+    name = normalize(raw)
   } catch {
     return null
   }
+  if (!name.includes(".")) return null
+  return pgCache("artist-forward:" + name, 3600, () => client.getEnsAddress({ name }))
 })
 
 export type ArtistPortfolio = {

@@ -26,7 +26,7 @@ function GateStatusCard({ loading, derived }: { loading: boolean; derived: Deriv
   }
   return (
     <div className="rounded border border-gray-200 bg-surface-muted/40 px-3 py-2.5 space-y-1.5">
-      <p className="text-[10px] font-mono uppercase tracking-wider text-gray-400">Current gate state</p>
+      <p className="text-[11px] font-mono uppercase tracking-wider text-gray-400">Current gate state</p>
       <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-[11px] font-mono text-gray-600">
         <dt className="text-gray-400">Minter</dt>
         <dd>{derived.minter ? shortAddress(derived.minter) : "None on record"}</dd>
@@ -74,7 +74,7 @@ export function MintGatePanel({ collection }: { collection: `0x${string}` }) {
 
       <ActivationQueue derived={derived} publishedRoot={publishedRoot} onConfirmed={refetch} />
 
-      <p className="text-[10px] font-mono text-gray-400 leading-relaxed border-t border-gray-100 pt-4">
+      <p className="text-[11px] font-mono text-gray-400 leading-relaxed border-t border-gray-100 pt-4">
         Publishing a list only stores it. Nothing is granted until you set
         it as the active root onchain. The mint page only ever serves
         proofs for the root that is active right now, so an old published

@@ -1,6 +1,8 @@
+import { pageMetadata } from "@/lib/page-metadata"
 import type { Metadata } from "next"
 import Link from "next/link"
 import { ipfsToHttp } from "@pin/shared"
+import { OptimizedImage } from "@/components/OptimizedImage"
 import { Icon } from "@/components/artist-page/PageChrome"
 import { resolveDisplayNames } from "@/lib/artist-queries"
 import { getContractMetadata, getRecentCollections } from "@/lib/collection-onchain"
@@ -15,11 +17,11 @@ import { MINT_COLLECTIONS } from "@/lib/mint-collections"
 import { getCollectionTokens, getMintSnapshot } from "@/lib/mint-onchain"
 import s from "@/components/discovery/pages.module.css"
 
-export const metadata: Metadata = {
+export const metadata = pageMetadata({
   title: "Releases",
-  description:
-    "Selected projects and recent collections on PND.",
-}
+  description: "Selected projects and recent collections on PND.",
+  path: "/collections",
+})
 
 export const revalidate = 3600
 
@@ -119,8 +121,7 @@ export default async function CollectionsHome() {
             <Link href={row.href} prefetch={false} tabIndex={-1} aria-hidden="true"
               className={`${s.spread} ${row.images.length === 1 ? s.single : ""}`}>
               {row.images.map((src) => (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img key={src} src={src} alt="" loading="lazy" />
+                <OptimizedImage key={src} src={src} alt="" width={900} />
               ))}
             </Link>
           )}

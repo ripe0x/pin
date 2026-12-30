@@ -10,6 +10,8 @@ import s from "./discovery.module.css"
 type MediaProps = {
   work: GalleryWork
   priority?: boolean
+  /** Resize target for small placements. */
+  width?: number
   onRatio?: (ratio: number) => void
   onUnavailable?: () => void
 }
@@ -19,8 +21,8 @@ export function Artwork(props: MediaProps) {
   return <Media key={props.work.image} {...props} />
 }
 
-function Media({ work, priority, onRatio, onUnavailable }: MediaProps) {
-  const media = useThumbnailMedia(work.image, priority ? 1600 : 960)
+function Media({ work, priority, width, onRatio, onUnavailable }: MediaProps) {
+  const media = useThumbnailMedia(work.image, width ?? (priority ? 1600 : 960))
   const thumbnailRef = useThumbnailDemand(work.thumbnailKey, media.imgRef)
   const [failed, setFailed] = useState(false)
   const missing = failed || media.kind === "failed"

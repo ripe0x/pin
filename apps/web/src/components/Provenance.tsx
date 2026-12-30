@@ -49,14 +49,14 @@ function ProvenanceDate({
         href={`https://evm.now/tx/${txHash}`}
         target="_blank"
         rel="noopener noreferrer"
-        className="text-[10px] font-mono text-gray-400 hover:text-fg hover:underline transition-colors"
+        className="text-[11px] font-mono text-gray-400 hover:text-fg hover:underline transition-colors"
       >
         {date ?? "Transaction ↗"}
       </a>
     )
   }
   return date ? (
-    <span className="text-[10px] font-mono text-gray-400">{date}</span>
+    <span className="text-[11px] font-mono text-gray-400">{date}</span>
   ) : null
 }
 
@@ -83,7 +83,7 @@ export function Provenance({ entries }: { entries: ProvenanceEntry[] }) {
 
   return (
     <div>
-      <h3 className="text-[10px] font-mono font-medium uppercase tracking-wider text-gray-400 mb-3">
+      <h3 className="text-[11px] font-mono font-medium uppercase tracking-wider text-gray-400 mb-3">
         Provenance
       </h3>
       <ul className="space-y-0">
@@ -122,7 +122,7 @@ export function Provenance({ entries }: { entries: ProvenanceEntry[] }) {
                     <span> → </span>
                     <AddrLink addr={entry.to} handle={entry.toHandle} />
                   </p>
-                  <p className="text-[10px] font-mono text-gray-400">
+                  <p className="text-[11px] font-mono text-gray-400">
                     {entry.salePlatform === "foundation" ? (
                       "on Foundation"
                     ) : (

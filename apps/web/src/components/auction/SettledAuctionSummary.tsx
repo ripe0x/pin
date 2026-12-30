@@ -31,14 +31,14 @@ export function SettledAuctionSummary({
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <span className="inline-block h-1.5 w-1.5 rounded-full bg-gray-400" />
-            <span className="text-[10px] font-mono uppercase tracking-wider text-gray-500">
+            <span className="text-[11px] font-mono uppercase tracking-wider text-gray-500">
               Auction settled
             </span>
           </div>
           {auctionHref && (
             <Link
               href={auctionHref}
-              className="text-[10px] font-mono text-gray-400 hover:text-fg hover:underline transition-colors shrink-0"
+              className="text-[11px] font-mono text-gray-400 hover:text-fg hover:underline transition-colors shrink-0"
             >
               View auction ↗
             </Link>
@@ -47,7 +47,7 @@ export function SettledAuctionSummary({
 
         <div className="flex items-end justify-between gap-6">
           <div className="space-y-1">
-            <p className="text-[10px] font-mono uppercase tracking-wider text-gray-400">
+            <p className="text-[11px] font-mono uppercase tracking-wider text-gray-400">
               Winning bid
             </p>
             <p className="text-2xl font-mono font-medium tabular-nums tracking-tight leading-none">
@@ -65,13 +65,13 @@ export function SettledAuctionSummary({
             {auction.tokenStandard === "erc1155" &&
               auction.quantity != null &&
               auction.quantity > 1n && (
-                <p className="text-[10px] font-mono uppercase tracking-wider text-gray-400 pt-1">
+                <p className="text-[11px] font-mono uppercase tracking-wider text-gray-400 pt-1">
                   Lot of {auction.quantity.toString()}
                 </p>
               )}
           </div>
           <div className="text-right space-y-1">
-            <p className="text-[10px] font-mono uppercase tracking-wider text-gray-400">
+            <p className="text-[11px] font-mono uppercase tracking-wider text-gray-400">
               Settled
             </p>
             <p className="text-sm font-mono tabular-nums leading-none text-gray-500">
@@ -83,7 +83,7 @@ export function SettledAuctionSummary({
 
       {auction.bids.length > 0 && (
         <div className="px-5 py-4 border-t border-gray-100">
-          <p className="text-[10px] font-mono uppercase tracking-wider text-gray-400 mb-3">
+          <p className="text-[11px] font-mono uppercase tracking-wider text-gray-400 mb-3">
             Bid history
           </p>
           <ol className="space-y-2">

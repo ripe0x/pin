@@ -24,6 +24,7 @@
  * instead of a buy flow.
  */
 
+import { mintQuantity } from "@/lib/mint-quantity"
 import { useEffect, useMemo, useState } from "react"
 import { useRouter } from "next/navigation"
 import { encodeAbiParameters, formatEther, parseEventLogs } from "viem"
@@ -143,7 +144,6 @@ export function MintCollectionCTA({
   const pooled = !minter
 
   const [amount, setAmount] = useState(1)
-  const amountValid = Number.isInteger(amount) && amount >= 1
 
   // Live price quote for strategy collections. 12s poll — this is a paid RPC
   // read (priceOf on the minter), never tighten below this without checking
@@ -156,7 +156,7 @@ export function MintCollectionCTA({
     address: minter ?? undefined,
     abi: fixedPriceMinterAbi,
     functionName: "priceOf",
-    args: [address ?? ZERO_ADDRESS, BigInt(amountValid ? amount : 1)],
+    args: [address ?? ZERO_ADDRESS, BigInt(Number.isInteger(amount) && amount >= 1 ? amount : 1)],
     query: {
       enabled: strategy && !!minter,
       refetchInterval: 12_000,
@@ -196,6 +196,9 @@ export function MintCollectionCTA({
 
   const remaining = effectiveCap > 0n ? effectiveCap - minted : null
   const capReached = remaining !== null && remaining <= 0n
+  const mintLimit =
+    remaining === null || (walletRemaining !== null && walletRemaining < remaining) ? walletRemaining : remaining
+  const { valid: amountValid, message: amountMessage } = mintQuantity(amount, mintLimit, 0n)
 
   const status = lifecycleStatus({ mintStart, mintEnd, supplyCap: effectiveCap }, minted, nowSec)
   const ready = nowSec > 0 || (mintEnd === 0n && mintStart === 0n)
@@ -323,7 +326,7 @@ export function MintCollectionCTA({
     : "block w-full text-center text-[11px] font-mono font-medium uppercase tracking-wider py-3 bg-fg text-bg hover:opacity-80 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
   const label = gallery
     ? "pnd-tool-label tabular-nums"
-    : "text-[10px] font-mono uppercase tracking-wider text-gray-400 tabular-nums"
+    : "text-[11px] font-mono uppercase tracking-wider text-gray-400 tabular-nums"
 
   if (pooled) {
     return (
@@ -373,7 +376,7 @@ export function MintCollectionCTA({
                 )}
               </p>
               {strategy && (
-                <p className="text-[10px] font-mono text-gray-400">
+                <p className="text-[11px] font-mono text-gray-400">
                   Live quote, updates automatically. The final amount may
                   include an automatic refund if the price moves between quote
                   and confirmation.
@@ -477,10 +480,10 @@ export function MintCollectionCTA({
                     min={1}
                     step={1}
                     inputMode="numeric"
-                    value={amount}
+                    value={amount || ""}
+                    aria-invalid={!amountValid && amount !== 0}
                     onChange={(e) => {
-                      const n = parseInt(e.target.value, 10)
-                      setAmount(Number.isNaN(n) ? 0 : n)
+                      setAmount(Number(e.target.value) || 0)
                     }}
                     disabled={isPending}
                     className={`w-0 flex-1 px-3 py-3 text-center ${gallery ? "text-base" : "text-sm font-mono"} tabular-nums outline-none disabled:opacity-40 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none`}
@@ -511,11 +514,14 @@ export function MintCollectionCTA({
                   </button>
                 </div>
               </label>
+              {!capReached && !walletCapReached && amountMessage && (
+                <p role="status" className="text-xs text-gray-500">{amountMessage}</p>
+              )}
 
               {balance && (
                 <div className="flex justify-end">
                   <span
-                    className={`text-[10px] font-mono uppercase tracking-wider tabular-nums ${
+                    className={`text-[11px] font-mono uppercase tracking-wider tabular-nums ${
                       insufficientBalance ? "text-red-500" : "text-gray-400"
                     }`}
                   >
@@ -574,7 +580,9 @@ export function MintCollectionCTA({
                                   ? "Insufficient balance"
                                   : priceConfirmPending
                                     ? "Price updated, confirm again"
-                                    : isGasOnly(total)
+                                    : !amountValid
+                                      ? "Mint"
+                                      : isGasOnly(total)
                                       ? "Mint (gas only)"
                                       : `Mint for ${formatEther(total)} ETH`}
                   </button>
@@ -583,7 +591,7 @@ export function MintCollectionCTA({
                       href={evmNowTxUrl(txHash, PREFERRED_CHAIN.id)}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="block text-center text-[10px] font-mono text-gray-400 underline hover:text-fg"
+                      className="block text-center text-[11px] font-mono text-gray-400 underline hover:text-fg"
                     >
                       View transaction ↗
                     </a>
@@ -606,7 +614,7 @@ export function MintCollectionCTA({
                   <div className="block w-full text-center text-[11px] font-mono font-medium uppercase tracking-wider py-3 border border-gray-200 text-gray-400 tabular-nums select-none">
                     Opens in <Countdown endTime={mintStart} nowSec={nowSec} />
                   </div>
-                  <p className="text-[10px] font-mono text-gray-400 leading-relaxed">
+                  <p className="text-[11px] font-mono text-gray-400 leading-relaxed">
                     This page goes live automatically when the window opens. No
                     refresh needed.
                   </p>
@@ -631,7 +639,7 @@ export function MintCollectionCTA({
         </div>
       </div>
       {showSplit && (
-        <p className="mt-2 text-[10px] font-mono text-gray-400 leading-relaxed">
+        <p className="mt-2 text-[11px] font-mono text-gray-400 leading-relaxed">
           Price includes a {formatBps(snapshot.referralShareBps)} referral fee paid to the referrer.
         </p>
       )}

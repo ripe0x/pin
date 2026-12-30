@@ -111,7 +111,7 @@ export function AllowlistChecker({ collection }: { collection: `0x${string}` }) 
 
   return (
     <div className="space-y-2">
-      <p className="text-[10px] font-mono uppercase tracking-wider text-gray-400">
+      <p className="text-[11px] font-mono uppercase tracking-wider text-gray-400">
         Check the allowlist
       </p>
       <div className="flex items-stretch border border-gray-200 focus-within:border-gray-400 transition-colors">
@@ -133,7 +133,7 @@ export function AllowlistChecker({ collection }: { collection: `0x${string}` }) 
           type="button"
           onClick={() => void check()}
           disabled={!valid || busy}
-          className="px-4 text-[10px] font-mono uppercase tracking-wider text-gray-500 hover:text-fg border-l border-gray-200 transition-colors disabled:opacity-30 disabled:cursor-not-allowed"
+          className="px-4 text-[11px] font-mono uppercase tracking-wider text-gray-500 hover:text-fg border-l border-gray-200 transition-colors disabled:opacity-30 disabled:cursor-not-allowed"
         >
           {busy ? "Checking…" : "Check"}
         </button>

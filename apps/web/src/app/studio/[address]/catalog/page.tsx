@@ -5,16 +5,14 @@ import { notFound } from "next/navigation"
 import type { Address } from "viem"
 import { getCachedCatalog } from "@/lib/catalog-cache"
 import { getContractThumbnails } from "@/lib/catalog-thumbs"
-import { pndIndexedSource } from "@/lib/import-sources/pnd-indexed"
-import { normalize } from "@/lib/import-sources/normalize"
+import { catalogRecordKey } from "@/lib/catalog-record-key"
 import { RefreshButton } from "@/components/catalog/RefreshButton"
 import { CatalogSummary } from "@/components/catalog/CatalogSummary"
-import { AddEntrySection } from "@/components/catalog/AddEntrySection"
+import { AddToCatalog } from "@/components/catalog/AddToCatalog"
 import { CatalogContractsEditable } from "@/components/catalog/CatalogContractsEditable"
 import { CatalogTokensEditable } from "@/components/catalog/CatalogTokensEditable"
 import { CatalogRangesEditable } from "@/components/catalog/CatalogRangesEditable"
 import { CatalogOperatorEditable } from "@/components/catalog/CatalogOperatorEditable"
-import { IndexedWorkSection } from "@/components/catalog/IndexedWorkSection"
 
 /**
  * Catalog management — the editable view of the artist's onchain
@@ -61,36 +59,6 @@ async function CatalogManageBody({ address }: { address: Address }) {
   )
   const thumbnails = await getContractThumbnails(contractAddressesForThumbs)
 
-  // Pre-seed plan from PND's indexed work, computed server-side (the
-  // import-sources module is server-only; this is why the studio is
-  // address-scoped — the address in the URL keeps this a server
-  // component).
-  let indexedPlan: ReturnType<typeof normalize> | null = null
-  let indexedPlanError: string | null = null
-  try {
-    const source = pndIndexedSource(address)
-    const fetched = await source.fetchWorks()
-    indexedPlan = normalize(
-      fetched.works,
-      {
-        contracts: record.contracts.map((c) => c.toLowerCase() as Address),
-        tokens: record.tokens.map((t) => ({
-          contractAddress: t.contractAddress.toLowerCase() as Address,
-          tokenId: t.tokenId,
-        })),
-        tokenRanges: record.tokenRanges.map((r) => ({
-          contractAddress: r.contractAddress.toLowerCase() as Address,
-          startTokenId: r.startTokenId,
-          endTokenId: r.endTokenId,
-        })),
-      },
-      fetched.skipped,
-    )
-  } catch (e) {
-    indexedPlanError =
-      e instanceof Error ? e.message : "Failed to load indexed work."
-  }
-
   const empty =
     record.contracts.length === 0 &&
     record.tokens.length === 0 &&
@@ -132,20 +100,9 @@ async function CatalogManageBody({ address }: { address: Address }) {
         </div>
       )}
 
-      {indexedPlan && (
-        <IndexedWorkSection
-          artist={address}
-          plan={indexedPlan}
-          fetchError={indexedPlanError}
-        />
-      )}
-
-      <AddEntrySection
+      <AddToCatalog
         artist={address}
-        prefillPanelPresent={
-          !!indexedPlan &&
-          (indexedPlan.ops.length > 0 || indexedPlan.alreadyIndexed.length > 0)
-        }
+        recordKey={catalogRecordKey(record)}
         existing={{
           contracts: record.contracts.map((c) => c.toLowerCase()),
           tokens: record.tokens.map((t) => ({

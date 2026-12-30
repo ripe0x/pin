@@ -78,10 +78,10 @@ export function HomagePunkPicker({
   return (
     <div className="space-y-2">
       <div className="flex items-baseline justify-between">
-        <span className="text-[10px] font-mono uppercase tracking-wider text-gray-400">
+        <span className="text-[11px] font-mono uppercase tracking-wider text-gray-400">
           Your claimable punks
         </span>
-        <span className="text-[10px] font-mono uppercase tracking-wider text-gray-400 tabular-nums">
+        <span className="text-[11px] font-mono uppercase tracking-wider text-gray-400 tabular-nums">
           {selected !== null ? `Punk #${selected.id}` : `${punks.length} found`}
         </span>
       </div>
@@ -128,12 +128,12 @@ export function HomagePunkPicker({
       )}
 
       {selected?.route.via === "delegated" && (
-        <p className="text-[10px] font-mono text-gray-500 leading-relaxed">
+        <p className="text-[11px] font-mono text-gray-500 leading-relaxed">
           Delegated claim: the homage mints to vault {shortAddress(selected.route.vault)}.
         </p>
       )}
       {selected?.route.via === "anyone" && (
-        <p className="text-[10px] font-mono text-gray-500 leading-relaxed">
+        <p className="text-[11px] font-mono text-gray-500 leading-relaxed">
           You pay; the homage mints to #{selected.id}&rsquo;s holder{" "}
           {shortAddress(selected.route.holder)}.
         </p>
@@ -156,15 +156,15 @@ export function HomagePunkPicker({
           type="button"
           onClick={() => void handleVerify()}
           disabled={disabled || checking || typedId === null || !address}
-          className="px-3 text-[10px] font-mono uppercase tracking-wider text-gray-500 border-l border-gray-200 hover:text-fg transition-colors disabled:opacity-40"
+          className="px-3 text-[11px] font-mono uppercase tracking-wider text-gray-500 border-l border-gray-200 hover:text-fg transition-colors disabled:opacity-40"
         >
           {checking ? "Checking…" : "Verify"}
         </button>
       </div>
       {checkNote && (
-        <p className="text-[10px] font-mono text-gray-500 leading-relaxed">{checkNote}</p>
+        <p className="text-[11px] font-mono text-gray-500 leading-relaxed">{checkNote}</p>
       )}
-      <p className="text-[10px] font-mono text-gray-400 leading-relaxed">
+      <p className="text-[11px] font-mono text-gray-400 leading-relaxed">
         Dashed chips are punks claimable by this wallet: wrapped punks it holds (⌾) and punks in
         vaults that delegated it via delegate.xyz (⇢, mints to the vault). Hold a raw punk, or
         want to pay for a holder&rsquo;s homage? Enter the id and verify. The homage carries the

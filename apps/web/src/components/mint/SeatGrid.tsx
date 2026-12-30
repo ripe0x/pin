@@ -21,10 +21,10 @@ export function SeatGrid({
   return (
     <section className="pt-5">
       <div className="flex items-baseline justify-between mb-3">
-        <h2 className="text-[10px] font-mono uppercase tracking-wider text-gray-400">
+        <h2 className="text-[11px] font-mono uppercase tracking-wider text-gray-400">
           {tokenNoun}s
         </h2>
-        <span className="text-[10px] font-mono uppercase tracking-wider text-gray-400 tabular-nums">
+        <span className="text-[11px] font-mono uppercase tracking-wider text-gray-400 tabular-nums">
           {mintedCount} / {seats.length} minted
         </span>
       </div>
@@ -34,7 +34,7 @@ export function SeatGrid({
       >
         {seats.map((s) => {
           const base =
-            "flex aspect-square items-center justify-center rounded-sm text-[8px] font-mono tabular-nums leading-none"
+            "flex aspect-square items-center justify-center rounded-sm text-[11px] font-mono tabular-nums leading-none"
           if (!s.minted) {
             return (
               <div
@@ -61,7 +61,7 @@ export function SeatGrid({
           )
         })}
       </div>
-      <p className="mt-3 text-[10px] font-mono text-gray-400 leading-relaxed">
+      <p className="mt-3 text-[11px] font-mono text-gray-400 leading-relaxed">
         Filled = active, outlined = lapsed (reclaimable), dashed = not yet minted.
       </p>
     </section>

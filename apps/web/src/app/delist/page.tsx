@@ -1,4 +1,4 @@
-import type { Metadata } from "next"
+import { pageMetadata } from "@/lib/page-metadata"
 import { Suspense } from "react"
 import { resolveEnsAddress } from "@/lib/artist-queries"
 import { DelistClient } from "./DelistClient"
@@ -7,16 +7,11 @@ const TITLE = "Marketplace listings"
 const DESCRIPTION =
   "Review and cancel listings on Foundation and SuperRare."
 
-export const metadata: Metadata = {
+export const metadata = pageMetadata({
   title: TITLE,
   description: DESCRIPTION,
-  openGraph: { title: TITLE, description: DESCRIPTION, type: "website" },
-  twitter: {
-    card: "summary_large_image",
-    title: TITLE,
-    description: DESCRIPTION,
-  },
-}
+  path: "/delist",
+})
 
 const ADDRESS_RE = /^0x[a-fA-F0-9]{40}$/
 

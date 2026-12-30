@@ -20,7 +20,9 @@ apps/worker   Node. Owns ALL per-token chain scanning + enrichment.
               Writes the public-schema tables web reads: artist_tokens,
               token_owners, token_transfers, token_metadata,
               token_1155_stats, token_1155_mints, contract_identity,
-              ens_identities, worker_cursors/iterations.
+              ens_identities, worker_cursors/iterations, and
+              works_directory (the stored /works list that search reads;
+              web falls back to the live query when it is missing or stale).
 apps/indexer  Ponder. DISCOVERY ONLY for the long tail (which artist
               deployed which contract): mint_creators, tl_creators,
               fnd_collections — plus fully-indexed fixed contracts
@@ -186,7 +188,12 @@ accidentally staged; delete the directory if you see it.
 
 ## Migrations
 
-- `db/migrations/*.sql`, applied by `db/migrate.mjs` via `pnpm db:migrate`.
+- `db/migrations/*.sql`, applied by `db/migrate.mjs`. The worker runs it when
+  it starts, so deploying the worker applies pending migrations.
+  `pnpm db:migrate` runs the same thing by hand.
+- A failed migration stops the new worker before its health check, so Railway
+  keeps the previous deploy running. Keep each migration well under the
+  30-second health check, and run longer ones by hand first.
 - Tracked in `public._migrations` (one row per applied filename). The
   runner globs `*.sql`, sorts, and applies any not already recorded — so
   a gap gets filled on the next run regardless of numeric order.

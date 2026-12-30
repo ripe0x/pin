@@ -112,7 +112,7 @@ export function HomageReserve({minter}: {minter: Address}) {
         </button>
       ) : (
         <>
-          {status === "loading" && <p className="text-[10px] font-mono uppercase tracking-wider text-gray-400">Finding your punks…</p>}
+          {status === "loading" && <p className="text-[11px] font-mono uppercase tracking-wider text-gray-400">Finding your punks…</p>}
 
           {punks.length > 0 && (
             <ul className="space-y-2">
@@ -124,12 +124,12 @@ export function HomageReserve({minter}: {minter: Address}) {
                     {p.vault && <span className="text-gray-400"> · via vault {p.vault.slice(0, 6)}…</span>}
                   </span>
                   {reservedById.get(p.id) ? (
-                    <span className="text-[10px] font-mono uppercase tracking-wider text-gray-400">Reserved ✓</span>
+                    <span className="text-[11px] font-mono uppercase tracking-wider text-gray-400">Reserved ✓</span>
                   ) : (
                     <button
                       onClick={() => doReserve(p.id, p.vault)}
                       disabled={isPending}
-                      className="text-[10px] font-mono font-medium uppercase tracking-wider px-3 py-1.5 bg-fg text-bg hover:opacity-80 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+                      className="text-[11px] font-mono font-medium uppercase tracking-wider px-3 py-1.5 bg-fg text-bg hover:opacity-80 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
                     >
                       {isPending && pendingId === p.id ? "…" : "Reserve"}
                     </button>
@@ -154,8 +154,8 @@ export function HomageReserve({minter}: {minter: Address}) {
           <div className="pt-1">
             {manualOpen ? (
               <div className="space-y-2 rounded border border-gray-200 bg-surface-muted/40 p-3">
-                <p className="text-[10px] font-mono uppercase tracking-wider text-gray-400">Reserve by id</p>
-                <p className="text-[10px] font-mono text-gray-400 leading-relaxed">
+                <p className="text-[11px] font-mono uppercase tracking-wider text-gray-400">Reserve by id</p>
+                <p className="text-[11px] font-mono text-gray-400 leading-relaxed">
                   The punk must be held by this wallet: reserving checks ownership onchain.
                   For a punk held elsewhere, reserve from the wallet that holds it.
                 </p>
@@ -170,7 +170,7 @@ export function HomageReserve({minter}: {minter: Address}) {
                   <button
                     onClick={() => manualValid && doReserve(Number(manualId))}
                     disabled={isPending || !manualValid}
-                    className="text-[10px] font-mono font-medium uppercase tracking-wider px-3 py-2 bg-fg text-bg hover:opacity-80 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+                    className="text-[11px] font-mono font-medium uppercase tracking-wider px-3 py-2 bg-fg text-bg hover:opacity-80 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
                   >
                     Reserve
                   </button>
@@ -179,7 +179,7 @@ export function HomageReserve({minter}: {minter: Address}) {
             ) : (
               <button
                 onClick={() => setManualOpen(true)}
-                className="text-[10px] font-mono uppercase tracking-wider text-gray-400 underline underline-offset-2 hover:text-fg transition-colors"
+                className="text-[11px] font-mono uppercase tracking-wider text-gray-400 underline underline-offset-2 hover:text-fg transition-colors"
               >
                 Punk not listed? Reserve by id →
               </button>
@@ -188,15 +188,15 @@ export function HomageReserve({minter}: {minter: Address}) {
         </>
       )}
 
-      {writeError && <p className="text-[10px] font-mono text-status-sold leading-relaxed">{formatWriteError(writeError, "reserve")}</p>}
+      {writeError && <p className="text-[11px] font-mono text-status-sold leading-relaxed">{formatWriteError(writeError, "reserve")}</p>}
 
-      <p className="text-[10px] font-mono text-gray-400 leading-relaxed">
+      <p className="text-[11px] font-mono text-gray-400 leading-relaxed">
         Reserving withholds your punk’s homage from the random draw. It stays yours to claim until public mint opens
         Wednesday. Unclaimed reservations return to the public pool then.
       </p>
 
       {reservedRemaining !== undefined && reservedRemaining > 0 && (
-        <p className="text-[10px] font-mono uppercase tracking-wider text-gray-400 tabular-nums">
+        <p className="text-[11px] font-mono uppercase tracking-wider text-gray-400 tabular-nums">
           {reservedRemaining} reserved for owners
         </p>
       )}

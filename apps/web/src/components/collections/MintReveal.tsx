@@ -79,7 +79,7 @@ export function MintReveal({
           href={evmNowTxUrl(txHash, chainId)}
           target="_blank"
           rel="noopener noreferrer"
-          className="text-[10px] font-mono uppercase tracking-wider text-gray-400 underline hover:text-fg shrink-0"
+          className="text-[11px] font-mono uppercase tracking-wider text-gray-400 underline hover:text-fg shrink-0"
         >
           Tx ↗
         </a>
@@ -101,7 +101,7 @@ export function MintReveal({
                 hasError={seedErrored?.[i] ?? false}
                 onRetry={() => void refetchSeeds()}
               />
-              <span className="mt-1 block text-[10px] font-mono text-gray-400 group-hover:text-fg transition-colors">
+              <span className="mt-1 block text-[11px] font-mono text-gray-400 group-hover:text-fg transition-colors">
                 #{id.toString()} · view token →
               </span>
             </Link>
@@ -114,7 +114,7 @@ export function MintReveal({
               <span className="text-sm font-mono text-gray-500 group-hover:text-fg transition-colors">
                 +{hiddenCount} more
               </span>
-              <span className="text-[10px] font-mono uppercase tracking-wider text-gray-400 group-hover:text-fg transition-colors">
+              <span className="text-[11px] font-mono uppercase tracking-wider text-gray-400 group-hover:text-fg transition-colors">
                 view the collection →
               </span>
             </Link>
@@ -181,7 +181,7 @@ function RevealCell({
     return (
       <div className="aspect-square w-full border border-gray-200 dark:border-gray-800">
         <div className="flex h-full w-full flex-col items-center justify-center gap-1.5 bg-gray-100 dark:bg-gray-900">
-          <span className="text-[10px] font-mono uppercase tracking-wider text-gray-400">
+          <span className="text-[11px] font-mono uppercase tracking-wider text-gray-400">
             Rendering…
           </span>
           {hasError && onRetry && (
@@ -192,7 +192,7 @@ function RevealCell({
                 e.stopPropagation()
                 onRetry()
               }}
-              className="text-[10px] font-mono uppercase tracking-wider text-gray-500 underline hover:text-fg"
+              className="text-[11px] font-mono uppercase tracking-wider text-gray-500 underline hover:text-fg"
             >
               Retry
             </button>

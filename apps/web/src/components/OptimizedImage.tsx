@@ -17,9 +17,8 @@ type Props = {
  * optimized thumbnail without hand-rolling a client subcomponent.
  *
  * When every fallback has failed (e.g. weserv rejects an oversized
- * source and there's no IPFS gateway to rotate to), renders a plain
- * `bg-gray-100` placeholder instead of the browser's broken-image
- * icon so the layout stays clean.
+ * source and there's no gateway to rotate to), renders a labelled
+ * placeholder instead of the browser's broken-image icon.
  *
  * `width` is the weserv resize target (≈2× display width covers most
  * DPR). For 40px display thumbs pass 96; for grid tiles pass 600-800.
@@ -41,9 +40,12 @@ export function OptimizedImage({
     return (
       <div
         role="img"
-        aria-label={alt}
-        className={`${className ?? ""} bg-gray-100`}
-      />
+        aria-label={alt ? `${alt} preview unavailable` : "Preview unavailable"}
+        className={`${className ?? ""} flex items-center justify-center bg-gray-100 p-2 text-center text-xs text-gray-600`}
+      >
+        {/* Too little room for words in a row thumbnail. */}
+        {width >= 300 && "Preview unavailable"}
+      </div>
     )
   }
   return (

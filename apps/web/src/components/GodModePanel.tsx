@@ -65,7 +65,7 @@ export function GodModePanel() {
       {open && (
         <div className="absolute right-0 top-10 z-50 w-72 rounded-lg border border-gray-200 bg-surface shadow-lg">
           <div className="px-4 py-3 border-b border-gray-100">
-            <p className="text-[10px] font-mono uppercase tracking-wider text-gray-400">
+            <p className="text-[11px] font-mono uppercase tracking-wider text-gray-400">
               God mode
             </p>
             <p className="text-[11px] font-mono text-fg-muted mt-1">
@@ -76,7 +76,7 @@ export function GodModePanel() {
             <li className="px-4 py-2 flex items-center justify-between gap-3">
               <div className="flex-1">
                 <p className="text-[12px] font-mono text-fg">Platform chips</p>
-                <p className="text-[10px] font-mono text-gray-400 mt-0.5">
+                <p className="text-[11px] font-mono text-gray-400 mt-0.5">
                   Show source-platform tag on every gallery card.
                 </p>
               </div>

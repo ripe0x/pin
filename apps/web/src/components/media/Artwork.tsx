@@ -37,9 +37,11 @@ function Placeholder({ alt, className }: { alt: string; className?: string }) {
   return (
     <div
       role="img"
-      aria-label={`${alt} preview unavailable`}
-      className={cx("h-full w-full bg-gray-100", className)}
-    />
+      aria-label={`${alt} preview unavailable`.trim()}
+      className={cx("@container flex h-full w-full items-center justify-center overflow-hidden bg-gray-100 text-center text-xs text-gray-600", className)}
+    >
+      <span aria-hidden className="hidden p-2 @min-[7rem]:block">Preview unavailable</span>
+    </div>
   )
 }
 
@@ -180,7 +182,7 @@ function VideoStill({
         }`}
       />
       {!loaded ? <div aria-hidden className="skeleton absolute inset-0" /> : null}
-      <span className="pointer-events-none absolute bottom-2 right-2 rounded bg-black/60 px-1.5 py-0.5 text-[9px] font-mono uppercase tracking-wider text-white">
+      <span className="pointer-events-none absolute bottom-2 right-2 rounded bg-black/60 px-1.5 py-0.5 text-[11px] font-mono uppercase tracking-wider text-white">
         Video
       </span>
     </div>

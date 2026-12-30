@@ -55,10 +55,10 @@ export function HomageReveal({
   return (
     <div className="rounded-lg border border-gray-200 bg-surface-muted/40 p-4 space-y-3">
       <div className="flex items-center justify-between">
-        <p className="text-[10px] font-mono uppercase tracking-wider text-gray-500">Minted · Punk {punkId.toString()}</p>
+        <p className="text-[11px] font-mono uppercase tracking-wider text-gray-500">Minted · Punk {punkId.toString()}</p>
         <button
           onClick={onDismiss}
-          className="text-[10px] font-mono uppercase tracking-wider text-gray-400 hover:text-fg transition-colors"
+          className="text-[11px] font-mono uppercase tracking-wider text-gray-400 hover:text-fg transition-colors"
         >
           Dismiss
         </button>
@@ -70,7 +70,7 @@ export function HomageReveal({
           <img src={meta.image} alt={meta.name ?? `Homage to Punk ${punkId.toString()}`} className="h-full w-full object-cover" />
         ) : (
           <div className="flex h-full w-full items-center justify-center">
-            <span className="text-[10px] font-mono uppercase tracking-wider text-gray-400">
+            <span className="text-[11px] font-mono uppercase tracking-wider text-gray-400">
               {isLoading ? "Revealing…" : "Rendering onchain…"}
             </span>
           </div>
@@ -84,7 +84,7 @@ export function HomageReveal({
               reveal links to. */}
           <Link
             href={`/collections/${collection}/${punkId.toString()}`}
-            className="text-[10px] font-mono uppercase tracking-wider text-gray-400 underline hover:text-fg"
+            className="text-[11px] font-mono uppercase tracking-wider text-gray-400 underline hover:text-fg"
           >
             View token →
           </Link>
@@ -92,7 +92,7 @@ export function HomageReveal({
             href={evmNowTxUrl(txHash, PREFERRED_CHAIN.id)}
             target="_blank"
             rel="noopener noreferrer"
-            className="text-[10px] font-mono uppercase tracking-wider text-gray-400 underline hover:text-fg"
+            className="text-[11px] font-mono uppercase tracking-wider text-gray-400 underline hover:text-fg"
           >
             View tx ↗
           </a>

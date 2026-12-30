@@ -4,8 +4,7 @@ import Script from "next/script"
 import { SITE_TITLE, SITE_DESCRIPTION, SITE_URL } from "@pin/shared"
 import { Providers } from "@/components/Providers"
 import { Navbar } from "@/components/Navbar"
-import { Footer } from "@/components/Footer"
-import { MainShell, FooterGate } from "@/components/SiteChromeShell"
+import { MainShell, ShellFooter } from "@/components/SiteChromeShell"
 import "./globals.css"
 import "../components/artist-page/shell.css"
 import "../components/artist-page/tools.css"
@@ -77,14 +76,8 @@ export default function RootLayout({
       <body className={`min-h-screen antialiased ${anton.variable}`} suppressHydrationWarning>
         <Providers>
           <Navbar />
-          {/* MainShell clears the fixed 64px navbar with pt-16 on standard
-              pages; curated immersive pages (curated-chrome.ts) drop the
-              offset and the site footer, keeping only the (transparent)
-              navbar over their own layout. */}
           <MainShell>{children}</MainShell>
-          <FooterGate>
-            <Footer />
-          </FooterGate>
+          <ShellFooter />
         </Providers>
       </body>
     </html>

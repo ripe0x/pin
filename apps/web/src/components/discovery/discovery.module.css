@@ -127,7 +127,7 @@
 .caption > a:last-child { color: var(--muted); }
 .credit { display: inline-flex; max-width: 100%; gap: .3em; }
 .credit bdi { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.credit small { flex: none; font-size: .8em; opacity: .75; }
+.credit small { flex: none; font-size: .8em; opacity: .9; }
 .credit svg { font-size: .9em; }
 
 .stepper { justify-self: end; gap: 10px; font-variant-numeric: tabular-nums; }
@@ -432,8 +432,9 @@
   .wallRow .cardImage { aspect-ratio: auto!important; }
   .wallRow .cardImage { height: 52vw; margin-bottom: .8em; }
   .wallRow .image { object-position: left bottom; }
-  .card .credit { flex-wrap: wrap; }
-  .card .credit bdi { overflow-wrap: anywhere; white-space: initial; }
+  /* The name alone fits here; the address is on the artist's page. */
+  .card .credit small { display: none; }
+  .card .credit { min-height: 24px; }
   .seriesText { grid-template-columns: minmax(0, 1fr); gap: 36px; }
   .landing h2 { font-size: clamp(32px, 9vw, 55px); }
   .tools > div:first-child > p, .seriesText p { font-size: 16px; }

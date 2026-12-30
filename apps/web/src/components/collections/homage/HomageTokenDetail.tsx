@@ -17,7 +17,7 @@ import {CopyAddressButton} from "@/components/CopyAddressButton"
 import {PND_CHAIN_ID, evmNowAddressUrl, ipfsToHttp, shortAddress} from "@/lib/collection"
 import type {HomageTokenFacts} from "@/lib/homage/token-facts"
 
-const META = "text-[10px] font-mono uppercase tracking-wider text-gray-400"
+const META = "text-[11px] font-mono uppercase tracking-wider text-gray-400"
 
 function Cell({label, value}: {label: string; value: string}) {
   return (
@@ -72,7 +72,7 @@ export function HomageTokenDetail({
 
       {/* The record — lean, homage-specific. */}
       <aside className="border-gray-200 px-6 pb-16 pt-6 lg:min-h-screen lg:border-l lg:px-10 lg:pb-20 lg:pt-24">
-        <nav className={`mb-8 ${META} lg:mb-12`}>
+        <nav aria-label="Breadcrumb" className={`mb-8 ${META} lg:mb-12`}>
           <Link href={`/collections/${collection}`} className="hover:text-fg">
             ← Homage to the Punk
           </Link>

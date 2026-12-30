@@ -35,13 +35,13 @@ export function CollectionMintMarkCard({
           <Row label="Mint order" value={`#${mintOrder} in the collection`} />
         )}
         {seed && <Row label="Seed" value={`${seed.slice(0, 10)}…${seed.slice(-8)}`} />}
-        {(isFirst || isFinal) && (
-          <div className="flex flex-wrap gap-2">
-            {isFirst && <Badge>First mint of the collection</Badge>}
-            {isFinal && <Badge>Final mint of the collection</Badge>}
-          </div>
-        )}
       </dl>
+      {(isFirst || isFinal) && (
+        <div className="flex flex-wrap gap-2">
+          {isFirst && <Badge>First mint of the collection</Badge>}
+          {isFinal && <Badge>Final mint of the collection</Badge>}
+        </div>
+      )}
     </div>
   )
 }

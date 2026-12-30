@@ -1,4 +1,4 @@
-import type { Metadata } from "next"
+import { pageMetadata } from "@/lib/page-metadata"
 import Link from "next/link"
 import { Suspense } from "react"
 import { Arrow, WorkCard } from "@/components/discovery/Artwork"
@@ -9,10 +9,11 @@ import { featuredAuctions } from "@/lib/discovery-data"
 import { editorialWorks } from "@/lib/discovery-editorial"
 import s from "@/components/discovery/discovery.module.css"
 
-export const metadata: Metadata = {
+export const metadata = pageMetadata({
   title: "Tools for independent artists",
   description: "Explore art, auctions and releases. Run auctions and release generative art with your own contracts.",
-}
+  path: "/",
+})
 
 export const dynamic = "force-dynamic"
 

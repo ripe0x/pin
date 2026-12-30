@@ -102,7 +102,7 @@ function Stat({ value, label }: { value: React.ReactNode; label: React.ReactNode
       <p className="text-3xl font-medium tracking-tight tabular-nums leading-none sm:text-4xl">
         {value}
       </p>
-      <p className="mt-2 text-[10px] font-mono uppercase tracking-wider text-gray-400">{label}</p>
+      <p className="mt-2 text-[11px] font-mono uppercase tracking-wider text-gray-400">{label}</p>
     </div>
   )
 }

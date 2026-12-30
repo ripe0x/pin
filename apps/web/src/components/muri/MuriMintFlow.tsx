@@ -104,7 +104,7 @@ function MuriMintFlowInner() {
               <span className="text-sm">
                 {c.collectionName || "Untitled collection"}
               </span>
-              <span className="font-mono text-[10px] text-gray-400">
+              <span className="font-mono text-[11px] text-gray-400">
                 {c.isErc1155 ? "ERC1155" : "ERC721"} ·{" "}
                 {c.contract.slice(0, 6)}…{c.contract.slice(-4)}
               </span>
@@ -187,7 +187,7 @@ function MintForContract({
       <h2 className="text-sm font-medium">
         {contract.collectionName || "Untitled collection"}
       </h2>
-      <p className="mb-4 font-mono text-[10px] text-gray-400">
+      <p className="mb-4 font-mono text-[11px] text-gray-400">
         {contract.isErc1155 ? "ERC1155" : "ERC721"} · {addr}
       </p>
 

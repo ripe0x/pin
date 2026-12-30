@@ -119,7 +119,7 @@ export function HomageTermMint({ m, selectorData }: { m: MintEngine; selectorDat
         </div>
         <div className="flex items-center gap-2 pb-0.5">
           {slippage && (
-            <span className="font-mono text-[10px] leading-tight text-(--accent) text-right max-w-[16ch]">
+            <span className="font-mono text-[11px] leading-tight text-(--accent) text-right max-w-[16ch]">
               price moved · refresh &amp; retry
             </span>
           )}
@@ -179,7 +179,7 @@ export function HomageTermMint({ m, selectorData }: { m: MintEngine; selectorDat
           <div className="mt-2 space-y-1.5">
             {m.quoteState.quote.breakdown.map((line) => (
               <div key={line.label} className="flex items-baseline justify-between">
-                <span className="font-mono text-[10px] uppercase tracking-[0.12em] text-(--faint)">
+                <span className="font-mono text-[11px] uppercase tracking-[0.12em] text-(--faint)">
                   {line.label}
                 </span>
                 <span className="font-mono text-[11px] tabular-nums text-(--dim)">
@@ -188,7 +188,7 @@ export function HomageTermMint({ m, selectorData }: { m: MintEngine; selectorDat
               </div>
             ))}
             {m.quoteState.quote.note && (
-              <p className="font-mono text-[10px] text-(--faint) leading-relaxed">
+              <p className="font-mono text-[11px] text-(--faint) leading-relaxed">
                 {m.quoteState.quote.note}
               </p>
             )}

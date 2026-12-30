@@ -1,5 +1,8 @@
 import { SectionHeader, ToolPage } from "@/components/artist-page/ToolPage"
 import type { Metadata } from "next"
+import { pageMetadata } from "@/lib/page-metadata"
+import { shortAddress } from "@/lib/collection"
+import { resolveDisplayName } from "@/lib/artist-queries"
 import { Suspense } from "react"
 import { redirect } from "next/navigation"
 import type { Address } from "viem"
@@ -55,10 +58,13 @@ export async function generateMetadata({
       robots: { index: false, follow: false },
     }
   }
-  return {
-    title: "Artist catalog",
-    description: "On-chain catalog of contracts, tokens, and token ranges.",
-  }
+  const name = await resolveDisplayName(address).catch(() => shortAddress(address))
+  return pageMetadata({
+    title: `${name}’s catalog`,
+    description: `The contracts, tokens and token ranges ${name} has declared onchain as their work.`,
+    path: `/catalog/${address.toLowerCase()}`,
+    image: `/share/artist/${address.toLowerCase()}?v=index-1`,
+  })
 }
 
 export default async function RecordPage({

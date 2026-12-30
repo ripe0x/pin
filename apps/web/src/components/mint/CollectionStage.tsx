@@ -71,7 +71,7 @@ function Toggle({
       type="button"
       onClick={onClick}
       aria-pressed={active}
-      className={`rounded-full px-3 py-1 text-[10px] font-mono uppercase tracking-wider transition-colors ${
+      className={`rounded-full px-3 py-1 text-[11px] font-mono uppercase tracking-wider transition-colors ${
         active ? "bg-fg text-bg" : "text-gray-500 hover:text-fg"
       }`}
     >

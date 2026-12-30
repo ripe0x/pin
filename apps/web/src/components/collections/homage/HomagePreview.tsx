@@ -19,7 +19,7 @@ import {weightedStatus} from "@/components/mint/homage-gallery/gallery-deck"
 import {statusByCode} from "@/components/mint/homage-gallery/status"
 
 const SUPPLY = 10_000
-const META = "text-[10px] font-mono uppercase tracking-wider text-gray-400"
+const META = "text-[11px] font-mono uppercase tracking-wider text-gray-400"
 const POOL = 60 // seeds dealt; the layout uses however many fill the cell budget
 const TARGET_CELL = 200 // 1× cell px; columns derive from width
 const TARGET_ROWS = 6 // rows the wall fills; budget = cols × TARGET_ROWS
@@ -90,9 +90,9 @@ export function HomagePreview() {
     <div>
       {/* Masthead — the immersive chrome overlays the fixed 64px navbar, so pad clear of it. */}
       <header className="px-6 pb-8 pt-24 lg:px-12 lg:pb-10 lg:pt-32">
-        <nav className="mb-8 text-[10px] font-mono uppercase tracking-wider text-gray-400 lg:mb-12">
+        <nav aria-label="Breadcrumb" className="mb-8 text-[11px] font-mono uppercase tracking-wider text-gray-400 lg:mb-12">
           <Link href="/collections" className="hover:text-fg">
-            ← Collections
+            ← Releases
           </Link>
         </nav>
         <div className="space-y-6">
@@ -104,7 +104,7 @@ export function HomagePreview() {
                 ripe
               </a>
             </p>
-            <span className="inline-flex items-center gap-2 rounded-full border border-gray-200 px-3 py-1 text-[10px] font-mono uppercase tracking-wider text-gray-400">
+            <span className="inline-flex items-center gap-2 rounded-full border border-gray-200 px-3 py-1 text-[11px] font-mono uppercase tracking-wider text-gray-400">
               <span className="inline-block h-1.5 w-1.5 rounded-full bg-status-upcoming" />
               Minting soon
             </span>
@@ -130,16 +130,16 @@ export function HomagePreview() {
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-2">
                       <span className="inline-block h-1.5 w-1.5 rounded-full bg-status-upcoming" />
-                      <span className="text-[10px] font-mono uppercase tracking-wider text-gray-500">
+                      <span className="text-[11px] font-mono uppercase tracking-wider text-gray-500">
                         Not yet open
                       </span>
                     </div>
-                    <span className="text-[10px] font-mono uppercase tracking-wider tabular-nums text-gray-400">
+                    <span className="text-[11px] font-mono uppercase tracking-wider tabular-nums text-gray-400">
                       {SUPPLY.toLocaleString()} to mint
                     </span>
                   </div>
                   <div className="space-y-1">
-                    <p className="text-[10px] font-mono uppercase tracking-wider text-gray-400">Opens</p>
+                    <p className="text-[11px] font-mono uppercase tracking-wider text-gray-400">Opens</p>
                     <p className="text-sm font-mono text-gray-500">Coming soon</p>
                   </div>
                   <div className="pt-1">
@@ -167,7 +167,7 @@ export function HomagePreview() {
                   Membership only (the ~1MB companion), so no heavy fetch and zero RPC. */}
               <div className="space-y-3 rounded-lg border border-gray-200 bg-surface p-5">
                 <HomageAllowlistLookup />
-                <p className="text-[10px] font-mono leading-relaxed text-gray-500">
+                <p className="text-[11px] font-mono leading-relaxed text-gray-500">
                   {ALLOWLIST_SNAPSHOT_CAPTION}
                 </p>
               </div>
@@ -219,7 +219,7 @@ export function SampleWall() {
         <span className={META}>Sample outputs</span>
         <button
           onClick={() => setTiles(deal())}
-          className="text-[10px] font-mono uppercase tracking-wider text-gray-400 transition-colors hover:text-fg"
+          className="text-[11px] font-mono uppercase tracking-wider text-gray-400 transition-colors hover:text-fg"
         >
           ↻ Regenerate
         </button>
@@ -401,7 +401,7 @@ function FocusOverlay({
           </span>
         )}
         <span
-          className="font-mono text-[10px] uppercase tracking-[0.18em]"
+          className="font-mono text-[11px] uppercase tracking-[0.18em]"
           style={{color: "rgba(255,255,255,0.4)"}}
         >
           ← → to browse · esc to close

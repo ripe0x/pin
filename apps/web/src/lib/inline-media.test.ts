@@ -25,3 +25,12 @@ test("rejects unsupported, malformed, empty, and oversized data", () => {
     null,
   )
 })
+
+test("accepts extra data URI parameters and stray percent signs", () => {
+  const svg = '<svg width="100%"><text>é</text></svg>'
+  for (const prefix of ["data:image/svg+xml;utf8,", "data:image/svg+xml;charset=utf-8,"]) {
+    assert.equal(Buffer.from(decodeInlineMedia(prefix + svg)?.body ?? []).toString("utf8"), svg)
+  }
+  const encoded = decodeInlineMedia("data:image/svg+xml;charset=utf-8;base64," + Buffer.from(svg).toString("base64"))
+  assert.equal(Buffer.from(encoded?.body ?? []).toString("utf8"), svg)
+})
