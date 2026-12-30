@@ -1,12 +1,13 @@
 import "server-only"
 import { unstable_cache } from "next/cache"
 import { formatEther } from "viem"
-import { sql } from "./db"
+import { finishDatabaseWork, sql } from "./db"
 import { INDEXER_SCHEMA } from "./indexer-schema"
 import { pageSize, type BrowseQuery, type Directory } from "./browse"
 import { browseStatement, directoryStatement, listedArtistsStatement, type BrowseRow } from "./browse-query"
 import { preview, profile, type GalleryWork } from "./discovery"
-import { getDisplayMedia } from "./display-media"
+import { chooseDisplayMedia } from "./display-media"
+import { getMediaDeliveries } from "./media-delivery"
 import { images, solitudeArtist, solitudeToken } from "./solitude-gallery"
 
 // The worker rebuilds works_directory every few minutes. If it is missing
@@ -48,7 +49,7 @@ async function loadPage(kind: Directory, query: BrowseQuery) {
     ? directoryStatement(query)
     : browseStatement(kind, query)
   const rows = await sql.unsafe<BrowseRow[]>(text, values)
-  const media = await getDisplayMedia(rows.flatMap(({ contract, token_id }) =>
+  const deliveries = await getMediaDeliveries(rows.flatMap(({ contract, token_id }) =>
     contract && token_id ? [{ contract, tokenId: token_id }] : [],
   ))
   const works = rows.map((row): GalleryWork => {
@@ -60,7 +61,11 @@ async function loadPage(kind: Directory, query: BrowseQuery) {
     const solitude = contract === solitudeToken
     const href = solitude ? `/mint/form-of-solitude/${id}`
       : row.platform === "surface" ? `/collections/${contract}/${id}` : `/${contract}/${id}`
-    const art = preview(media.get(`${contract}:${id}`))
+    const art = preview(chooseDisplayMedia(
+      { imageUrl: row.image_url, animationUrl: row.animation_url },
+      deliveries.get(`${contract}:${id}`),
+      { contract, tokenId: id },
+    ))
     const capture = solitude && images[Number(id) - 1]
     return {
       href, artist, title: row.title || "Token #" + id, ...art,
@@ -75,7 +80,11 @@ async function loadPage(kind: Directory, query: BrowseQuery) {
 }
 
 // Cache frequently shared pages, never arbitrary searches, failed queries, or every deep link.
-const firstPages = unstable_cache(loadPage, ["browse-v5", INDEXER_SCHEMA], { revalidate: 30 })
+const firstPages = unstable_cache(
+  (kind: Directory, query: BrowseQuery) => finishDatabaseWork(loadPage(kind, query)),
+  ["browse-v6", INDEXER_SCHEMA],
+  { revalidate: 30 },
+)
 
 export async function browse(kind: Directory, query: BrowseQuery) {
   try {

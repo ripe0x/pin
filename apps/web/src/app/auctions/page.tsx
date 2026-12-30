@@ -6,7 +6,8 @@ import { Artwork } from "@/components/media/Artwork"
 import { resolveDisplayNames } from "@/lib/artist-queries"
 import { artistCredits } from "@/lib/discovery-data"
 import type { GalleryArtist } from "@/lib/discovery"
-import { getDisplayMedia, type DisplayMedia } from "@/lib/display-media"
+import { chooseDisplayMedia, type DisplayMedia } from "@/lib/display-media"
+import { getMediaDeliveries } from "@/lib/media-delivery"
 import { getRecentSettledAuctions } from "@/lib/indexer-queries"
 import { getOpenAuctions } from "@/lib/landing-auctions"
 import s from "@/components/discovery/pages.module.css"
@@ -360,8 +361,8 @@ async function settledLots(): Promise<Lot[] | null> {
   const rows = await getRecentSettledAuctions().catch(() => null)
   if (!rows) return null
   const refs = rows.map((r) => ({ contract: r.tokenContract, tokenId: r.tokenId }))
-  const [media, credits, names] = await Promise.all([
-    getDisplayMedia(refs).catch(() => new Map<string, DisplayMedia>()),
+  const [deliveries, credits, names] = await Promise.all([
+    getMediaDeliveries(refs),
     artistCredits(refs),
     resolveDisplayNames(rows.map((r) => r.seller)).catch(() => new Map<string, string>()),
   ])
@@ -371,7 +372,7 @@ async function settledLots(): Promise<Lot[] | null> {
       key: `${r.house}:${r.auctionId}`,
       href: `/auction/${r.house}/${r.auctionId}`,
       title: r.title ?? `Token #${r.tokenId}`,
-      media: media.get(key) ?? { kind: "none" },
+      media: chooseDisplayMedia(r, deliveries.get(key), { contract: r.tokenContract, tokenId: r.tokenId }),
       artist: credits.get(key),
       seller: names.get(r.seller) ?? `${r.seller.slice(0, 6)}…${r.seller.slice(-4)}`,
       when: new Date(r.settledAt * 1000).toLocaleDateString("en-US", {

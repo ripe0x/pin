@@ -10,6 +10,8 @@ export type BrowseRow = {
   contract: string | null
   token_id: string | null
   title: string | null
+  image_url: string | null
+  animation_url: string | null
   platform: string
   block: string | null
   total: number
@@ -81,8 +83,13 @@ export const storedArtistTokensSql = `${sources}, participants AS (SELECT $1::te
 
 export const listedArtistsStatement = { text: `${sources}${artists} SELECT artist FROM directory ORDER BY artist`, values: ["all"] }
 
+// Read the original alongside the visible page only. Thumbnail delivery
+// is optional and must never be the only source of a directory preview.
+const media = `CASE WHEN NOT m.burned THEN m.image_url END AS image_url,
+    CASE WHEN NOT m.burned AND nullif(m.image_url, '') IS NULL THEN m.animation_url END AS animation_url`
+const results = "FROM results r LEFT JOIN token_metadata m USING (contract, token_id)"
 const auctions = `
-  SELECT r.*, a.seller, a.price, a.has_bid FROM results r
+  SELECT r.*, ${media}, a.seller, a.price, a.has_bid ${results}
   LEFT JOIN LATERAL (
     SELECT seller, first_bid_time > 0 AS has_bid,
            (CASE WHEN first_bid_time > 0 THEN amount ELSE reserve_price END)::text AS price
@@ -130,7 +137,7 @@ export function browseStatement(kind: Directory, query: BrowseQuery) {
     SELECT * FROM counted WHERE total > $4::bigint
     ORDER BY ${ordering(kind, query.sort)} LIMIT $3 OFFSET $4
   )
-  ${people ? "SELECT * FROM results" : auctions}
+  ${people ? `SELECT r.*, ${media} ${results}` : auctions}
   ORDER BY ${ordering(kind, query.sort)}`
   return { text, values: [query.platform, query.q, pageSize, (query.page - 1) * pageSize, solitudeArtist.name] }
 }

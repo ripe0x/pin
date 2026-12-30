@@ -1,5 +1,5 @@
 import "server-only"
-import { sql } from "./db"
+import { finishDatabaseWork, sql } from "./db"
 
 /**
  * Persistent ENS identity index. See `db/migrations/018_ens_identities.sql`
@@ -135,7 +135,7 @@ export function writeEnsIdentity(
   // Fire-and-forget: an upstream resolve already cost the caller the wait;
   // don't add Postgres write latency on top. If the write fails the next
   // read will simply re-resolve.
-  void sql`
+  void finishDatabaseWork(sql`
     INSERT INTO ens_identities (address, ens_name, avatar_url, resolved_at)
     VALUES (
       ${address.toLowerCase()},
@@ -147,5 +147,5 @@ export function writeEnsIdentity(
       SET ens_name = EXCLUDED.ens_name,
           avatar_url = EXCLUDED.avatar_url,
           resolved_at = EXCLUDED.resolved_at
-  `.catch(() => {})
+  `.catch(() => {}))
 }

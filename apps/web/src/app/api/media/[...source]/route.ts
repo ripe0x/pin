@@ -22,6 +22,10 @@ const MAX_SEED_INDEX = 500
 const CACHE_CONTROL =
   "public, max-age=3600, s-maxage=86400, stale-while-revalidate=604800"
 
+function unavailable() {
+  return new NextResponse(null, { status: 503, headers: { "Cache-Control": "no-store" } })
+}
+
 function notFound() {
   return new NextResponse(null, {
     status: 404,
@@ -41,14 +45,15 @@ export async function GET(
   if (kind === "token" && tokenId && /^\d+$/.test(tokenId)) {
     const images = await getTokenImagesFromMetadata([
       { contract: address, tokenId },
-    ])
+    ]).catch(() => null)
+    if (!images) return unavailable()
     uri = images.get(`${address.toLowerCase()}:${tokenId}`) ?? null
   } else if (kind === "collection" && tokenId === undefined) {
     // Prevent arbitrary addresses from turning this image route into an
     // RPC amplifier. Only the fixed indexer's Surface set can reach coverOf.
-    if ((await isCollectionInIndexer(address).catch(() => null)) !== true) {
-      return notFound()
-    }
+    const indexed = await isCollectionInIndexer(address)
+    if (indexed === null) return unavailable()
+    if (!indexed) return notFound()
     uri = (await getCollectionCover(address).catch(() => "")) || null
     if (!uri) {
       const collection = await getCollection(address).catch(() => null)
@@ -59,9 +64,9 @@ export async function GET(
     tokenId &&
     /^\d+$/.test(tokenId)
   ) {
-    if ((await isCollectionInIndexer(address).catch(() => null)) !== true) {
-      return notFound()
-    }
+    const indexed = await isCollectionInIndexer(address)
+    if (indexed === null) return unavailable()
+    if (!indexed) return notFound()
     const collection = await getCollection(address).catch(() => null)
     if (!collection) return notFound()
     if (kind === "renderer") {

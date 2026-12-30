@@ -1,4 +1,5 @@
 import "server-only"
+import { finishDatabaseWork } from "./db"
 import { unstable_cache } from "next/cache"
 import { getAuctionForToken, type AuctionState } from "./auctions"
 import { chooseDisplayMedia, type DisplayMedia } from "./display-media"
@@ -140,13 +141,13 @@ function distributeBySeller<T extends { seller: string }>(items: T[]): T[] {
 }
 
 /** Cached for 30 s across requests; a failed build is not cached. */
-export const getAuctionShelf = unstable_cache(buildAuctionShelf, ["landing-auctions-v2"], {
+export const getAuctionShelf = unstable_cache(() => finishDatabaseWork(buildAuctionShelf()), ["landing-auctions-v2"], {
   revalidate: 30,
   tags: ["landing-auctions"],
 })
 
 /** Every open PND auction, soonest-ending first. Cached 30 s across requests. */
-export const getOpenAuctions = unstable_cache(buildOpenAuctions, ["open-auctions-v2"], {
+export const getOpenAuctions = unstable_cache(() => finishDatabaseWork(buildOpenAuctions()), ["open-auctions-v2"], {
   revalidate: 30,
   tags: ["landing-auctions"],
 })

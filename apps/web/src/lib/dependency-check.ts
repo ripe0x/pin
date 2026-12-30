@@ -1,7 +1,7 @@
 import "server-only"
 import { unstable_cache } from "next/cache"
 import type { Address } from "viem"
-import { sql } from "./db"
+import { finishDatabaseWork, sql } from "./db"
 import { INDEXER_SCHEMA } from "./indexer-schema"
 import { getArtistIdentity, getEnsUrl } from "./artist-queries"
 import {
@@ -1017,14 +1017,14 @@ async function fetchAndCacheReport(
 
   if (sql) {
     const envelope = { v: fresh }
-    void sql`
+    void finishDatabaseWork(sql`
       INSERT INTO cache_entries (key, value, expires_at)
       VALUES (${key}, ${sql.json(envelope as never)}, NOW() + (${ttl} || ' seconds')::interval)
       ON CONFLICT (key) DO UPDATE
         SET value = EXCLUDED.value,
             expires_at = EXCLUDED.expires_at,
             updated_at = NOW()
-    `.catch(() => {})
+    `.catch(() => {}))
   }
 
   return fresh

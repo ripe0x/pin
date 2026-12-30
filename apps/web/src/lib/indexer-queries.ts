@@ -1,6 +1,6 @@
 import "server-only"
 import { NFT_MARKET, MAINNET_CHAIN_ID } from "@pin/addresses"
-import { sql } from "./db"
+import { finishDatabaseWork, sql } from "./db"
 import { isPrimitiveV2IndexedRow, surfaceFactory } from "./collection"
 import { INDEXER_SCHEMA } from "./indexer-schema"
 
@@ -59,10 +59,14 @@ export async function withTimeout<T>(
 ): Promise<T | null> {
   let timer: NodeJS.Timeout | undefined
   try {
+    const work = fn()
     return await Promise.race([
-      fn(),
+      work,
       new Promise<null>((resolve) => {
-        timer = setTimeout(() => resolve(null), timeoutMs)
+        timer = setTimeout(() => {
+          void finishDatabaseWork(work)
+          resolve(null)
+        }, timeoutMs)
       }),
     ])
   } catch {
@@ -1272,7 +1276,8 @@ export async function getLatestCollectionTokenIds(
 export async function getTokenImagesFromMetadata(
   pairs: Array<{ contract: string; tokenId: string }>,
 ): Promise<Map<string, string>> {
-  if (INDEXER_DISABLED || !sql || pairs.length === 0) return new Map()
+  if (pairs.length === 0) return new Map()
+  if (INDEXER_DISABLED || !sql) throw new IndexerUnavailable()
   const contracts = pairs.map((p) => p.contract.toLowerCase())
   const tokenIds = pairs.map((p) => p.tokenId)
   const rows = (await sql`
@@ -1283,7 +1288,7 @@ export async function getTokenImagesFromMetadata(
      )
        AND image_url IS NOT NULL
        AND COALESCE(burned, false) = false
-  `.catch(() => [])) as Array<{
+  `) as Array<{
     contract: string
     token_id: string
     image_url: string
@@ -1308,7 +1313,8 @@ export type TokenMetadataMedia = {
 export async function getTokenMediaFromMetadata(
   pairs: Array<{ contract: string; tokenId: string }>,
 ): Promise<Map<string, TokenMetadataMedia>> {
-  if (INDEXER_DISABLED || !sql || pairs.length === 0) return new Map()
+  if (pairs.length === 0) return new Map()
+  if (INDEXER_DISABLED || !sql) throw new IndexerUnavailable()
   const contracts = pairs.map((p) => p.contract.toLowerCase())
   const tokenIds = pairs.map((p) => p.tokenId)
   const rows = (await sql`
@@ -1319,7 +1325,7 @@ export async function getTokenMediaFromMetadata(
      )
        AND (image_url IS NOT NULL OR animation_url IS NOT NULL)
        AND COALESCE(burned, false) = false
-  `.catch(() => [])) as Array<{
+  `) as Array<{
     contract: string
     token_id: string
     name: string | null
@@ -1922,6 +1928,8 @@ export type RecentSettledAuction = {
   tokenContract: string
   tokenId: string
   title: string | null
+  imageUrl: string | null
+  animationUrl: string | null
   seller: string
   amountWei: string
   settledAt: number
@@ -1936,7 +1944,9 @@ export async function getRecentSettledAuctions(limit = 40): Promise<RecentSettle
       `SELECT lower(a.house) AS house, a.auction_id::text AS auction_id,
               lower(a.token_contract) AS token_contract, a.token_id::text AS token_id,
               lower(a.seller) AS seller, a.amount::text AS amount,
-              a.settled_at_time::text AS settled_at, m.name
+              a.settled_at_time::text AS settled_at, m.name,
+              CASE WHEN NOT m.burned THEN m.image_url END AS image_url,
+              CASE WHEN NOT m.burned AND nullif(m.image_url, '') IS NULL THEN m.animation_url END AS animation_url
        FROM ${INDEXER_SCHEMA}.pnd_auctions a
        LEFT JOIN token_metadata m
          ON m.contract = lower(a.token_contract) AND m.token_id = a.token_id::text
@@ -1947,6 +1957,7 @@ export async function getRecentSettledAuctions(limit = 40): Promise<RecentSettle
     )) as Array<{
       house: string; auction_id: string; token_contract: string; token_id: string
       seller: string; amount: string; settled_at: string; name: string | null
+      image_url: string | null; animation_url: string | null
     }>
     return rows.map((r) => ({
       house: r.house,
@@ -1954,6 +1965,8 @@ export async function getRecentSettledAuctions(limit = 40): Promise<RecentSettle
       tokenContract: r.token_contract,
       tokenId: r.token_id,
       title: r.name,
+      imageUrl: r.image_url,
+      animationUrl: r.animation_url,
       seller: r.seller,
       amountWei: r.amount,
       settledAt: Number(r.settled_at),

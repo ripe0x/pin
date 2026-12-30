@@ -138,13 +138,8 @@ export async function fetchSellerCancellableListings(
 /**
  * Resolve display name + image for a batch of listings.
  *
- * Routes each token through the server-side `/api/meta/[contract]/[tokenId]`
- * endpoint rather than hitting IPFS gateways from the browser. Three
- * reasons: (1) the route is wrapped in unstable_cache + 1-year HTTP cache,
- * so warm hits are instant; (2) the server bypasses the CORS / 302-chain
- * issues that block browser-side fetches to nftstorage.link; (3) the
- * tokenURI multicall happens once per token on the server and is reused
- * across every visitor.
+ * The server reads stored metadata and resolves misses. The versioned
+ * URL bypasses older browser entries that cached empty records for a year.
  *
  * Errors per token are swallowed — caller gets a `#<tokenId>` fallback.
  *
@@ -179,7 +174,7 @@ export async function resolveListingMetadata(
       }
       try {
         const r = await fetch(
-          `/api/meta/${l.nftContract}/${l.tokenId}`,
+          `/api/meta/${l.nftContract}/${l.tokenId}?v=2`,
           { signal: AbortSignal.timeout(12_000) },
         )
         if (!r.ok) { emit(l.id, fallback); continue }

@@ -1,5 +1,5 @@
 import "server-only"
-import { sql } from "./db"
+import { finishDatabaseWork, sql } from "./db"
 
 /**
  * Persistent token metadata index. See `db/migrations/015_token_metadata.sql`
@@ -83,7 +83,7 @@ export function writeTokenMetadata(
   // Fire-and-forget: an upstream fetch already cost the user the wait;
   // don't add Postgres write latency on top. If the write fails the next
   // read will simply re-resolve.
-  void sql`
+  void finishDatabaseWork(sql`
     INSERT INTO token_metadata (contract, token_id, name, description, image_url, animation_url, raw_uri, fetched_at)
     VALUES (
       ${contract.toLowerCase()},
@@ -102,5 +102,5 @@ export function writeTokenMetadata(
           animation_url = EXCLUDED.animation_url,
           raw_uri = EXCLUDED.raw_uri,
           fetched_at = EXCLUDED.fetched_at
-  `.catch(() => {})
+  `.catch(() => {}))
 }

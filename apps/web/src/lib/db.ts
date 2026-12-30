@@ -1,5 +1,6 @@
 import "server-only"
 import postgres from "postgres"
+import { after } from "next/server"
 
 /**
  * Single shared Postgres client for the web app.
@@ -75,3 +76,23 @@ function makeClient(): ReturnType<typeof postgres> | null {
 
 export const sql: ReturnType<typeof postgres> | null =
   globalThis.__pndPgClient ?? (globalThis.__pndPgClient = makeClient())
+
+let warnedAboutLifetime = false
+
+// postgres.js sends parameterized queries in two phases. If the runtime
+// freezes between Describe and Bind, even a point lookup can exceed
+// statement_timeout while Postgres waits for the client. Register work
+// that can outlive the response without changing the caller's result.
+export function finishDatabaseWork<T>(work: Promise<T>): Promise<T> {
+  if (IS_SERVERLESS) {
+    try {
+      after(work.then(() => undefined, () => undefined))
+    } catch {
+      if (!warnedAboutLifetime) {
+        warnedAboutLifetime = true
+        console.warn("[db] No request lifetime available for pending database work")
+      }
+    }
+  }
+  return work
+}
