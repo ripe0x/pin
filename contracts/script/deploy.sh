@@ -382,7 +382,7 @@ expect "launcherV2.owner()" "$(call "${ADDR[launcherV2]}" 'owner()(address)')" "
 expect "launcherV2.defaultReferrer()" "$(call "${ADDR[launcherV2]}" 'defaultReferrer()(address)')" "$WANT_REFERRER"
 echo "  ok: on-chain wiring matches the deploy config (signer $SIGNER)"
 
-UPDATE='.chainId = ($chainId | tonumber) | .factoryDeployBlock = ($block | tonumber) | .txHashes = {}'
+UPDATE='.chainId = ($chainId | tonumber) | .factoryDeployBlock = ($block | tonumber) | .txHashes = (.txHashes // {})'
 JQ_ARGS=(--arg chainId "$CHAIN_ID" --arg block "$FIRST_BLOCK")
 for key in "${KEYS[@]}"; do
   UPDATE+=" | .${key} = \$a_${key} | .txHashes.${key} = \$t_${key}"

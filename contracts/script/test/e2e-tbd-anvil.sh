@@ -7,7 +7,7 @@
 set -euo pipefail
 
 cd "$(dirname "$0")/../.."
-for tool in anvil cast forge jq python3; do
+for tool in anvil cast forge jq python3 node; do
   command -v "$tool" >/dev/null || { echo "missing $tool" >&2; exit 1; }
 done
 
@@ -108,8 +108,9 @@ eq "$(call "$FACTORY" 'isProject(address)(bool)' "$IMPL")" false "the implementa
 # The project script reads its terms from the environment and the fee from
 # the factory. These are the terms used below: 5 early of cap 8, minimum 3,
 # one hour window, thirty day stream, advance 40%.
+PROJECT_NAME='Future "Work" #50%20 \ 雪'
 deploy_env() {
-  env TBD_FACTORY="$FACTORY" TBD_NAME="Future Work" TBD_SYMBOL=FUTURE TBD_ARTIST="$ARTIST" \
+  env TBD_FACTORY="$FACTORY" TBD_NAME="$PROJECT_NAME" TBD_SYMBOL=FUTURE TBD_ARTIST="$ARTIST" \
     TBD_EARLY_PRICE="$PRICE" \
     TBD_MIN_PUBLIC_PRICE=100000000000000000 TBD_MIN_COPIES=3 TBD_EARLY_LIMIT=5 TBD_CAP=8 \
     TBD_WINDOW_LENGTH=3600 TBD_STREAM_LENGTH=2592000 \
@@ -236,12 +237,27 @@ eq "$(call "$TOKEN" 'feeOwed()(uint256)')" 7500000000000000 "remint fee booked"
 
 # Art and the public sale. None of the art calls move ETH.
 HELD="$(call "$TOKEN" 'held()(uint256)')"
+# Fetch the actual data URLs after clearing the stock renderer. A string
+# comparison alone misses URLs whose JSON is cut off by a fragment.
+send_as "$ARTIST" "$TOKEN" 'setRenderer(address)' 0x0000000000000000000000000000000000000000
+TOKEN_URI="$(cast call "$TOKEN" 'tokenURI(uint256)(string)' 2 --rpc-url "$RPC")"
+COLLECTION_URI="$(cast call "$TOKEN" 'contractURI()(string)' --rpc-url "$RPC")"
+node --input-type=module - "$PROJECT_NAME" "$TOKEN_URI" "$COLLECTION_URI" <<'JS'
+import assert from 'node:assert/strict';
+const [name, token, collection] = process.argv.slice(2);
+for (const [raw, expected] of [[token, name + " #2"], [collection, name]]) {
+  const uri = JSON.parse(raw);
+  assert.ok(uri.startsWith("data:application/json;base64,"));
+  assert.deepEqual(await (await fetch(uri)).json(), {name: expected});
+}
+JS
+send_as "$ARTIST" "$TOKEN" 'setRenderer(address)' "$RENDERER"
 send_as "$ARTIST" "$RENDERER" 'setArtwork(string,string)' 'ipfs://art' ''
 send_as "$ARTIST" "$TOKEN" 'note(string,string)' 'done' ''
 eq "$(call "$TOKEN" 'held()(uint256)')" "$HELD" "art actions move no escrow"
 cast call "$TOKEN" 'tokenURI(uint256)(string)' 2 --rpc-url "$RPC" | tr -d '"' | sed 's/^data:application\/json;base64,//' | base64 -d >"$TMP/meta.json"
 eq "$(jq -r '.image' "$TMP/meta.json")" 'ipfs://art' "artwork image"
-eq "$(jq -r '.name' "$TMP/meta.json")" 'Future Work #2' "token name"
+eq "$(jq -r '.name' "$TMP/meta.json")" "$PROJECT_NAME #2" "token name"
 eq "$(jq -r '.attributes[0].value' "$TMP/meta.json")" 'Early' "early attribute"
 reverts_as "$C1" "$TOKEN" 'openPublic(uint256)' "$PUBLIC_PRICE"
 reverts_as "$ARTIST" "$TOKEN" 'openPublic(uint256)' 1

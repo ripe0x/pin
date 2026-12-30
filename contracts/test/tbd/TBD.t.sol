@@ -4,6 +4,8 @@ pragma solidity ^0.8.24;
 import {IERC721Errors} from "openzeppelin-contracts/contracts/interfaces/draft-IERC6093.sol";
 import {IERC2981} from "openzeppelin-contracts/contracts/interfaces/IERC2981.sol";
 import {IERC721} from "openzeppelin-contracts/contracts/token/ERC721/IERC721.sol";
+import {Base64} from "solady/utils/Base64.sol";
+import {LibString} from "solady/utils/LibString.sol";
 import {SafeTransferLib} from "solady/utils/SafeTransferLib.sol";
 
 import {Initializable} from "openzeppelin-contracts/contracts/proxy/utils/Initializable.sol";
@@ -1536,10 +1538,16 @@ contract TBDTest is TBDBase {
 
     // ── art, notes, roles ───────────────────────────────────────────────────
 
+    function _fallbackJSON(string memory uri) internal pure returns (string memory) {
+        string memory prefix = "data:application/json;base64,";
+        assertTrue(LibString.startsWith(uri, prefix));
+        return string(Base64.decode(LibString.slice(uri, bytes(prefix).length)));
+    }
+
     function test_tokenURI_fallbackWhenNoRenderer() public {
         _mintEach(p, 1);
-        assertEq(p.tokenURI(1), 'data:application/json;utf8,{"name":"Future Work #1"}');
-        assertEq(p.contractURI(), 'data:application/json;utf8,{"name":"Future Work"}');
+        assertEq(_fallbackJSON(p.tokenURI(1)), '{"name":"Future Work #1"}');
+        assertEq(_fallbackJSON(p.contractURI()), '{"name":"Future Work"}');
         vm.expectRevert(abi.encodeWithSelector(IERC721Errors.ERC721NonexistentToken.selector, 2));
         p.tokenURI(2);
     }
@@ -1549,7 +1557,8 @@ contract TBDTest is TBDBase {
         t.name = 'a "quoted" \\ name';
         TBD q = _deploy(t);
         _mintEach(q, 1);
-        assertEq(q.tokenURI(1), 'data:application/json;utf8,{"name":"a \\"quoted\\" \\\\ name #1"}');
+        assertEq(_fallbackJSON(q.tokenURI(1)), '{"name":"a \\"quoted\\" \\\\ name #1"}');
+        assertEq(_fallbackJSON(q.contractURI()), '{"name":"a \\"quoted\\" \\\\ name"}');
     }
 
     function test_note_onlyArtistCountsAndTimestamps() public {

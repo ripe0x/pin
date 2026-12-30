@@ -25,12 +25,12 @@ ACCEPTED = {
 # Reviewed in docs/pnd-tbd-audit-brief.md. Only medium findings qualify.
 TBD_ACCEPTED = {
     # claim and exit reject zero computed payouts.
-    "2733dec7efa6d96c88452c6b0d990f2ed25d3f483417accde634cd17caa30403",
-    "6a34b8f21befb6f6e980db31200ff32e8da0514b7c8a8e15ece5cb602f3824e1",
+    "bb1678c34ac0553408e464f1f1dd4be6f8a4557820af44071ece815a4dbfb39e",
+    "d61c900ff768887f011e4c492220045916d8193e84b4f8223bb488acaef017aa",
     # _mintEarly, finalize and state use windowEnd == 0 for inactive projects.
-    "72c4a3e27e7781ca2ac3859faabe273db1c23e8c0c1bb12d1d3f09f47cd43c92",
-    "8af6c454a4ed7c39ab127a6d347c631a91475a4de51f31882471ce5df5d3dd5a",
-    "56daade7dd1b57ea2db427b258e02740f19bb7c7e3aa05542510f6e71b969331",
+    "7fa38778b650c17e616d4f9407f8c65fec257a69d2e8bccd6cbb2f2eb32b2d26",
+    "92cd9ff28756f75e11b32a4a86fa4e36a60b1a096ccdb72645c5e70904cd00ce",
+    "65bb1202fdefe1933ae08136ec286db6cd28c66a149d35cff5edcdfde21f16c9",
     # tokenURI uses ownerOf only to reject IDs that do not exist.
     "33968eed6a18e0566c533c5e1ed4200d91fda9c0677cc08382ff00f22fbcc41f",
 }

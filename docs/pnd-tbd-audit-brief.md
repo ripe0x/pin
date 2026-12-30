@@ -16,7 +16,7 @@ Before real funds, see [Before mainnet](#before-mainnet).
 
 | File | Lines | nSLOC |
 | --- | --- | --- |
-| `contracts/src/tbd/TBD.sol` | 763 | 435 |
+| `contracts/src/tbd/TBD.sol` | 766 | 435 |
 | `contracts/src/tbd/TBDFactory.sol` | 200 | 111 |
 | `contracts/src/tbd/TBDRenderer.sol` | 160 | 99 |
 | `contracts/src/tbd/interfaces/ITBD.sol` | 120 | 81 |
@@ -27,7 +27,7 @@ Before real funds, see [Before mainnet](#before-mainnet).
 
 `contracts/script/deploy-tbd.sh` is the shell wrapper that runs the factory script on a named chain and writes the deploy record. It holds no logic the contracts depend on. The two deploy scripts are in scope for input handling only: they turn environment values into terms and settings that cannot be changed afterwards, so a parsing mistake becomes permanent. Out of scope: tests and everything else in the repository. TBD imports nothing from Surface.
 
-Build: solc 0.8.24, optimizer 200 runs, no via IR (the repository default profile). Dependencies: OpenZeppelin Contracts 5.1.0 (`Clones`, `Initializable`, `Ownable2Step`, `IERC2981`), OpenZeppelin Contracts Upgradeable 5.1.0 (`ERC721Upgradeable`, `ReentrancyGuardUpgradeable`, used for the initializer pattern only), Solady 0.1.26 (`SafeTransferLib`, `LibString`, `Base64`). Runtime size: TBD 19,008 bytes, renderer 5,887 bytes, factory 4,222 bytes, against the 24,576 byte limit.
+Build: solc 0.8.24, optimizer 200 runs, no via IR (the repository default profile). Dependencies: OpenZeppelin Contracts 5.1.0 (`Clones`, `Initializable`, `Ownable2Step`, `IERC2981`), OpenZeppelin Contracts Upgradeable 5.1.0 (`ERC721Upgradeable`, `ReentrancyGuardUpgradeable`, used for the initializer pattern only), Solady 0.1.26 (`SafeTransferLib`, `LibString`, `Base64`). Runtime size: TBD 19,375 bytes, renderer 5,887 bytes, factory 4,222 bytes, against the 24,576 byte limit.
 
 Deployment model: one shared `TBD` implementation, one shared `TBDRenderer` implementation, and one `TBDFactory`. Each project is a pair of EIP-1167 minimal proxy clones, created and initialized in one `create` call. A clone hard codes its implementation, so a project has no upgrade path. The factory owner can point the factory at a new implementation, which only projects created afterwards use.
 

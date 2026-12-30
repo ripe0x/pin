@@ -7,7 +7,7 @@
 set -euo pipefail
 
 cd "$(dirname "$0")/../.."
-for tool in anvil cast forge jq; do
+for tool in anvil cast forge jq git python3; do
   command -v "$tool" >/dev/null || { echo "missing $tool" >&2; exit 1; }
 done
 
@@ -100,5 +100,91 @@ eq "$(call "$FACTORY2" 'owner()(address)')" 0x70997970C51812dc3A010C7d01b50e0d17
 eq "$(call "$FACTORY2" 'feeBps()(uint16)')" 0 "no fee"
 eq "$(call "$FACTORY2" 'exitGrace()(uint64)')" 0 "no exit grace"
 eq "$(call "$FACTORY2" 'paused()(bool)')" true "creation paused with a separate owner"
+
+# Run both record writers on the same chain, then exercise the production Git
+# checks with a tracked local record and a local-only origin. Never touch main.
+(
+  root="$TMP/recovery"
+  mkdir -p "$root/contracts/script/env" "$root/contracts/src"
+  cp -R src/tbd src/surface "$root/contracts/src/"
+  cp foundry.toml "$RECORD" "$root/contracts/"
+  cp script/{DeployTBDFactory.s.sol,DeploySurfaceV2.s.sol,deploy.sh,deploy-tbd.sh,tbd-receipts.py} "$root/contracts/script/"
+  git show HEAD:./script/env/anvil.env >"$root/contracts/script/env/anvil.env"
+  git show HEAD:./script/env/tbd.env >"$root/contracts/script/env/tbd.env"
+  ln -s "$PWD/lib" "$root/contracts/lib"
+  git init -q -b main "$root"
+  git -C "$root" remote add origin "$root"
+  git -C "$root" config diff.relative true
+  # The disposable repository uses the existing checkout's author identity.
+  git -C "$root" config user.name "$(git log -1 --format=%an)"
+  git -C "$root" config user.email "$(git log -1 --format=%ae)"
+  cd "$root/contracts"
+  printf '/lib\n/cache/\n/out/\n/broadcast/\n' >.gitignore
+
+  tbd_fields() {
+    jq -Sc '{addresses: with_entries(select(.key | startswith("tbd"))),
+             hashes: .txHashes | with_entries(select(.key | startswith("tbd")))}' "$RECORD"
+  }
+  surface_fields() {
+    jq -Sc 'del(.txHashes.tbdFactory, .txHashes.tbdImplementation, .txHashes.tbdRendererImplementation,
+                .tbdFactory, .tbdImplementation, .tbdRendererImplementation, .tbdFactoryDeployBlock)' "$RECORD"
+  }
+  old_tbd="$(tbd_fields)"
+  bash script/deploy.sh anvil >"$TMP/surface.log"
+  eq "$(tbd_fields)" "$old_tbd" "Surface preserved TBD addresses and hashes"
+  surface="$(surface_fields)"
+  jq -e '.txHashes.launcherV2 | length == 66' "$RECORD" >/dev/null
+
+  echo 'REQUIRE_MAIN_BRANCH=1' >>script/env/anvil.env
+  echo 'Local test' >../README.md
+  git add -- ../README.md .gitignore foundry.toml src script "$RECORD"
+  git commit -qm 'Local deployment fixture'
+  journal=broadcast/DeployTBDFactory.s.sol/31337/tbd-in-flight.json
+  before="$(cast nonce "$DEPLOYER" --rpc-url "$RPC")"
+  rc=0
+  TBD_REHEARSAL_STOP_AFTER_RECORD=1 bash script/deploy-tbd.sh anvil >"$TMP/interrupted.log" 2>&1 || rc=$?
+  [ "$rc" = 9 ] || { cat "$TMP/interrupted.log" >&2; fail "expected stop after record replacement"; }
+  eq "$(surface_fields)" "$surface" "TBD preserved Surface addresses and hashes"
+  [ "$(tbd_fields)" != "$old_tbd" ] || fail "TBD did not update its own fields"
+  eq "$(jq -r .build.revision "$journal")" "$(git rev-parse HEAD)" "journal revision"
+  eq "$(jq '.build.artifactSha256 | length' "$journal")" 3 "journal artifact count"
+  cp "$RECORD" "$TMP/expected.json"
+  cp "$journal" "$TMP/journal.json"
+  refuse_resume() {
+    if bash script/deploy-tbd.sh anvil --resume >"$TMP/refusal.log" 2>&1; then fail "resume accepted $1"; fi
+    grep -q "$1" "$TMP/refusal.log" || { cat "$TMP/refusal.log" >&2; fail "expected refusal for $1"; }
+    [ -f "$journal" ] || fail "journal lost after refusal"
+  }
+
+  jq '.build.revision = "other"' "$TMP/journal.json" >"$journal"
+  refuse_resume 'Git revision'
+  jq 'del(.build)' "$TMP/journal.json" >"$journal"
+  refuse_resume 'not pinned'
+  cp "$TMP/journal.json" "$journal"
+  artifact=out/TBD.sol/TBD.json
+  cp "$artifact" "$TMP/artifact.json"
+  echo >>"$artifact"
+  refuse_resume 'deployment artifacts'
+  cp "$TMP/artifact.json" "$artifact"
+
+  echo >>../README.md
+  refuse_resume 'tracked files are dirty'
+  echo 'Local test' >../README.md
+  touch ../untracked
+  refuse_resume 'untracked files exist'
+  mv ../untracked "$TMP/untracked"
+  git add -- "$RECORD"
+  refuse_resume 'staged changes'
+  git restore --staged -- "$RECORD"
+  jq '.txHashes.launcherV2 = "changed"' "$TMP/expected.json" >"$RECORD"
+  refuse_resume 'modified record differs'
+  eq "$(jq -r .txHashes.launcherV2 "$RECORD")" changed "unrelated edit left intact"
+  cp "$TMP/expected.json" "$RECORD"
+  bash script/deploy-tbd.sh anvil --resume >"$TMP/recovered.log"
+  grep -q 'already written record matches exactly' "$TMP/recovered.log" || fail "missing reconciliation"
+  cmp -s "$RECORD" "$TMP/expected.json" || fail "resume rewrote record"
+  [ ! -e "$journal" ] && [ -f "${journal%.json}-$(jq -r .tbdFactory "$RECORD").json" ] || fail "journal not archived"
+  eq "$(cast nonce "$DEPLOYER" --rpc-url "$RPC")" "$((before + 3))" "recovery sent nothing"
+)
 
 echo "deploy-tbd-anvil: ok"

@@ -8,6 +8,7 @@ import {
 import {IERC165} from "openzeppelin-contracts/contracts/utils/introspection/IERC165.sol";
 import {IERC2981} from "openzeppelin-contracts/contracts/interfaces/IERC2981.sol";
 import {SafeTransferLib} from "solady/utils/SafeTransferLib.sol";
+import {Base64} from "solady/utils/Base64.sol";
 import {LibString} from "solady/utils/LibString.sol";
 
 import {ITBD} from "./interfaces/ITBD.sol";
@@ -706,19 +707,19 @@ contract TBD is ERC721Upgradeable, ReentrancyGuardUpgradeable, IERC2981, IERC721
         _requireOwned(tokenId);
         address r = renderer;
         if (r != address(0)) return ITBDRenderer(r).tokenURI(tokenId);
-        return string.concat(
-            'data:application/json;utf8,{"name":"',
-            LibString.escapeJSON(name()),
-            " #",
-            LibString.toString(tokenId),
-            '"}'
-        );
+        return _fallbackURI(string.concat(" #", LibString.toString(tokenId)));
     }
 
     function contractURI() external view returns (string memory) {
         address r = renderer;
         if (r != address(0)) return ITBDRenderer(r).contractURI();
-        return string.concat('data:application/json;utf8,{"name":"', LibString.escapeJSON(name()), '"}');
+        return _fallbackURI("");
+    }
+
+    function _fallbackURI(string memory suffix) private view returns (string memory) {
+        // A raw '#' starts a URI fragment, even in the token number.
+        bytes memory json = abi.encodePacked('{"name":"', LibString.escapeJSON(name()), suffix, '"}');
+        return string.concat("data:application/json;base64,", Base64.encode(json));
     }
 
     /// @inheritdoc IERC2981

@@ -1,4 +1,5 @@
 """Read-only chain checks for TBD deployments. Invoke from the contracts directory."""
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -26,8 +27,19 @@ def rpc(*args):
     return cast(*args, "--rpc-url", env["RPC_URL"])
 
 
+def artifact_path(name):
+    return Path(f"out/{name}.sol/{name}.json")
+
+
+def build_identity():
+    revision = subprocess.run(["git", "rev-parse", "--verify", "HEAD"], text=True, capture_output=True)
+    require(revision.returncode == 0, "cannot identify deployment revision")
+    hashes = {name: hashlib.sha256(artifact_path(name).read_bytes()).hexdigest() for name in names}
+    return {"chain": chain, "revision": revision.stdout.strip(), "artifactSha256": hashes}
+
+
 def artifact(name, field):
-    obj = json.loads(Path(f"out/{name}.sol/{name}.json").read_text())
+    obj = json.loads(artifact_path(name).read_text())
     return obj[field]["object"].lower()
 
 
@@ -52,14 +64,17 @@ def factory(mode):
     latest = int(rpc("nonce", sender))
     require(int(rpc("nonce", sender, "--block", "pending")) == latest, "pending deployer transaction")
     settings = [env["TBD_" + key] for key in ("FACTORY_OWNER", "FEE_RECIPIENT", "FEE_BPS", "EXIT_GRACE")]
+    identity = build_identity()
     if mode == "begin":
         require(not journal.exists(), "unresolved deployment, reconcile with --resume")
         folder.mkdir(parents=True, exist_ok=True)
         with journal.open("x") as f:
-            json.dump(dict(sender=sender, settings=settings, nonce=latest, multiplier=env["GAS_ESTIMATE_MULTIPLIER"]), f)
+            json.dump(dict(sender=sender, settings=settings, nonce=latest, build=identity,
+                           multiplier=env["GAS_ESTIMATE_MULTIPLIER"]), f)
         return
 
     saved = json.loads(journal.read_text())
+    require(saved.get("build") == identity, "chain, Git revision or deployment artifacts changed or not pinned")
     require(saved["sender"] == sender and saved["settings"] == settings, "signer or settings changed")
     require(env.get("GAS_ESTIMATE_MULTIPLIER", saved["multiplier"]) == saved["multiplier"],
             "gas multiplier changed")

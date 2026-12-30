@@ -45,7 +45,7 @@
 # record. A simulation has no receipts, so it can never produce a record.
 set -euo pipefail
 
-for tool in forge cast jq python3; do
+for tool in forge cast jq python3 git; do
   command -v "$tool" >/dev/null || { echo "refusing: $tool is not on PATH" >&2; exit 1; }
 done
 
@@ -130,6 +130,7 @@ ACTUAL_CHAIN_ID="$(cast chain-id --rpc-url "$RPC_URL")"
   { echo "refusing: RPC reports chain id $ACTUAL_CHAIN_ID, expected $CHAIN_ID" >&2; exit 1; }
 echo "  ok: chain id $ACTUAL_CHAIN_ID"
 
+CHECK_WRITTEN_RECORD=0
 if [ "${REQUIRE_MAIN_BRANCH:-0}" = "1" ]; then
   # A real broadcast refuses on any failure here. Under DRY_RUN=1 the same
   # checks run, but a failure only warns: nothing is broadcast.
@@ -146,11 +147,24 @@ if [ "${REQUIRE_MAIN_BRANCH:-0}" = "1" ]; then
   git fetch --quiet origin main
   [ "$(git rev-parse HEAD)" = "$(git rev-parse origin/main)" ] ||
     git_guard_fail "local main is not the fetched origin/main commit"
-  git diff --quiet && git diff --cached --quiet ||
-    git_guard_fail "tracked files are dirty; deployment commit is not exact"
-  [ -z "$(git ls-files --others --exclude-standard)" ] ||
-    git_guard_fail "untracked files exist; deployment commit is not exact"
-  [ "$DRY_RUN" = "1" ] || echo "  ok: clean, exact, fetched main"
+  git diff --no-relative --cached --quiet || git_guard_fail "staged changes exist"
+  UNTRACKED="$(git ls-files --others --exclude-standard -- :/)"
+  [ -z "$UNTRACKED" ] || git_guard_fail "untracked files exist; deployment commit is not exact"
+  if ! git diff --no-relative --quiet; then
+    # A crash after record replacement can leave one unstaged file. Only a
+    # fully mined run may reconcile it, without signing or rewriting it.
+    CHANGED="$(git diff --no-relative --name-only)"
+    SUMMARY="$(git diff --no-relative --summary)"
+    if [ "$RESUME_FLAG" = 1 ] && [ "$CHANGED" = "$(git rev-parse --show-prefix)$RECORD_FILE" ] &&
+       [ -z "$SUMMARY" ] && [ -f "$RECORD_FILE" ] && [ ! -L "$RECORD_FILE" ]; then
+      CHECK_WRITTEN_RECORD=1
+      echo "  note: only record reconciliation is allowed"
+    else
+      git_guard_fail "tracked files are dirty; deployment commit is not exact"
+    fi
+  elif [ "$DRY_RUN" != "1" ]; then
+    echo "  ok: clean, exact, fetched main"
+  fi
 fi
 
 if [ "$ENV_NAME" = "mainnet" ] && [ "$DRY_RUN" != "1" ]; then
@@ -214,11 +228,14 @@ if [ "$RESUME_FLAG" = 0 ]; then
   [ ! -e "$JOURNAL" ] || { echo "unresolved deployment, reconcile with --resume" >&2; exit 1; }
   DRY_FILE="broadcast/DeployTBDFactory.s.sol/${CHAIN_ID}/dry-run/run-latest.json"
   forge script script/DeployTBDFactory.s.sol --rpc-url "$RPC_URL" --sender "$DEPLOYER" >/dev/null
+  # Estimate the exact simulated creation. A second build via forge inspect
+  # can replace the artifacts between simulation and broadcast.
   if [ -n "${GAS_ESTIMATE_MULTIPLIER:-}" ]; then
     [[ "$GAS_ESTIMATE_MULTIPLIER" =~ ^[1-9][0-9]*$ ]] || { echo "invalid gas multiplier" >&2; exit 1; }
     echo "  gas: using supplied multiplier"
   elif [ -f "$DRY_FILE" ] &&
-    NODE_GAS="$(cast estimate --rpc-url "$RPC_URL" --from "$DEPLOYER" --create "$(forge inspect src/tbd/TBD.sol:TBD bytecode)" 2>/dev/null)"; then
+    CREATION="$(jq -er '.transactions[0] | select(.contractName == "TBD" and .transactionType == "CREATE") | .transaction.input' "$DRY_FILE")" &&
+    NODE_GAS="$(cast estimate --rpc-url "$RPC_URL" --from "$DEPLOYER" --create "$CREATION" 2>/dev/null)"; then
     LOCAL_GAS="$(cast to-dec "$(jq -r '.transactions[0].transaction.gas' "$DRY_FILE")")"
     GAS_ESTIMATE_MULTIPLIER="$(((NODE_GAS * 125 * 130 + LOCAL_GAS * 100 - 1) / (LOCAL_GAS * 100)))"
     [ "$GAS_ESTIMATE_MULTIPLIER" -ge 130 ] || GAS_ESTIMATE_MULTIPLIER=130
@@ -246,6 +263,7 @@ if [ "$ACTION" = record ]; then
     echo "  note: explorer verification outstanding after recovery. Verify all three contracts separately." >&2
   fi
 else
+  [ "$CHECK_WRITTEN_RECORD" = 0 ] || { echo "refusing to broadcast with a modified record" >&2; exit 1; }
   forge "${FORGE_ARGS[@]}"
   if [ "$ENV_NAME" = anvil ] && [ "${TBD_REHEARSAL_STOP_FACTORY:-}" = 1 ]; then
     echo "  note: stopped before recording"
@@ -321,9 +339,20 @@ echo "  ok: creation paused until the factory owner calls setPaused(false)"
 expect "factory.isProject(implementation)" "$(cast call "$FACTORY" 'isProject(address)(bool)' "$IMPL" --rpc-url "$RPC_URL")" false
 echo "  ok: on-chain settings match the deploy config (signer $SIGNER)"
 
-[ -f "$RECORD_FILE" ] || echo '{}' >"$RECORD_FILE"
-TMP_RECORD="$(mktemp)"
-jq --arg chainId "$CHAIN_ID" --arg block "$FIRST_BLOCK" \
+# Reconstruct from the committed pre-deployment record on a strict checkout.
+# Keep temporary output in the ignored journal directory, including on a crash.
+record_input() {
+  if [ "${REQUIRE_MAIN_BRANCH:-0}" = 1 ]; then
+    git show "HEAD:./$RECORD_FILE"
+  elif [ -f "$RECORD_FILE" ]; then
+    cat "$RECORD_FILE"
+  else
+    echo '{}'
+  fi
+}
+TMP_RECORD="$(mktemp "$JOURNAL.record.XXXXXX")"
+trap 'rm -f "$TMP_RECORD"' EXIT
+record_input | jq -e --arg chainId "$CHAIN_ID" --arg block "$FIRST_BLOCK" \
   --arg impl "$IMPL" --arg rimpl "$RIMPL" --arg factory "$FACTORY" \
   --arg implTx "$IMPL_TX" --arg rimplTx "$RIMPL_TX" --arg factoryTx "$FACTORY_TX" \
   '.chainId = ($chainId | tonumber)
@@ -332,8 +361,17 @@ jq --arg chainId "$CHAIN_ID" --arg block "$FIRST_BLOCK" \
    | .tbdFactory = $factory
    | .tbdFactoryDeployBlock = ($block | tonumber)
    | .txHashes = ((.txHashes // {}) + {tbdImplementation: $implTx, tbdRendererImplementation: $rimplTx, tbdFactory: $factoryTx})' \
-  "$RECORD_FILE" >"$TMP_RECORD"
-mv "$TMP_RECORD" "$RECORD_FILE"
+  >"$TMP_RECORD"
+if [ "$CHECK_WRITTEN_RECORD" = 1 ]; then
+  cmp -s "$TMP_RECORD" "$RECORD_FILE" || refuse "modified record differs from verified receipts and committed data"
+  echo "  ok: already written record matches exactly"
+else
+  mv "$TMP_RECORD" "$RECORD_FILE"
+fi
+if [ "$ENV_NAME" = anvil ] && [ "${TBD_REHEARSAL_STOP_AFTER_RECORD:-}" = 1 ]; then
+  echo "  note: stopped after recording"
+  exit 9
+fi
 echo "  ok: recorded 3 contracts from receipts, first block $FIRST_BLOCK"
 echo "  TBD implementation          $IMPL"
 echo "  TBDRenderer implementation  $RIMPL"

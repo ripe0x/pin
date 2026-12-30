@@ -56,7 +56,7 @@ contract TBDRendererTest is TBDBase {
         p.setRenderer(address(r2));
         assertEq(p.tokenURI(1), r2.tokenURI(1));
         p.setRenderer(address(0));
-        assertEq(p.tokenURI(1), 'data:application/json;utf8,{"name":"Future Work #1"}');
+        assertEq(p.tokenURI(1), _json('{"name":"Future Work #1"}'));
         vm.stopPrank();
     }
 
@@ -248,7 +248,7 @@ contract TBDRendererTest is TBDBase {
             )
         );
         assertEq(r2.contractURI(), _json('{"name":"the \\"work\\""}'));
-        assertEq(q.contractURI(), 'data:application/json;utf8,{"name":"the \\"work\\""}');
+        assertEq(q.contractURI(), _json('{"name":"the \\"work\\""}'));
     }
 
     function test_renderer_revertsForMissingToken() public {

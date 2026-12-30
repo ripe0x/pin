@@ -253,7 +253,7 @@ Every project created from one implementation has the same code hash, the 45 byt
 
 ## Artwork
 
-The token holds a renderer address. `tokenURI` and `contractURI` delegate to the renderer. With no renderer set, the token returns a minimal onchain name.
+The token holds a renderer address. `tokenURI` and `contractURI` delegate to the renderer. With no renderer set, both functions return Base64-encoded JSON data URLs. The collection name is preserved and each token name includes its number, for example `Future Work #1`.
 
 A renderer serves one token, stores that token's address itself, and takes only the id. The stock renderer shows a project card until the artist sets an artwork, then that artwork on every live copy. Name, id and early status are assembled onchain, so copies are numbered without per token files.
 
@@ -343,11 +343,13 @@ The first line simulates without broadcasting or writing a deployment record. Th
 
 The wrapper checks chain and signer, simulates and broadcasts sequentially. It measures creation gas against the selected node unless you supply an explicit percentage with `GAS_ESTIMATE_MULTIPLIER`. Failed measurement stops the deployment. It compares the three creation transactions with the build and constructor settings, reads the mined receipts, checks the deployed runtime bytes against the local artifacts, and reads the factory settings before writing the deployment record. `tbdFactoryDeployBlock` is the earliest of the three receipts. Use the factory receipt for the exact factory creation block. Explorer source verification is separate.
 
-**Recovery.** Keep the original `broadcast/DeployTBDFactory.s.sol/<chain-id>/` folder, including the in-flight journal and Forge run. Preserve the matching build artifacts in `contracts/out/` and Forge's local cache. Check the intended chain, signer, transaction hashes, nonces and receipts before resuming. Use the original settings and account with `bash contracts/script/deploy-tbd.sh sepolia --resume`. The wrapper stops on pending transactions, missing evidence or mismatches. If all three transactions mined, it verifies and records them without resending. If only a prefix mined, review the remaining unsigned calls before authorizing a resume. Resolve any ambiguity on chain before another attempt. Never clear the journal to force a retry. Check explorer verification independently after recovery.
+**Recovery.** Keep the original `broadcast/DeployTBDFactory.s.sol/<chain-id>/` folder, including the in-flight journal and Forge run. The journal pins the chain ID, Git revision and SHA-256 digest of each of the three compiled artifact files. Preserve those exact files in `contracts/out/` and Forge's local cache. A missing or mismatched build identity stops recovery. Earlier journals without this information require manual reconciliation. Check the intended chain, signer, transaction hashes, nonces and receipts before resuming. Use the original settings and account with `bash contracts/script/deploy-tbd.sh sepolia --resume`. The wrapper stops on pending transactions, missing evidence or mismatches. If all three transactions mined, it verifies and records them without resending. If only a prefix mined, review the remaining unsigned calls before authorizing a resume. Resolve any ambiguity on chain before another attempt. Never clear the journal to force a retry. Check explorer verification independently after recovery.
 
 Mainnet requires clean `main` equal to the fetched `origin/main`, the configured settings, a completed review and rehearsal, and separate authorization. Deployment and recovery both require `paused() == true` before recording the factory. Neither opens creation.
 
-Mainnet, only after the rehearsal and an independent review, from a clean `main`:
+If mainnet recording stops after writing `deployments.mainnet.json` but before archiving the journal, leave that file unstaged. The only permitted change is the exact record reconstructed from the committed version and all three verified creations. In this case `--resume` can only check the record and archive the journal. It cannot broadcast. Both Surface and TBD preserve the other protocol's deployment hashes.
+
+Run the mainnet deployment only after the rehearsal and an independent review, from a clean `main`.
 
 ```bash
 TBD_MAINNET_ACK="rehearsed and reviewed" DEPLOYER_ACCOUNT=ripe0x bash contracts/script/deploy-tbd.sh mainnet
