@@ -316,7 +316,8 @@ expect "factory.rendererImplementation()" "$(call "$FACTORY" 'rendererImplementa
 expect "factory.feeRecipient()" "$(call "$FACTORY" 'feeRecipient()(address)')" "$TBD_FEE_RECIPIENT"
 expect "factory.feeBps()" "$(call "$FACTORY" 'feeBps()(uint16)')" "$TBD_FEE_BPS"
 expect "factory.exitGrace()" "$(call "$FACTORY" 'exitGrace()(uint64)' | cut -d ' ' -f 1)" "$TBD_EXIT_GRACE"
-expect "factory.paused()" "$(call "$FACTORY" 'paused()(bool)')" false
+expect "factory.paused()" "$(call "$FACTORY" 'paused()(bool)')" true
+echo "  ok: creation paused until the factory owner calls setPaused(false)"
 expect "factory.isProject(implementation)" "$(cast call "$FACTORY" 'isProject(address)(bool)' "$IMPL" --rpc-url "$RPC_URL")" false
 echo "  ok: on-chain settings match the deploy config (signer $SIGNER)"
 

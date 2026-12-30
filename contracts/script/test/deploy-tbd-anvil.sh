@@ -89,7 +89,7 @@ eq "$(call "$FACTORY" 'rendererImplementation()(address)')" "$RIMPL" "renderer i
 eq "$(call "$FACTORY" 'feeRecipient()(address)')" "$FEE_TO" "fee recipient"
 eq "$(call "$FACTORY" 'feeBps()(uint16)')" 300 "fee"
 eq "$(call "$FACTORY" 'exitGrace()(uint64)')" 259200 "exit grace, three days"
-eq "$(call "$FACTORY" 'paused()(bool)')" false "not paused"
+eq "$(call "$FACTORY" 'paused()(bool)')" true "creation paused at deployment"
 
 # Settings from the shell reach the chain on a test network.
 TBD_FACTORY_OWNER=0x70997970C51812dc3A010C7d01b50e0d17dc79C8 TBD_FEE_BPS=0 TBD_EXIT_GRACE=0 \
@@ -99,5 +99,6 @@ FACTORY2="$(jq -r .tbdFactory "$RECORD")"
 eq "$(call "$FACTORY2" 'owner()(address)')" 0x70997970C51812dc3A010C7d01b50e0d17dc79C8 "owner from the shell"
 eq "$(call "$FACTORY2" 'feeBps()(uint16)')" 0 "no fee"
 eq "$(call "$FACTORY2" 'exitGrace()(uint64)')" 0 "no exit grace"
+eq "$(call "$FACTORY2" 'paused()(bool)')" true "creation paused with a separate owner"
 
 echo "deploy-tbd-anvil: ok"

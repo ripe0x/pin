@@ -22,18 +22,23 @@ contract TBDV2 is TBD {
 
 /// @dev The factory: creation, discovery, the fee, and above all that
 ///      nothing the owner can do reaches a project that already exists.
-contract TBDFactoryTest is TBDBase {
+abstract contract TBDFactoryBase is TBDBase {
     TBDFactory internal factory;
     TBD internal impl;
     TBDRenderer internal rImpl;
     address internal owner = makeAddr("factory owner");
     address internal creator = makeAddr("creator");
 
-    function setUp() public {
+    function setUp() public virtual {
         vm.warp(1_700_000_000);
         impl = new TBD();
         rImpl = new TBDRenderer();
         factory = new TBDFactory(owner, address(impl), address(rImpl), feeTo, 300, GRACE);
+    }
+
+    function _open(TBDFactory target) internal {
+        vm.prank(owner);
+        target.setPaused(false);
     }
 
     function _create(ITBD.Terms memory t) internal returns (TBD p, TBDRenderer r) {
@@ -42,9 +47,9 @@ contract TBDFactoryTest is TBDBase {
         p = TBD(p_);
         r = TBDRenderer(r_);
     }
+}
 
-    // ── construction ────────────────────────────────────────────────────────
-
+contract TBDFactoryLaunchTest is TBDFactoryBase {
     function test_constructor_storesItsSettings() public view {
         assertEq(factory.owner(), owner);
         assertEq(factory.implementation(), address(impl));
@@ -52,7 +57,7 @@ contract TBDFactoryTest is TBDBase {
         assertEq(factory.feeRecipient(), feeTo);
         assertEq(factory.feeBps(), 300);
         assertEq(factory.MAX_FEE_BPS(), 1000);
-        assertFalse(factory.paused());
+        assertTrue(factory.paused());
         assertEq(factory.projectCount(), 0);
     }
 
@@ -65,7 +70,35 @@ contract TBDFactoryTest is TBDBase {
         emit TBDFactory.FeeSet(feeTo, 300);
         vm.expectEmit();
         emit TBDFactory.ExitGraceSet(GRACE);
+        vm.expectEmit();
+        emit TBDFactory.PausedSet(true);
         new TBDFactory(owner, address(impl), address(rImpl), feeTo, 300, GRACE);
+    }
+
+    function test_constructor_blocksEveryoneUntilOwnerOpensCreation() public {
+        ITBD.Terms memory t = _terms(300);
+        address predicted = factory.predict(creator);
+        vm.prank(creator);
+        vm.expectRevert(TBDFactory.FactoryPaused.selector);
+        factory.create(t);
+        vm.prank(owner);
+        vm.expectRevert(TBDFactory.FactoryPaused.selector);
+        factory.create(t);
+        assertEq(factory.projectCount(), 0);
+        assertEq(factory.createNonce(creator), 0);
+        assertEq(factory.createNonce(owner), 0);
+
+        vm.prank(creator);
+        vm.expectRevert(abi.encodeWithSelector(Ownable.OwnableUnauthorizedAccount.selector, creator));
+        factory.setPaused(false);
+        assertTrue(factory.paused());
+
+        vm.expectEmit();
+        emit TBDFactory.PausedSet(false);
+        _open(factory);
+        (TBD project,) = _create(t);
+        assertEq(address(project), predicted);
+        assertEq(factory.projectCount(), 1);
     }
 
     function test_constructor_rejectsBadSettings() public {
@@ -87,6 +120,7 @@ contract TBDFactoryTest is TBDBase {
     function test_constructor_allowsNoExitGrace() public {
         TBDFactory instant = new TBDFactory(owner, address(impl), address(rImpl), feeTo, 300, 0);
         assertEq(instant.exitGrace(), 0);
+        _open(instant);
         ITBD.Terms memory t = _terms(300);
         t.exitGrace = 0;
         vm.prank(creator);
@@ -97,10 +131,18 @@ contract TBDFactoryTest is TBDBase {
     function test_constructor_allowsNoFee() public {
         TBDFactory free = new TBDFactory(owner, address(impl), address(rImpl), address(0), 0, GRACE);
         assertEq(free.feeBps(), 0);
+        _open(free);
         vm.prank(creator);
         (address p_,) = free.create(_terms(0));
         assertEq(TBD(p_).feeBps(), 0);
         assertEq(TBD(p_).feePerToken(), 0);
+    }
+}
+
+contract TBDFactoryTest is TBDFactoryBase {
+    function setUp() public override {
+        super.setUp();
+        _open(factory);
     }
 
     // ── create ──────────────────────────────────────────────────────────────

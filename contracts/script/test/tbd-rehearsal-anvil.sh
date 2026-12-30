@@ -87,6 +87,9 @@ rehearse() {
   [ "$(jq -r .tbdFactory "$RECORD")" != null ] || fail "the factory step left no deploy record"
   step grace
   done_ok grace
+  if bash script/tbd-sepolia-rehearsal.sh create >"$OUT/paused.out" 2>&1; then fail "create skipped unpause"; fi
+  grep -q "run the 'unpause' step first" "$OUT/paused.out" || fail "missing unpause instruction"
+  broken_then_step unpause 1
   if [ "$grace" = 0 ]; then
     TBD_REHEARSAL_STOP_CREATE=create-a bash script/tbd-sepolia-rehearsal.sh create >"$OUT/interrupted" 2>&1 && fail "expected project interruption"
     [ "$?" = 9 ] || { cat "$OUT/interrupted"; fail "unexpected project interruption"; }

@@ -10,6 +10,7 @@
 #   fund       the owner sends test ETH to the creator, who passes it on
 #   factory    deploy the factory through script/deploy-tbd.sh with the mainnet settings
 #   grace      the owner sets the exit grace for the projects below
+#   unpause    the owner opens creation to everyone
 #   create     the creator creates two projects for the artist: one to fund, one to fail
 #   activate   the artist activates both and names the payout
 #   mint       early copies, one of them bought for someone else
@@ -312,7 +313,7 @@ case "$STEP" in
     eq "$(call "$FACTORY" 'feeRecipient()(address)')" "$FEE_TO" "fee recipient"
     eq "$(call "$FACTORY" 'feeBps()(uint16)')" 300 "fee 3%"
     first_time eq "$(call "$FACTORY" 'exitGrace()(uint64)')" "$LAUNCH_GRACE" "exit grace three days, the launch value"
-    eq "$(call "$FACTORY" 'paused()(bool)')" false "not paused"
+    eq "$(call "$FACTORY" 'paused()(bool)')" true "creation paused at deployment"
     eq "$(call "$FACTORY" 'isProject(address)(bool)' "$IMPL")" false "the implementation is not a project"
     refused "$OWNER" "$IMPL" 'activate(address)' "$OWNER"
     finish
@@ -331,6 +332,25 @@ case "$STEP" in
     finish
     ;;
 
+  unpause)
+    once
+    FACTORY="$(need FACTORY factory)"
+    need DONE_grace grace >/dev/null
+    if [ -z "$REPLAY" ]; then
+      eq "$(call "$FACTORY" 'paused()(bool)')" true "creation still paused"
+      eq "$(call "$FACTORY" 'projectCount()(uint256)')" 0 "no projects before first opening"
+    fi
+    refused "$(addr creator)" "$FACTORY" 'setPaused(bool)' false
+    send_owner "$FACTORY" 'setPaused(bool)' false
+    jq -e --arg factory "$FACTORY" --arg topic "$(cast keccak 'PausedSet(bool)')" \
+      --arg data "$(cast abi-encode 'f(bool)' false)" '
+        any(.logs[]; (.address | ascii_downcase) == ($factory | ascii_downcase)
+            and .topics == [$topic] and .data == $data)' <<<"$RECEIPT" >/dev/null ||
+      fail "missing PausedSet(false) from the factory"
+    eq "$(call "$FACTORY" 'paused()(bool)')" false "owner opened creation to everyone"
+    finish
+    ;;
+
   create)
     once
     FACTORY="$(need FACTORY factory)"
@@ -338,7 +358,7 @@ case "$STEP" in
     ARTIST="$(addr artist)"
     GAS_MULT="${GAS_ESTIMATE_MULTIPLIER:-$(get GAS_MULT)}"
     [ -n "$GAS_MULT" ] || GAS_MULT=130
-    need DONE_grace grace >/dev/null
+    need DONE_unpause unpause >/dev/null
     export TBD_MAX_PER_ADDRESS=0 TBD_WINDOW_START=0 TBD_PUBLIC_ALLOTMENT=0
     wallet_args creator
     create() {
@@ -575,7 +595,13 @@ case "$STEP" in
     eq "$(call "$FACTORY" 'paused()(bool)')" true "paused"
     send_owner "$FACTORY" 'setPaused(bool)' false
     eq "$(call "$FACTORY" 'paused()(bool)')" false "resumed"
-    eq "$(call "$FACTORY" 'projectCount()(uint256)')" 2 "two projects, both untouched"
+    # Other creators can use the factory once it opens. Check the two
+    # rehearsal projects by address, independent of other callers.
+    eq "$(call "$FACTORY" 'isProject(address)(bool)' "$TOKEN")" true "funded project still registered"
+    eq "$(call "$FACTORY" 'isProject(address)(bool)' "$(need TOKEN_B create)")" true "second project still registered"
+    if [ "$CHAIN" = 31337 ]; then
+      eq "$(call "$FACTORY" 'projectCount()(uint256)')" 2 "two projects on the private node"
+    fi
     finish
     ;;
 

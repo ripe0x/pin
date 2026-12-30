@@ -13,7 +13,8 @@ import {ITBD} from "./interfaces/ITBD.sol";
 ///         projects are PND's. One call clones the token and its stock
 ///         renderer, sets every term, wires the two together and announces
 ///         the project. Nothing can be minted until the named artist
-///         activates it.
+///         activates it. Creation starts paused until the owner calls
+///         setPaused(false).
 ///
 ///         The owner chooses four things for projects created from now on:
 ///         the implementation they are cloned from, the fee, how long
@@ -87,6 +88,8 @@ contract TBDFactory is Ownable2Step {
         _setRendererImplementation(rendererImplementation_);
         _setFee(feeRecipient_, feeBps_);
         _setExitGrace(exitGrace_);
+        paused = true;
+        emit PausedSet(true);
     }
 
     // ─────────────────────────────────────────────────────────────────────────

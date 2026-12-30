@@ -208,6 +208,10 @@ from `script/env/tbd.env` (owner, fee recipient, fee, exit grace). It writes
 `tbdImplementation`, `tbdRendererImplementation`, `tbdFactory` and
 `tbdFactoryDeployBlock` into the deploy record from on-chain receipts.
 
+The factory deploys paused. Both deployment and recovery verify this state.
+After verification, the factory owner opens creation to everyone in a separate
+`setPaused(false)` transaction. The Sepolia rehearsal calls this step `unpause`.
+
 ```bash
 DRY_RUN=1 script/deploy-tbd.sh sepolia
 DEPLOYER_ACCOUNT=ripe0x script/deploy-tbd.sh sepolia

@@ -12,14 +12,12 @@ import {TBDBase} from "./TBDBase.sol";
 /// @dev Both deploy scripts, including the real environment parsing path.
 ///      `vm.setEnv` is process wide and tests run in parallel, so every test
 ///      here reads its own variable prefix. The CLI always uses `TBD_`.
-contract TBDDeployTest is TBDBase {
-    DeployTBD internal script;
+abstract contract TBDDeployBase is TBDBase {
     DeployTBDFactory internal factoryScript;
     TBDFactory internal factory;
     address internal factoryOwner = makeAddr("factoryOwner");
 
-    function setUp() public {
-        script = new DeployTBD();
+    function setUp() public virtual {
         factoryScript = new DeployTBDFactory();
         // The factory itself goes out through its own script, at a 3% fee.
         factory =
@@ -28,6 +26,17 @@ contract TBDDeployTest is TBDBase {
 
     function _set(string memory prefix, string memory name, string memory value) internal {
         vm.setEnv(string.concat(prefix, name), value);
+    }
+}
+
+contract TBDDeployTest is TBDDeployBase {
+    DeployTBD internal script;
+
+    function setUp() public override {
+        super.setUp();
+        script = new DeployTBD();
+        vm.prank(factoryOwner);
+        factory.setPaused(false);
     }
 
     /// @dev Only the variables the script requires.
@@ -462,15 +471,15 @@ contract TBDDeployTest is TBDBase {
     function _copy(ITBD.Terms memory t) internal pure returns (ITBD.Terms memory c) {
         c = abi.decode(abi.encode(t), (ITBD.Terms));
     }
+}
 
-    // ── the factory's own script ────────────────────────────────────────────
-
+contract TBDFactoryDeployTest is TBDDeployBase {
     function test_factoryScript_deploysWhatWasAsked() public view {
         assertEq(factory.owner(), factoryOwner);
         assertEq(factory.feeRecipient(), feeTo);
         assertEq(factory.feeBps(), 300);
         assertEq(factory.exitGrace(), 3 days);
-        assertFalse(factory.paused());
+        assertTrue(factory.paused());
         assertGt(factory.implementation().code.length, 0);
         assertGt(factory.rendererImplementation().code.length, 0);
         assertEq(factory.projectCount(), 0);
@@ -567,7 +576,7 @@ contract TBDDeployTest is TBDBase {
         _expectFactoryMismatch(impl, rend, DeployTBDFactory.Config(factoryOwner, feeTo, 300, 3 days + 1), "exitGrace");
 
         vm.prank(factoryOwner);
-        factory.setPaused(true);
+        factory.setPaused(false);
         _expectFactoryMismatch(impl, rend, DeployTBDFactory.Config(factoryOwner, feeTo, 300, 3 days), "paused");
     }
 

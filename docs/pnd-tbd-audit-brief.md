@@ -17,7 +17,7 @@ Before real funds, see [Before mainnet](#before-mainnet).
 | File | Lines | nSLOC |
 | --- | --- | --- |
 | `contracts/src/tbd/TBD.sol` | 763 | 435 |
-| `contracts/src/tbd/TBDFactory.sol` | 197 | 109 |
+| `contracts/src/tbd/TBDFactory.sol` | 200 | 111 |
 | `contracts/src/tbd/TBDRenderer.sol` | 160 | 99 |
 | `contracts/src/tbd/interfaces/ITBD.sol` | 120 | 81 |
 | `contracts/src/tbd/interfaces/ITBDRenderer.sol` | 11 | 5 |
@@ -47,7 +47,7 @@ What changed in this revision: `Terms` lost its `payout` field and `activate` ga
 | Anyone | `mint`, `remint`, `mintPublic` and their recipient forms, `finalize`, `claim` (pays the payout address), `claimFee` (pays the fee recipient) | Redirect any payout. Mint a copy to someone without paying its full price. Refund a copy they do not own |
 | Fee recipient | Receive the fee: a fixed share of every primary sale, early, remint and public, at most 10% | Anything else. A project's recipient and rate are fixed when it is created |
 
-Roles can overlap. A project has no administrative pause, rescue or upgrade. The factory starts open and can pause creation only. Even an inactive project created before a pause can later activate and accept funds. A limit on one project leaves the others unrestricted.
+Roles can overlap. A project has no administrative pause, rescue or upgrade. The factory deploys paused and emits `PausedSet(true)`. Creation is blocked for everyone until the owner calls `setPaused(false)`. Subsequent pauses affect new creation only. Even an inactive project created before a pause can later activate and accept funds. A limit on one project leaves the others unrestricted.
 
 ## The factory and the upgrade path
 
@@ -337,7 +337,7 @@ Before real funds, record the results of the following checks against the propos
 
 1. Rehearse the deployment on a current fork. Check the signer, settings, creation gas, receipts and runtime bytes.
 2. Run the complete Sepolia rehearsal with separate wallets for the owner, creator, artist, payout, fee recipient and two collectors. Use the three-day launch grace. Record the paid exit and the final balances.
-3. Complete an independent review of the release candidate and resolve the factory rollout decision with the owner.
+3. Complete an independent review of the release candidate. Verify that the deployment leaves creation paused and that only the owner can open it.
 
 Settled by the owner on December 28, 2026: the factory owner is `0xcb43078c32423f5348cab5885911c3b5fae217f9` (ripe0x.eth), a single address with no timelock. The fee recipient is `0xea194A186EBe76A84E2B2027f5f23F81939c05AD`. The fee is 3%.
 
@@ -345,6 +345,6 @@ No live deployment has been made or requested.
 
 ## Decisions still open for the owner
 
-The factory rollout and limits for an initial campaign remain a separate decision. The checks above do not establish a cap across projects or supply authorization for a pilot.
+The owner decides when to open creation to everyone and what limits to use for an initial campaign. The checks above do not establish a cap across projects or supply authorization for a pilot.
 
 The project records a three-day grace for launch, with a 30-day cap and no floor agreed on December 29, 2026. Both the factory and the current implementation enforce the grace and fee caps. Owner changes to factory settings affect future projects only.

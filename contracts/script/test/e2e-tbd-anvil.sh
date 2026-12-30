@@ -120,6 +120,15 @@ deploy() {
 }
 NONCE="$(cast nonce "$DEPLOYER" --rpc-url "$RPC")"
 
+# Deployment and opening creation are separate owner decisions.
+eq "$(call "$FACTORY" 'paused()(bool)')" true "factory starts paused"
+if deploy >"$TMP/paused.log" 2>&1; then fail "created a project before opening"; fi
+eq "$(cast nonce "$DEPLOYER" --rpc-url "$RPC")" "$NONCE" "paused creation sent nothing"
+eq "$(call "$FACTORY" 'projectCount()(uint256)')" 0 "no projects before opening"
+reverts_as "$PND_DEPLOYER" "$FACTORY" 'setPaused(bool)' false
+send_as "$FACTORY_OWNER" "$FACTORY" 'setPaused(bool)' false
+eq "$(call "$FACTORY" 'paused()(bool)')" false "owner opened creation"
+
 # Bad input fails closed: nothing is sent. 69536 bps would wrap to 4000 if
 # the script cut it down to sixteen bits. A zero stream, a public floor
 # under the early price and a missing stream length are refused too.

@@ -9,7 +9,7 @@ import {TBDRenderer} from "../src/tbd/TBDRenderer.sol";
 
 /// @notice One time setup: deploys the TBD token implementation, the
 ///         stock renderer implementation and the factory that clones them.
-///         Projects are then created with `DeployTBD.s.sol`.
+///         Creation stays paused until the owner calls `setPaused(false)`.
 ///
 /// @dev    Required, with no defaults, because each is an owner decision:
 ///         TBD_FACTORY_OWNER, TBD_FEE_RECIPIENT, TBD_FEE_BPS, TBD_EXIT_GRACE
@@ -84,7 +84,7 @@ contract DeployTBDFactory is Script {
         _same("feeRecipient", factory.feeRecipient() == c.feeRecipient);
         _same("feeBps", factory.feeBps() == c.feeBps);
         _same("exitGrace", factory.exitGrace() == c.exitGrace);
-        _same("paused", !factory.paused());
+        _same("paused", factory.paused());
     }
 
     function _same(string memory name, bool ok) internal pure {

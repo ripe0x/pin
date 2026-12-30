@@ -292,7 +292,7 @@ Notes keep working after both locks.
 
 ## The factory
 
-The factory starts open. Pausing stops future creation only. A project created earlier can still activate and accept funds. A cap on one project leaves other projects unrestricted.
+The factory starts paused. No one, including the owner, can create a project until the owner calls `setPaused(false)`. Creation then opens to everyone. Pausing again stops future creation only. A project created earlier can still activate and accept funds. A cap on one project leaves other projects unrestricted.
 
 1. **Creates projects.** `create(terms)` clones the token and its stock renderer, sets every term, wires the two together, and emits `ProjectCreated(project, artist, creator, renderer, implementation)`. Anyone can call it for any artist. The caller gets no role and cannot set the payout. The project stays inactive until the artist calls `activate(payout)`
 2. **Records provenance.** `isProject(address)` and `implementationOf(address)` identify projects created by this factory and the code each uses. An indexer can discover them from `ProjectCreated`
@@ -345,7 +345,7 @@ The wrapper checks chain and signer, simulates and broadcasts sequentially. It m
 
 **Recovery.** Keep the original `broadcast/DeployTBDFactory.s.sol/<chain-id>/` folder, including the in-flight journal and Forge run. Preserve the matching build artifacts in `contracts/out/` and Forge's local cache. Check the intended chain, signer, transaction hashes, nonces and receipts before resuming. Use the original settings and account with `bash contracts/script/deploy-tbd.sh sepolia --resume`. The wrapper stops on pending transactions, missing evidence or mismatches. If all three transactions mined, it verifies and records them without resending. If only a prefix mined, review the remaining unsigned calls before authorizing a resume. Resolve any ambiguity on chain before another attempt. Never clear the journal to force a retry. Check explorer verification independently after recovery.
 
-Mainnet requires clean `main` equal to the fetched `origin/main`, the configured settings, a completed review and rehearsal, and separate authorization. The current factory starts open to everyone. Pausing affects future creations only. Resolve the scope of any pilot before deployment.
+Mainnet requires clean `main` equal to the fetched `origin/main`, the configured settings, a completed review and rehearsal, and separate authorization. Deployment and recovery both require `paused() == true` before recording the factory. Neither opens creation.
 
 Mainnet, only after the rehearsal and an independent review, from a clean `main`:
 
@@ -354,6 +354,10 @@ TBD_MAINNET_ACK="rehearsed and reviewed" DEPLOYER_ACCOUNT=ripe0x bash contracts/
 ```
 
 The token implementation is about 19 KB. Keep the real creation gas estimates, limits and mined costs from Sepolia. Anvil cannot establish inclusion or cost on a public chain.
+
+### Opening creation
+
+Check the deployment record, chain, factory address, implementations, owner, fee and grace. Confirm `paused() == true` and `projectCount() == 0` before the first opening. When ready to accept public projects, the factory owner signs a separate `setPaused(false)` transaction with zero ETH. Verify the receipt, the factory's `PausedSet(false)` event and `paused() == false` before creating a project. The owner can pause new creation again with `setPaused(true)`. Existing projects continue independently.
 
 ### The Sepolia rehearsal
 
@@ -370,6 +374,7 @@ bash contracts/script/tbd-sepolia-rehearsal.sh wallets
 bash contracts/script/tbd-sepolia-rehearsal.sh fund
 bash contracts/script/tbd-sepolia-rehearsal.sh factory
 bash contracts/script/tbd-sepolia-rehearsal.sh grace
+bash contracts/script/tbd-sepolia-rehearsal.sh unpause
 bash contracts/script/tbd-sepolia-rehearsal.sh create
 bash contracts/script/tbd-sepolia-rehearsal.sh activate
 bash contracts/script/tbd-sepolia-rehearsal.sh mint
@@ -386,14 +391,15 @@ bash contracts/script/tbd-sepolia-rehearsal.sh sweep
 | --- | --- |
 | `wallets` | Checks seven distinct addresses, including the owner and fee recipient |
 | `fund` | Estimates the test ETH needed and funds the participants |
-| `factory` | Deploys and verifies the factory through the wrapper |
+| `factory` | Deploys the factory and verifies that creation is paused |
 | `grace` | Records the stream and grace for both projects and sets the factory grace |
+| `unpause` | Confirms zero projects and rejects a non-owner opening. The owner signs `setPaused(false)`. The script checks the event and the new state |
 | `create` | Checks two mined creation events, all three shared runtimes, both proxy targets per project, renderer wiring, terms and inactivity |
 | `activate`, `mint` | The artist names the payout. The first project sells out. The second receives one purchase |
 | `finalize`, `stream` | Settlement, advance, paid exit and burn, remint and publication |
 | `complete` | Tests the earlier of natural expiry and completion plus grace. For positive grace a second collector exits copy 4 for the remaining value |
 | `after` | Verifies expiry, final claims, public repricing, zero-value burn, both locks and zero project balance |
-| `settings` | Restores the launch grace, checks existing terms, pauses and resumes creation |
+| `settings` | Restores the launch grace, checks existing terms, pauses and resumes creation, then verifies both projects by address |
 | `failed` | Checks a full refund with zero fee after the second window ends |
 | `sweep` | Returns surplus test ETH after both projects settle, reserving the starting balances and estimated gas |
 
@@ -408,6 +414,8 @@ For alternative runs, set `TBD_REHEARSAL_STREAM` and `TBD_REHEARSAL_GRACE` in se
 | 3 days | 3 days | With time elapsed before completion, the original end comes first |
 
 ### Per project
+
+Confirm that the factory owner has opened creation before running the project script.
 
 ```bash
 cd contracts

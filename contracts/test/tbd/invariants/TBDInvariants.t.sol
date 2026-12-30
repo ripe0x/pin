@@ -43,6 +43,7 @@ abstract contract TBDInvariantsBase is StdInvariant, TBDBase {
             TBDFactory factory = new TBDFactory(
                 address(this), address(new TBD()), address(new TBDRenderer()), t.feeRecipient, t.feeBps, t.exitGrace
             );
+            factory.setPaused(false);
             (address project,) = factory.create(t);
             p = TBD(project);
         } else {
