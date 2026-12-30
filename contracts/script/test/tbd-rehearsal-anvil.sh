@@ -25,7 +25,7 @@ trap cleanup EXIT
 fail() { echo "rehearsal-anvil: $*" >&2; exit 1; }
 
 if cast chain-id --rpc-url "$RPC" >/dev/null 2>&1; then fail "port $PORT already has an RPC server"; fi
-anvil --host 127.0.0.1 --port "$PORT" --chain-id 31337 --silent >"$TMP/anvil.log" 2>&1 &
+anvil --host 127.0.0.1 --port "$PORT" --chain-id 31337 --accounts 2 --silent >"$TMP/anvil.log" 2>&1 &
 ANVIL_PID=$!
 for _ in $(seq 1 40); do
   kill -0 "$ANVIL_PID" 2>/dev/null || fail 'Anvil exited before becoming ready'
@@ -33,10 +33,11 @@ for _ in $(seq 1 40); do
   sleep 0.25
 done
 
-# The owner is the node's first account, unlocked, the way the local deploy
-# target signs. Five other disposable accounts take the remaining roles.
+# The first account owns, creates and activates. Only the second collects.
 OWNER=0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266
 RECORD=deployments.anvil.json
+COLLECTOR="$(cast rpc eth_accounts --rpc-url "$RPC" | jq -er 'select(length == 2) | .[1]')"
+COLLECTOR="$(cast to-check-sum-address "$COLLECTOR")"
 
 export TBD_REHEARSAL_RPC="$RPC" TBD_REHEARSAL_OWNER_ADDRESS="$OWNER" TBD_REHEARSAL_OWNER_UNLOCKED=1
 OUT="$TMP"
@@ -50,6 +51,10 @@ broken_then_step() {
     fail "step $1 did not stop at transaction $2"
   fi
   grep -q "stopped after transaction $2" "$OUT/$1.broken.out" || { cat "$OUT/$1.broken.out" >&2; fail "step $1 stopped for another reason"; }
+  if [ "$1" = complete ]; then
+    if bash script/tbd-sepolia-rehearsal.sh after >"$OUT/partial.out" 2>&1; then fail "after skipped incomplete exit"; fi
+    grep -q "run the 'complete' step first" "$OUT/partial.out" || fail "wrong incomplete exit error"
+  fi
   step "$1"
   grep -q "already sent, checking again" "$OUT/$1.out" || fail "step $1 sent a transaction twice"
   done_ok "$1"
@@ -99,6 +104,25 @@ attach_existing() {
   cmp "$RECORD" "$OUT/original.json" || fail "attachment modified the record"
 }
 
+# Check the actual transaction senders, not just the role labels in state.
+check_signers() {
+  python3 - "$TBD_REHEARSAL_DIR/tx" "$OWNER" "$COLLECTOR" <<'PYTHON'
+import json, sys
+from pathlib import Path
+owner, collector = (a.lower() for a in sys.argv[2:])
+receipts = {p.stem: json.loads(p.read_text()) for p in Path(sys.argv[1]).glob('*.json')}
+assert {r['from'].lower() for r in receipts.values()} == {owner, collector}
+for name in ('fund-1', 'grace-1', 'unpause-1', 'activate-1', 'activate-2', 'mint-2',
+             'stream-4', 'stream-5', 'complete-1', 'after-6', 'settings-2'):
+    assert receipts[name]['from'].lower() == owner, name
+for name in ('mint-1', 'mint-3', 'mint-4', 'finalize-2', 'stream-1', 'stream-2',
+             'stream-3', 'after-1', 'after-7', 'failed-2', 'sweep-1'):
+    assert receipts[name]['from'].lower() == collector, name
+assert receipts['fund-1']['to'].lower() == collector and 'fund-2' not in receipts
+assert receipts['sweep-1']['to'].lower() == owner and 'sweep-2' not in receipts
+PYTHON
+}
+
 # Confirm both possible deadlines using separate campaigns.
 rehearse() {
   local grace="$1" stream="$2"
@@ -127,9 +151,23 @@ rehearse() {
     [ "$eq_nonce" = "$((before+3))" ] || fail "duplicate factory deployment"
   fi
   [ "$(jq -r .tbdFactory "$RECORD")" != null ] || fail "the factory step left no deploy record"
+  if bash script/tbd-sepolia-rehearsal.sh fund >"$OUT/no-wallets.out" 2>&1; then fail "fund ran without wallets"; fi
+  grep -q "run the 'wallets' step first" "$OUT/no-wallets.out" || fail "fund skipped the signer check"
+  local initial owner_nonce
+  initial="$(cast balance "$COLLECTOR" --rpc-url "$RPC")"
   step wallets
   done_ok wallets
-  broken_then_step fund 2
+  grep -Fxq "COLLECTOR=$COLLECTOR" "$TBD_REHEARSAL_DIR/state" || fail "wrong collector"
+  cp -R "$TBD_REHEARSAL_DIR" "$OUT/low-budget"
+  if TBD_REHEARSAL_DIR="$OUT/low-budget" TBD_REHEARSAL_FUND=6000000000000000 bash script/tbd-sepolia-rehearsal.sh fund >"$OUT/low.out" 2>&1; then
+    fail "accepted a budget with no gas allowance"
+  fi
+  grep -q "allow for purchases and gas" "$OUT/low.out" || fail "wrong allowance error"
+  owner_nonce="$(cast nonce "$OWNER" --rpc-url "$RPC")"
+  broken_then_step fund 1
+  [ "$(cast nonce "$OWNER" --rpc-url "$RPC")" = "$((owner_nonce+1))" ] || fail "duplicate collector funding"
+  TBD_REHEARSAL_FORCE=1 step wallets
+  grep -Fxq "INITIAL_COLLECTOR=$initial" "$TBD_REHEARSAL_DIR/state" || fail "lost initial balance"
   step grace
   done_ok grace
   if bash script/tbd-sepolia-rehearsal.sh create >"$OUT/paused.out" 2>&1; then fail "create skipped unpause"; fi
@@ -184,13 +222,17 @@ rehearse() {
     forward 1801
   fi
   broken_then_step failed 1
+  # An unrelated deposit while the rehearsal is running must stay put.
+  cast send "$COLLECTOR" --unlocked --from "$OWNER" --value 1000000000000000 --rpc-url "$RPC" >/dev/null
+  local receipt="$TBD_REHEARSAL_DIR/tx/mint-1.json"
+  mv "$receipt" "$OUT/held-receipt"
+  if bash script/tbd-sepolia-rehearsal.sh sweep >"$OUT/missing.out" 2>&1; then fail "sweep ignored missing gas"; fi
+  grep -q 'incomplete collector receipts' "$OUT/missing.out" || fail "wrong missing receipt error"
+  mv "$OUT/held-receipt" "$receipt"
   broken_then_step sweep 1
   [ "$(cast call "$factory" 'paused()(bool)' --rpc-url "$RPC")" = true ] || fail "rehearsal ended open"
-  for w in creator artist payout collector1 collector2; do
-    address="$(grep "^wallet_$w=" "$TBD_REHEARSAL_DIR/state" | cut -d= -f2)"
-    initial="$(grep "^initial_$w=" "$TBD_REHEARSAL_DIR/state" | cut -d= -f2)"
-    python3 -c "assert $(cast balance "$address" --rpc-url "$RPC") >= $initial"
-  done
+  python3 -c "assert $(cast balance "$COLLECTOR" --rpc-url "$RPC") >= $initial + 1000000000000000"
+  check_signers
   step status
   grep -q "project state: 6" "$OUT/status.out" || fail "status does not show the project ended"
   if grep -q "FAILED" "$TBD_REHEARSAL_DIR/log.txt"; then fail "the log records a failure"; fi
@@ -198,6 +240,15 @@ rehearse() {
 }
 
 CHECKS=0
+if TBD_REHEARSAL_DIR="$TMP/collision" TBD_REHEARSAL_OWNER_ADDRESS="$COLLECTOR" \
+    bash script/tbd-sepolia-rehearsal.sh wallets >"$TMP/collision.out" 2>&1; then fail "collector also owns factory"; fi
+grep -q "collector must differ" "$TMP/collision.out" || fail "wrong collision error"
+mkdir "$TMP/legacy"
+printf 'CHAIN=31337\nDONE_wallets=old\n' >"$TMP/legacy/state"
+if TBD_REHEARSAL_DIR="$TMP/legacy" bash script/tbd-sepolia-rehearsal.sh wallets >"$TMP/legacy.out" 2>&1; then
+  fail "accepted old multi-wallet state"
+fi
+grep -q "fresh directory" "$TMP/legacy.out" || fail "wrong legacy error"
 rehearse 0 259200
 grep -q "ended in the same block" "$TMP/out-0-259200/complete.out" || fail "a zero grace did not end exits at once"
 rehearse 259200 604800

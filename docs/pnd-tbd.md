@@ -369,15 +369,26 @@ Have the matching default-profile build artifacts in `contracts/out/`. The scrip
 
 Project creation uses the gas multiplier from the factory’s archived deployment journal. On a checkout without that archive, supply a reviewed percentage through `GAS_ESTIMATE_MULTIPLIER` on the factory step. The recorded Sepolia deployment used `894`. Confirm current gas estimates before signing. The script saves the multiplier and verified addresses in the rehearsal directory.
 
-Use Foundry, `jq`, Python 3 and the configured owner keystore `ripe0x`. Supply five dedicated, existing Foundry accounts named `tbd-creator`, `tbd-artist`, `tbd-payout`, `tbd-collector1` and `tbd-collector2`. Use interactive signing. Never reuse the older rehearsal wallets. The sweep subtracts each wallet's recorded starting balance and a gas allowance before returning any surplus to the owner. Keep all unrelated funds out of them. Use a fresh private `TBD_REHEARSAL_DIR` for each campaign pair. The default location is `~/.tbd-sepolia-rehearsal`.
+Use Foundry, `jq` and Python 3. The rehearsal uses **two existing Foundry accounts** with interactive signing.
 
-The default stream lasts seven days. Complete the first project while more than three days remain. The script exercises a paid exit after completion. Wait until the printed cutoff before finishing `after`. If the script reports time remaining, repeat that step later. The short project stays open for **30 minutes from activation**. Its purchase is the fourth transaction in `mint`. Have both collectors ready before activating it.
+| Signer | Actions |
+| --- | --- |
+| `ripe0x` | Owns the factory, creates both projects, acts as artist and receives payouts. Buys early copy 2 and public copy 6 for the collector. |
+| Local dev account | Collects all copies, triggers settlement and claims, exits, remints, burns and receives the failed campaign refund. |
+
+The fee recipient remains a separate address and never needs to sign. The collector cannot be the owner or fee recipient. The collector triggers artist claims so payout checks can measure the full amount without deducting the signer's gas. The live run checks the collector's permissions and gifted copies. Separate creator, artist and payout roles and transfers between collectors remain covered by local contract tests.
+
+Use a fresh private `TBD_REHEARSAL_DIR` for each pair of projects. The default is `~/.tbd-sepolia-rehearsal`. The script rejects older multi-wallet state. At `wallets`, set `TBD_COLLECTOR_ACCOUNT` to the local Foundry account name. Keep credentials out of the shell command. The script checks the owner and records the collector's account name, address and starting balance for retries. Keep both accounts idle outside the rehearsal while signing and checking balance changes.
+
+The default funding transfer is the larger of 0.025 Sepolia ETH and 0.006 ETH for collector purchases plus 15 million gas at the current price. The owner also pays 0.004 ETH for gifts and its own gas. An optional `TBD_REHEARSAL_FUND` in wei must cover collector purchases and gas. The sweep returns only unused funding after accounting for purchases, verified exits, the full refund and collector gas. It leaves a gas reserve and excludes unrelated deposits. Keep every receipt until the sweep finishes.
+
+The default stream lasts seven days. Complete the first project while more than three days remain. The script exercises a paid exit after completion. Wait until the printed cutoff before finishing `after`. If the script reports time remaining, repeat that step later. The short project stays open for **30 minutes from activation**. Its purchase is the fourth transaction in `mint`. Have both signers ready before activating it.
 
 Run one step at a time from the repository root, reviewing signatures and results before proceeding.
 
 ```bash
 bash contracts/script/tbd-sepolia-rehearsal.sh factory --existing
-bash contracts/script/tbd-sepolia-rehearsal.sh wallets
+TBD_COLLECTOR_ACCOUNT=your-local-account-name bash contracts/script/tbd-sepolia-rehearsal.sh wallets
 bash contracts/script/tbd-sepolia-rehearsal.sh fund
 bash contracts/script/tbd-sepolia-rehearsal.sh grace
 bash contracts/script/tbd-sepolia-rehearsal.sh unpause
@@ -396,18 +407,18 @@ bash contracts/script/tbd-sepolia-rehearsal.sh sweep
 | Step | What it proves |
 | --- | --- |
 | `factory --existing` | Verifies the recorded deployment before funding and saves its addresses and gas multiplier locally |
-| `wallets` | Checks seven distinct addresses, including the owner and fee recipient |
-| `fund` | Estimates the test ETH needed and funds the participants |
+| `wallets` | Verifies `ripe0x` and a distinct collector, then records the collector’s starting balance |
+| `fund` | Funds the collector directly in one transfer |
 | `grace` | Records the stream and grace for both projects and sets the factory grace |
 | `unpause` | Confirms zero projects and rejects a non-owner opening. The owner signs `setPaused(false)`. The script checks the event and the new state |
 | `create` | Checks two mined creation events, all three shared runtimes, both proxy targets per project, renderer wiring, terms and inactivity |
 | `activate`, `mint` | The artist names the payout. The first project sells out. The second receives one purchase |
 | `finalize`, `stream` | Settlement, advance, paid exit and burn, remint and publication |
-| `complete` | Tests the earlier of natural expiry and completion plus grace. For positive grace a second collector exits copy 4 for the remaining value |
+| `complete` | Tests the earlier of natural expiry and completion plus grace. For positive grace the collector exits the reminted copy 4 for its remaining value |
 | `after` | Verifies expiry, final claims, public repricing, zero-value burn, both locks and zero project balance |
 | `settings` | Restores the launch grace, checks existing terms, pauses creation and verifies both projects by address. Creation stays paused |
 | `failed` | Checks a full refund with zero fee after the second window ends |
-| `sweep` | Checks that creation is paused before and after returning surplus test ETH. Preserves starting balances and a gas allowance |
+| `sweep` | Checks creation is paused before and after returning the unused allowance to `ripe0x` |
 
 Use `bash contracts/script/tbd-sepolia-rehearsal.sh status` for progress. Preserve the directory, the Forge broadcast files and the chain record. A saved receipt allows a step to replay its checks at the original block. If a send was started but no receipt was saved, stop and reconcile it against the wallet and chain. Do not assume a dropped connection means a transaction failed. Project recovery checks the creator nonce and the latest creation receipt before accepting the project. If the evidence is missing, stop before signing anything else.
 

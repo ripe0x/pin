@@ -223,10 +223,13 @@ before sending: Sepolia has charged about 1,530 gas per byte of contract code
 since Glamsterdam (EIP-8037), where forge's local run may count 200, so every
 gas limit is scaled by what the node asks. `GAS_ESTIMATE_MULTIPLIER` overrides
 the measurement. Mainnet needs a clean `main`, takes no setting from the
-shell, and needs `TBD_MAINNET_ACK="rehearsed and reviewed"`. Not deployed
-anywhere yet. The Sepolia rehearsal that uses it is
-`script/tbd-sepolia-rehearsal.sh`; both are documented in `docs/pnd-tbd.md`
-and both run against a local node in CI.
+shell, and needs `TBD_MAINNET_ACK="rehearsed and reviewed"`. The Sepolia factory
+is already deployed. Start the rehearsal with
+`bash script/tbd-sepolia-rehearsal.sh factory --existing`. Use `ripe0x`
+as owner, creator, artist and payout, and set `TBD_COLLECTOR_ACCOUNT`
+to an existing local Foundry account name for the `wallets` step.
+See the [rehearsal guide](../docs/pnd-tbd.md#the-sepolia-rehearsal).
+CI runs the deployment and rehearsal scripts against a private node.
 
 ## Surface v2 assurance
 

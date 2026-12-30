@@ -7,11 +7,11 @@
 #
 # Steps in order. The full rehearsal waits for the exit deadline.
 #   factory    verify the existing Sepolia deployment (Anvil deploys unless --existing)
-#   wallets    check dedicated Sepolia accounts for creator, artist, payout and two collectors
-#   fund       the owner sends test ETH to the creator, who passes it on
+#   wallets    verify ripe0x and the existing collector account
+#   fund       the owner sends the rehearsal allowance directly to the collector
 #   grace      the owner sets the exit grace for the projects below
 #   unpause    the owner opens creation to everyone
-#   create     the creator creates two projects for the artist: one to fund, one to fail
+#   create     the owner creates two projects as artist, one to fund and one to fail
 #   activate   the artist activates both and names the payout
 #   mint       early copies, one of them bought for someone else
 #   finalize   the early copies sold out, so the raise settles at once and streams
@@ -20,13 +20,13 @@
 #   after      exits are closed, the artist claims the rest, public sale, locks
 #   settings   restore the three-day grace and leave creation paused
 #   failed     the second project missed its minimum: full refund
-#   sweep      the throwaway wallets send what is left back to the owner
+#   sweep      return the unused collector allowance to the owner
 # Any time:
 #   status     where things stand
 #
 # The default is a seven-day stream with three days of grace. Set
 # TBD_REHEARSAL_STREAM and TBD_REHEARSAL_GRACE in seconds before grace.
-# Sepolia uses existing tbd-<role> accounts with interactive signing.
+# Sepolia signs interactively with ripe0x and TBD_COLLECTOR_ACCOUNT.
 # Anvil uses its local disposable accounts. No new keys are written.
 #
 # This script refuses mainnet. Nothing here deploys to mainnet.
@@ -101,14 +101,6 @@ balance() { retry cast balance "$1" ${2:+--block "$2"} --rpc-url "$RPC"; }
 gained() { calc "$(balance "$1" "$BLOCK") - $(balance "$1" "$((BLOCK - 1))")"; }
 now() { retry cast block latest --field timestamp --rpc-url "$RPC"; }
 utc() { python3 -c "import datetime; print(datetime.datetime.fromtimestamp($1, datetime.timezone.utc).strftime('%Y-%m-%d %H:%M UTC'))"; }
-addr() { need "wallet_$1" wallets; }
-wallet_args() {
-  if [ "$CHAIN" = 31337 ]; then
-    SIGNER=(--unlocked)
-  else
-    SIGNER=(--account "tbd-$1")
-  fi
-}
 calc() { python3 -c "print($1)"; }
 
 # Every receipt is kept. Running a step again never sends a transaction
@@ -159,12 +151,8 @@ deliver() {
   eq "$(printf '%s' "$RECEIPT" | jq -r '.to|ascii_downcase')" "$(echo "$1" | tr A-F a-f)" "receipt recipient"
   settle "$label"
 }
-# send <wallet> <to> <signature> [args...]
-send() {
-  local who="$1"
-  shift
-  wallet_args "$who"
-  deliver "$who: $*" "$@" "${SIGNER[@]}" --from "$(addr "$who")"
+send_collector() {
+  deliver "collector: $*" "$@" "${COLLECTOR_SIGNER[@]}" --from "$COLLECTOR"
 }
 send_owner() {
   [ -s "$DIR/tx/$STEP-$((N + 1)).json" ] || say "  the owner signs: $*"
@@ -200,11 +188,31 @@ case "$CHAIN" in
   *) echo "chain $CHAIN is not Sepolia" >&2; exit 1 ;;
 esac
 
-if [ -z "$(get CHAIN)" ]; then
-  [ ! -s "$STATE" ] || fail "use a new rehearsal directory for this script version"
+OWNER="$(cast to-check-sum-address "$OWNER")"
+if [ ! -s "$STATE" ]; then
   put CHAIN "$CHAIN"
+  put OWNER "$OWNER"
+  put SIGNERS owner-collector
 fi
+[ "$(get SIGNERS)" = owner-collector ] || fail "use a fresh directory for the two-signer rehearsal"
 eq "$(get CHAIN)" "$CHAIN" "rehearsal chain"
+eq "$(get OWNER)" "$OWNER" "same owner"
+
+# Bind the collector to this run. Only the local account name and public
+# address are stored. Every send also specifies the expected sender.
+COLLECTOR="$(get COLLECTOR)"
+ACCOUNT="$(get COLLECTOR_ACCOUNT)"
+if [ -n "$(get DONE_wallets)" ]; then
+  [[ "$COLLECTOR" =~ ^0x[[:xdigit:]]{40}$ ]] || fail "missing collector address"
+  if [ "$CHAIN" = 11155111 ]; then
+    [ -n "$ACCOUNT" ] && [ "${TBD_COLLECTOR_ACCOUNT:-$ACCOUNT}" = "$ACCOUNT" ] || fail "collector account changed"
+  fi
+fi
+if [ "$CHAIN" = 31337 ]; then
+  COLLECTOR_SIGNER=(--unlocked)
+else
+  COLLECTOR_SIGNER=(--account "$ACCOUNT")
+fi
 REHEARSAL_GRACE="$(get REHEARSAL_GRACE)"
 [ -n "$REHEARSAL_GRACE" ] || REHEARSAL_GRACE="${TBD_REHEARSAL_GRACE:-$LAUNCH_GRACE}"
 STREAM="$(get STREAM)"
@@ -221,54 +229,54 @@ say "== $STEP  ($(date -u +%Y-%m-%dT%H:%M:%SZ), chain $CHAIN)"
 
 case "$STEP" in
   wallets)
-    once
-    seen="$(printf '%s %s' "$OWNER" "$FEE_TO" | tr A-F a-f)"
-    i=0
-    for w in creator artist payout collector1 collector2; do
-      i=$((i+1))
-      if [ "$CHAIN" = 31337 ]; then
-        address="$(cast rpc eth_accounts --rpc-url "$RPC" | jq -er ".[$i]")"
-      else
-        address="$(cast wallet address --account "tbd-$w")"
-      fi
-      address="$(cast to-check-sum-address "$address")"
-      lower="$(echo "$address" | tr A-F a-f)"
-      [[ " $seen " != *" $lower "* ]] || fail "wallet roles must be distinct"
-      seen="$seen $lower"
-      put "wallet_$w" "$address"
-      put "initial_$w" "$(balance "$address")"
-      say "  $w: $address"
-    done
-    say "  owner: $OWNER"
+    # Never reset the starting balance on a retry, even with FORCE.
+    if [ -n "$(get DONE_wallets)" ]; then say "Wallets already recorded."; exit 0; fi
+    if [ "$CHAIN" = 31337 ]; then
+      address="$(cast rpc eth_accounts --rpc-url "$RPC" | jq -er '.[1]')"
+    else
+      ACCOUNT="${TBD_COLLECTOR_ACCOUNT:-}"
+      [[ "$ACCOUNT" =~ ^[a-zA-Z0-9_][a-zA-Z0-9_.-]*$ ]] || fail "set TBD_COLLECTOR_ACCOUNT to a Foundry account name"
+      [ "$ACCOUNT" != ripe0x ] || fail "choose a separate collector"
+      signer="$(cast wallet address --account ripe0x)"
+      eq "$(cast to-check-sum-address "$signer")" "$OWNER" "ripe0x signer"
+      address="$(cast wallet address --account "$ACCOUNT")"
+    fi
+    COLLECTOR="$(cast to-check-sum-address "$address")"
+    [ "$COLLECTOR" != "$OWNER" ] && [ "$COLLECTOR" != "$FEE_TO" ] &&
+      [ "$COLLECTOR" != 0x0000000000000000000000000000000000000000 ] || fail "collector must differ from owner and fee recipient"
+    initial="$(balance "$COLLECTOR")"
+    put COLLECTOR_ACCOUNT "$ACCOUNT"
+    put COLLECTOR "$COLLECTOR"
+    put INITIAL_COLLECTOR "$initial"
+    say "  owner, creator, artist and payout: $OWNER"
+    say "  collector: $COLLECTOR"
     say "  fee recipient: $FEE_TO"
-    say "Seven different addresses. Test ETH only in the five new ones."
     finish
     ;;
 
   fund)
     once
     need DONE_factory factory >/dev/null
-    CREATOR="$(addr creator)"
-    HAVE="$(balance "$OWNER")"
+    need DONE_wallets wallets >/dev/null
     FUND_TOTAL="$(get FUND_TOTAL)"
-    if [ -z "$FUND_TOTAL" ]; then
+    if [ ! -e "$DIR/tx/fund-1.json.sending" ] && [ ! -s "$DIR/tx/fund-1.json" ]; then
       GAS_PRICE="$(retry cast gas-price --rpc-url "$RPC")"
-      # Keep the existing gas reserve with the owner. The test accounts
-      # share at least 0.1 ETH or the cost of sixty million gas.
-      FUND_TOTAL="${TBD_REHEARSAL_FUND:-$(calc "max(100000000000000000, $GAS_PRICE * 60000000)")}"
+      # The collector pays for two early mints, the short mint, a remint
+      # and the first public mint. Leave a separate allowance for gas.
+      purchases=$((4 * PRICE + FLOOR))
+      minimum="$(calc "$purchases + $GAS_PRICE * 15000000")"
+      FUND_TOTAL="${TBD_REHEARSAL_FUND:-$(calc "max(25000000000000000, $minimum)")}"
+      [[ "$FUND_TOTAL" =~ ^[1-9][0-9]*$ ]] || fail "invalid collector allowance in wei"
+      [ "$(calc "int($FUND_TOTAL >= $minimum)")" = 1 ] || fail "allow for purchases and gas"
       NEEDED="$(calc "$FUND_TOTAL + max(50000000000000000, $GAS_PRICE * 150000000)")"
-      say "  owner balance: $(cast from-wei "$HAVE") ETH, gas price $GAS_PRICE wei"
-      [ "$(calc "1 if $HAVE >= $NEEDED else 0")" = 1 ] ||
-        fail "the owner needs about $(cast from-wei "$NEEDED") Sepolia ETH: $(cast from-wei "$FUND_TOTAL") for the test wallets plus the owner gas reserve. What is left comes back in the 'sweep' step"
+      HAVE="$(balance "$OWNER")"
+      [ "$(calc "int($HAVE >= $NEEDED)")" = 1 ] ||
+        fail "the owner needs $(cast from-wei "$NEEDED") Sepolia ETH including the gas reserve"
       put FUND_TOTAL "$FUND_TOTAL"
     fi
-    send_owner "$CREATOR" --value "$FUND_TOTAL"
-    eq "$(gained "$CREATOR")" "$FUND_TOTAL" "the creator has the test ETH"
-    SHARE="$(calc "$FUND_TOTAL // 4")"
-    for w in artist collector1 collector2; do
-      send creator "$(addr "$w")" --value "$SHARE"
-      eq "$(gained "$(addr "$w")")" "$SHARE" "$w funded"
-    done
+    [ -n "$FUND_TOTAL" ] || fail "missing original funding amount"
+    send_owner "$COLLECTOR" --value "$FUND_TOTAL"
+    eq "$(gained "$COLLECTOR")" "$FUND_TOTAL" "collector received the rehearsal allowance"
     finish
     ;;
 
@@ -309,7 +317,7 @@ case "$STEP" in
       GAS_MULT="$(jq -er '.multiplier' "$archive")"
     fi
     [[ "$GAS_MULT" =~ ^[1-9][0-9]*$ ]] || fail "missing or invalid gas multiplier, supply GAS_ESTIMATE_MULTIPLIER"
-    eq "$(call "$FACTORY" 'owner()(address)')" "$(cast to-check-sum-address "$OWNER")" "factory owner"
+    eq "$(call "$FACTORY" 'owner()(address)')" "$OWNER" "factory owner"
     eq "$(call "$FACTORY" 'implementation()(address)')" "$IMPL" "factory implementation"
     eq "$(call "$FACTORY" 'rendererImplementation()(address)')" "$RIMPL" "factory renderer implementation"
     eq "$(call "$FACTORY" 'projectCount()(uint256)')" 0 "no projects before the rehearsal"
@@ -330,10 +338,11 @@ case "$STEP" in
   grace)
     once
     need DONE_factory factory >/dev/null
+    need DONE_fund fund >/dev/null
     FACTORY="$(need FACTORY factory)"
     [ -n "$(get STREAM)" ] || put STREAM "$STREAM"
     [ -n "$(get REHEARSAL_GRACE)" ] || put REHEARSAL_GRACE "$REHEARSAL_GRACE"
-    refused "$(addr creator)" "$FACTORY" 'setExitGrace(uint64)' "$REHEARSAL_GRACE"
+    refused "$COLLECTOR" "$FACTORY" 'setExitGrace(uint64)' "$REHEARSAL_GRACE"
     refused "$OWNER" "$FACTORY" 'setExitGrace(uint64)' 2592001
     send_owner "$FACTORY" 'setExitGrace(uint64)' "$REHEARSAL_GRACE"
     eq "$(call "$FACTORY" 'exitGrace()(uint64)')" "$REHEARSAL_GRACE" "exit grace is $REHEARSAL_GRACE seconds for projects created now"
@@ -349,7 +358,7 @@ case "$STEP" in
       eq "$(call "$FACTORY" 'paused()(bool)')" true "creation still paused"
       eq "$(call "$FACTORY" 'projectCount()(uint256)')" 0 "no projects before first opening"
     fi
-    refused "$(addr creator)" "$FACTORY" 'setPaused(bool)' false
+    refused "$COLLECTOR" "$FACTORY" 'setPaused(bool)' false
     send_owner "$FACTORY" 'setPaused(bool)' false
     jq -e --arg factory "$FACTORY" --arg topic "$(cast keccak 'PausedSet(bool)')" \
       --arg data "$(cast abi-encode 'f(bool)' false)" '
@@ -363,34 +372,31 @@ case "$STEP" in
   create)
     once
     FACTORY="$(need FACTORY factory)"
-    CREATOR="$(addr creator)"
-    ARTIST="$(addr artist)"
     GAS_MULT="${GAS_ESTIMATE_MULTIPLIER:-$(get GAS_MULT)}"
     [[ "$GAS_MULT" =~ ^[1-9][0-9]*$ ]] || fail "missing or invalid project gas multiplier"
     need DONE_unpause unpause >/dev/null
     export TBD_MAX_PER_ADDRESS=0 TBD_WINDOW_START=0 TBD_PUBLIC_ALLOTMENT=0
-    wallet_args creator
     create() {
       local mark="$DIR/$4.nonce" run="broadcast/DeployTBD.s.sol/$CHAIN/run-latest.json"
       local tx nonce pending result
-      nonce="$(cast nonce "$CREATOR" --rpc-url "$RPC")"
-      pending="$(cast nonce "$CREATOR" --block pending --rpc-url "$RPC")"
+      nonce="$(cast nonce "$OWNER" --rpc-url "$RPC")"
+      pending="$(cast nonce "$OWNER" --block pending --rpc-url "$RPC")"
       eq "$nonce" "$pending" "no pending creator transaction"
-      export TBD_FACTORY="$FACTORY" TBD_NAME="$1" TBD_SYMBOL="$2" TBD_ARTIST="$ARTIST"
+      export TBD_FACTORY="$FACTORY" TBD_NAME="$1" TBD_SYMBOL="$2" TBD_ARTIST="$OWNER"
       export TBD_EARLY_PRICE="$PRICE" TBD_MIN_PUBLIC_PRICE="$FLOOR" TBD_MIN_COPIES="$3" TBD_EARLY_LIMIT=3 TBD_CAP=6
       export TBD_WINDOW_LENGTH="$5" TBD_STREAM_LENGTH="$STREAM" TBD_ADVANCE_BPS=4000 TBD_ROYALTY_BPS=500
       if [ ! -e "$mark" ]; then
         (set -C; echo "$nonce" >"$mark") || fail "project transaction already started"
-        forge script script/DeployTBD.s.sol --rpc-url "$RPC" --broadcast --slow "${SIGNER[@]}" \
-          --sender "$CREATOR" --gas-estimate-multiplier "$GAS_MULT" >"$DIR/$4.log" 2>&1 || { tail -20 "$DIR/$4.log" >&2; fail "create failed. See $DIR/$4.log"; }
+        forge script script/DeployTBD.s.sol --rpc-url "$RPC" --broadcast --slow "${OWNER_SIGNER[@]}" \
+          --sender "$OWNER" --gas-estimate-multiplier "$GAS_MULT" >"$DIR/$4.log" 2>&1 || { tail -20 "$DIR/$4.log" >&2; fail "create failed. See $DIR/$4.log"; }
         if [ "$CHAIN" = 31337 ] && [ "${TBD_REHEARSAL_STOP_CREATE:-}" = "$4" ]; then exit 9; fi
       fi
       # A retry may only recover this exact creation, never buy another nonce.
       nonce="$(cat "$mark")"
-      eq "$(cast nonce "$CREATOR" --rpc-url "$RPC")" "$((nonce+1))" "one creation mined"
+      eq "$(cast nonce "$OWNER" --rpc-url "$RPC")" "$((nonce+1))" "one creation mined"
       tx="$(jq -er '.transactions | select(length==1) | .[0].hash' "$run")" || fail "missing creation hash"
       eq "$(cast to-dec "$(cast tx "$tx" nonce --rpc-url "$RPC")")" "$nonce" "creator nonce"
-      result="$(env CHAIN_ID="$CHAIN" RPC_URL="$RPC" TBD_CREATOR="$CREATOR" TBD_FACTORY="$FACTORY" \
+      result="$(env CHAIN_ID="$CHAIN" RPC_URL="$RPC" TBD_CREATOR="$OWNER" TBD_FACTORY="$FACTORY" \
         TBD_IMPLEMENTATION="$(get IMPL)" TBD_RENDERER_IMPLEMENTATION="$(get RIMPL)" \
         TBD_FEE_RECIPIENT="$FEE_TO" TBD_FEE_BPS=300 TBD_EXIT_GRACE="$REHEARSAL_GRACE" \
         python3 script/tbd-receipts.py project "$tx")"
@@ -407,17 +413,16 @@ case "$STEP" in
     say "  project to fail: $TOKEN_B"
     for p in "$TOKEN" "$TOKEN_B"; do
       eq "$(call "$FACTORY" 'isProject(address)(bool)' "$p")" true "the factory knows $p"
-      eq "$(call "$p" 'artist()(address)')" "$ARTIST" "artist"
-      first_time eq "$(call "$p" 'payout()(address)')" "$ARTIST" "payout is the artist until the artist names one"
+      eq "$(call "$p" 'artist()(address)')" "$OWNER" "artist"
+      first_time eq "$(call "$p" 'payout()(address)')" "$OWNER" "payout is the artist until the artist names one"
       eq "$(call "$p" 'feeBps()(uint16)')" 300 "fee from the factory"
       eq "$(call "$p" 'exitGrace()(uint64)')" "$REHEARSAL_GRACE" "exit grace from the factory"
       first_time eq "$(call "$p" 'state()(uint8)')" 0 "inactive"
     done
     eq "$(call "$TOKEN" 'lockedPerToken()(uint256)')" "$LOCKED" "locked per copy"
-    first_time refused "$(addr collector1)" "$TOKEN" 'mint(uint256)' 1 --value "$PRICE"
-    refused "$CREATOR" "$TOKEN" 'activate(address)' "$CREATOR"
-    refused "$CREATOR" "$TOKEN" 'setPayout(address)' "$CREATOR"
-    refused "$OWNER" "$TOKEN" 'activate(address)' "$OWNER"
+    first_time refused "$COLLECTOR" "$TOKEN" 'mint(uint256)' 1 --value "$PRICE"
+    refused "$COLLECTOR" "$TOKEN" 'activate(address)' "$COLLECTOR"
+    refused "$COLLECTOR" "$TOKEN" 'setPayout(address)' "$COLLECTOR"
     finish
     ;;
 
@@ -425,15 +430,14 @@ case "$STEP" in
     once
     TOKEN="$(need TOKEN create)"
     TOKEN_B="$(need TOKEN_B create)"
-    PAYOUT="$(addr payout)"
     for pair in "$TOKEN:$WINDOW" "$TOKEN_B:$SHORT_WINDOW"; do
       p="${pair%%:*}"
-      send artist "$p" 'activate(address)' "$PAYOUT"
-      eq "$(call "$p" 'payout()(address)')" "$PAYOUT" "the artist named the payout"
+      send_owner "$p" 'activate(address)' "$OWNER"
+      eq "$(call "$p" 'payout()(address)')" "$OWNER" "the artist named the payout"
       eq "$(call "$p" 'state()(uint8)')" 2 "open"
       eq "$(($(call "$p" 'windowEnd()(uint64)') - $(call "$p" 'windowStart()(uint64)')))" "${pair##*:}" "a full window from activation"
     done
-    refused "$(addr artist)" "$TOKEN" 'activate(address)' "$PAYOUT"
+    refused "$OWNER" "$TOKEN" 'activate(address)' "$OWNER"
     say "The short project's window closes at $(utc "$(call "$TOKEN_B" 'windowEnd()(uint64)')"). The 'failed' step, near the end, needs that to have passed."
     finish
     ;;
@@ -442,22 +446,20 @@ case "$STEP" in
     once
     TOKEN="$(need TOKEN create)"
     TOKEN_B="$(need TOKEN_B create)"
-    C1="$(addr collector1)"
-    C2="$(addr collector2)"
-    refused "$C1" "$TOKEN" 'mint(uint256)' 1 --value 1
-    send collector1 "$TOKEN" 'mint(uint256)' 1 --value "$PRICE"
-    send collector2 "$TOKEN" 'mintTo(uint256,address)' 1 "$C1" --value "$PRICE"
-    send collector2 "$TOKEN" 'mint(uint256)' 1 --value "$PRICE"
-    eq "$(call "$TOKEN" 'ownerOf(uint256)(address)' 2)" "$C1" "copy 2 went to the recipient"
-    eq "$(call "$TOKEN" 'mintedBy(address)(uint256)' "$C1")" 2 "counted against the recipient"
-    eq "$(call "$TOKEN" 'mintedBy(address)(uint256)' "$C2")" 1 "not against the payer"
+    refused "$COLLECTOR" "$TOKEN" 'mint(uint256)' 1 --value 1
+    send_collector "$TOKEN" 'mint(uint256)' 1 --value "$PRICE"
+    send_owner "$TOKEN" 'mintTo(uint256,address)' 1 "$COLLECTOR" --value "$PRICE"
+    send_collector "$TOKEN" 'mint(uint256)' 1 --value "$PRICE"
+    eq "$(call "$TOKEN" 'ownerOf(uint256)(address)' 2)" "$COLLECTOR" "copy 2 went to the recipient"
+    eq "$(call "$TOKEN" 'mintedBy(address)(uint256)' "$COLLECTOR")" 3 "all three copies count against the collector"
+    eq "$(call "$TOKEN" 'mintedBy(address)(uint256)' "$OWNER")" 0 "the gift did not count against the owner"
     eq "$(call "$TOKEN" 'held()(uint256)')" "$((3 * PRICE))" "held after three mints"
     eq "$(call "$TOKEN" 'state()(uint8)')" 3 "sold out: the early mint is closed before its window ends"
-    refused "$C2" "$TOKEN" 'mint(uint256)' 1 --value "$PRICE"
-    refused "$C1" "$TOKEN" 'burn(uint256)' 1
-    send collector1 "$TOKEN_B" 'mint(uint256)' 1 --value "$PRICE"
+    refused "$COLLECTOR" "$TOKEN" 'mint(uint256)' 1 --value "$PRICE"
+    refused "$COLLECTOR" "$TOKEN" 'burn(uint256)' 1
+    send_collector "$TOKEN_B" 'mint(uint256)' 1 --value "$PRICE"
     eq "$(call "$TOKEN_B" 'held()(uint256)')" "$PRICE" "one copy of three needed in the short project"
-    refused "$C1" "$TOKEN_B" 'finalize()'
+    refused "$COLLECTOR" "$TOKEN_B" 'finalize()'
     say "The first project sold out, so 'finalize' can run now."
     finish
     ;;
@@ -465,8 +467,7 @@ case "$STEP" in
   finalize)
     once
     TOKEN="$(need TOKEN create)"
-    PAYOUT="$(addr payout)"
-    send collector2 "$TOKEN" 'finalize()'
+    send_collector "$TOKEN" 'finalize()'
     T0="$TS"
     [ -n "$(get T0)" ] || put T0 "$T0"
     [ "$T0" -le "$(call "$TOKEN" 'windowEnd()(uint64)')" ] || fail "this ran after the window closed, so it did not prove the sold out path"
@@ -476,8 +477,8 @@ case "$STEP" in
     eq "$(call "$TOKEN" 'streamEnd()(uint64)')" "$((T0 + STREAM))" "natural stream end"
     eq "$(call "$TOKEN" 'feeOwed()(uint256)')" "$((3 * FEE))" "fee booked on three copies"
     eq "$(call "$TOKEN" 'held()(uint256)')" "$((3 * (PRICE - FEE)))" "held after the fee"
-    send collector2 "$TOKEN" 'claim()'
-    eq "$(gained "$PAYOUT")" "$(calc "3 * ($PRICE - $FEE) - 3 * $(exit_value "$TS" "$T0")")" "claim paid the advance and the seconds streamed, to the payout"
+    send_collector "$TOKEN" 'claim()'
+    eq "$(gained "$OWNER")" "$(calc "3 * ($PRICE - $FEE) - 3 * $(exit_value "$TS" "$T0")")" "claim paid the advance and the seconds streamed, to the payout"
     finish
     ;;
 
@@ -486,21 +487,23 @@ case "$STEP" in
     TOKEN="$(need TOKEN create)"
     RENDERER="$(need RENDERER create)"
     T0="$(need T0 finalize)"
-    C1="$(addr collector1)"
-    C2="$(addr collector2)"
-    first_time refused "$C2" "$TOKEN" 'exit(uint256)' 1
-    send collector1 "$TOKEN" 'exit(uint256)' 1
-    eq "$(calc "$(gained "$C1") + $GAS_COST")" "$(exit_value "$TS" "$T0")" "exit paid exactly the unstreamed part"
+    first_time refused "$OWNER" "$TOKEN" 'exit(uint256)' 1
+    send_collector "$TOKEN" 'exit(uint256)' 1
+    paid="$(calc "$(gained "$COLLECTOR") + $GAS_COST")"
+    eq "$paid" "$(exit_value "$TS" "$T0")" "exit paid exactly the unstreamed part"
+    put EXIT_1 "$paid"
     eq "$(call "$TOKEN" 'openSpots()(uint256)')" 1 "the spot is open again"
-    send collector2 "$TOKEN" 'remint()' --value "$PRICE"
-    eq "$(call "$TOKEN" 'ownerOf(uint256)(address)' 4)" "$C2" "remint is a new id, 4"
+    send_collector "$TOKEN" 'remint()' --value "$PRICE"
+    eq "$(call "$TOKEN" 'ownerOf(uint256)(address)' 4)" "$COLLECTOR" "remint is a new id, 4"
     eq "$(call "$TOKEN" 'supportsInterface(bytes4)(bool)' 0x88495fe7)" true "the value interface is advertised"
-    send collector1 "$TOKEN" 'burn(uint256)' 2
-    eq "$(calc "$(gained "$C1") + $GAS_COST")" "$(exit_value "$TS" "$T0")" "burn paid exactly valueOf"
-    refused "$C1" "$RENDERER" 'setArtwork(string,string)' 'ipfs://not-yours' ''
-    send artist "$TOKEN" 'note(string,string)' 'rehearsal note' ''
+    send_collector "$TOKEN" 'burn(uint256)' 2
+    paid="$(calc "$(gained "$COLLECTOR") + $GAS_COST")"
+    eq "$paid" "$(exit_value "$TS" "$T0")" "burn paid exactly valueOf"
+    put EXIT_2 "$paid"
+    refused "$COLLECTOR" "$RENDERER" 'setArtwork(string,string)' 'ipfs://not-yours' ''
+    send_owner "$TOKEN" 'note(string,string)' 'rehearsal note' ''
     eq "$(call "$TOKEN" 'noteCount()(uint64)')" 1 "one note"
-    send artist "$RENDERER" 'setArtwork(string,string)' 'ipfs://bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi' ''
+    send_owner "$RENDERER" 'setArtwork(string,string)' 'ipfs://bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi' ''
     retry cast call "$TOKEN" 'tokenURI(uint256)(string)' 3 --block "$BLOCK" --rpc-url "$RPC" | grep -q '^"data:application/json' || fail "tokenURI is not a data URI"
     say "  ok  tokenURI answers for copy 3"
     eq "$(call "$TOKEN" 'liveEarly()(uint256)')" 2 "two early copies live: 3 and 4"
@@ -510,28 +513,30 @@ case "$STEP" in
   complete)
     once
     TOKEN="$(need TOKEN create)"
-    refused "$(addr collector2)" "$TOKEN" 'complete()'
-    refused "$(addr creator)" "$TOKEN" 'complete()'
+    refused "$COLLECTOR" "$TOKEN" 'complete()'
     first_time eq "$(call "$TOKEN" 'completedAt()(uint64)')" 0 "not complete yet"
     first_time [ "$(call "$TOKEN" 'exitValue()(uint256)')" != 0 ] || fail "exits were already closed before complete"
-    send artist "$TOKEN" 'complete()'
+    send_owner "$TOKEN" 'complete()'
     [ -n "$(get COMPLETED)" ] || put COMPLETED "$TS"
     eq "$(call "$TOKEN" 'completedAt()(uint64)')" "$TS" "completed at the call"
     END="$(deadline "$TS")"
     eq "$(call "$TOKEN" 'streamEnd()(uint64)')" "$END" "earlier of natural end and grace"
     say "Remaining seconds: $((END - TS))"
-    refused "$(addr artist)" "$TOKEN" 'complete()'
+    refused "$OWNER" "$TOKEN" 'complete()'
     if [ "$REHEARSAL_GRACE" = 0 ]; then
       eq "$(call "$TOKEN" 'state()(uint8)')" 6 "ended in the same block"
       eq "$(call "$TOKEN" 'exitValue()(uint256)')" 0 "exits closed in the same block"
+      put EXIT_4 0
       say "Run 'after' now."
     else
       eq "$(call "$TOKEN" 'state()(uint8)')" 5 "still streaming through the grace"
       [ "$(call "$TOKEN" 'exitValue()(uint256)')" != 0 ] || fail "exit value dropped to zero at complete"
       say "  ok  exits are still open"
-      send collector2 "$TOKEN" 'exit(uint256)' 4
+      send_collector "$TOKEN" 'exit(uint256)' 4
       [ "$TS" -lt "$END" ] || fail "late exit"
-      eq "$(calc "$(gained "$(addr collector2)") + $GAS_COST")" "$(exit_value "$TS" "$(need T0 finalize)")" "paid exit during grace"
+      paid="$(calc "$(gained "$COLLECTOR") + $GAS_COST")"
+      eq "$paid" "$(exit_value "$TS" "$(need T0 finalize)")" "paid exit during grace"
+      put EXIT_4 "$paid"
       say "Exits close at $(utc "$END"). Run 'after' any time past that."
     fi
     finish
@@ -539,12 +544,10 @@ case "$STEP" in
 
   after)
     once
+    need DONE_complete complete >/dev/null
     TOKEN="$(need TOKEN create)"
     RENDERER="$(need RENDERER create)"
     COMPLETED="$(need COMPLETED complete)"
-    C1="$(addr collector1)"
-    C2="$(addr collector2)"
-    PAYOUT="$(addr payout)"
     END="$(deadline "$COMPLETED")"
     eq "$(call "$TOKEN" 'streamEnd()(uint64)')" "$END" "the end has not moved"
     NOW="$(now)"
@@ -555,39 +558,40 @@ case "$STEP" in
     eq "$(call "$TOKEN" 'state()(uint8)')" 6 "ended"
     eq "$(call "$TOKEN" 'exitValue()(uint256)')" 0 "exit value is zero"
     first_time eq "$(call "$TOKEN" 'valueOf(uint256)(uint256)' 3)" 0 "a copy is worth nothing now"
-    first_time refused "$C2" "$TOKEN" 'exit(uint256)' 3
-    refused "$C1" "$TOKEN" 'remint()' --value "$PRICE"
-    send collector2 "$TOKEN" 'claim()'
+    first_time refused "$COLLECTOR" "$TOKEN" 'exit(uint256)' 3
+    refused "$COLLECTOR" "$TOKEN" 'remint()' --value "$PRICE"
+    send_collector "$TOKEN" 'claim()'
     HELD="$(retry cast call "$TOKEN" 'held()(uint256)' --block "$((BLOCK - 1))" --rpc-url "$RPC" | cut -d ' ' -f 1)"
-    eq "$(gained "$PAYOUT")" "$HELD" "the artist's payout got everything left in escrow"
+    eq "$(gained "$OWNER")" "$HELD" "the artist's payout got everything left in escrow"
     eq "$(call "$TOKEN" 'held()(uint256)')" 0 "escrow empty"
     eq "$(call "$TOKEN" 'feeOwed()(uint256)')" "$((4 * FEE))" "fee owed: three early copies and one remint"
-    send collector2 "$TOKEN" 'claimFee()'
+    send_collector "$TOKEN" 'claimFee()'
     eq "$(gained "$FEE_TO")" "$((4 * FEE))" "the fee reached the fee recipient"
 
-    refused "$C1" "$TOKEN" 'openPublic(uint256)' "$FLOOR"
-    first_time refused "$(addr artist)" "$TOKEN" 'openPublic(uint256)' "$((FLOOR - 1))"
-    send artist "$TOKEN" 'openPublic(uint256)' "$FLOOR"
-    send collector2 "$TOKEN" 'mintPublic(uint256)' 1 --value "$FLOOR"
-    send artist "$TOKEN" 'setPublicPrice(uint256)' "$PUBLIC_PRICE"
-    refused "$C1" "$TOKEN" 'mintPublic(uint256)' 1 --value "$FLOOR"
-    send collector1 "$TOKEN" 'mintPublicTo(uint256,address)' 1 "$C2" --value "$PUBLIC_PRICE"
+    refused "$COLLECTOR" "$TOKEN" 'openPublic(uint256)' "$FLOOR"
+    first_time refused "$OWNER" "$TOKEN" 'openPublic(uint256)' "$((FLOOR - 1))"
+    send_owner "$TOKEN" 'openPublic(uint256)' "$FLOOR"
+    send_collector "$TOKEN" 'mintPublic(uint256)' 1 --value "$FLOOR"
+    send_owner "$TOKEN" 'setPublicPrice(uint256)' "$PUBLIC_PRICE"
+    refused "$COLLECTOR" "$TOKEN" 'mintPublic(uint256)' 1 --value "$FLOOR"
+    send_owner "$TOKEN" 'mintPublicTo(uint256,address)' 1 "$COLLECTOR" --value "$PUBLIC_PRICE"
     eq "$(call "$TOKEN" 'livePublic()(uint256)')" 2 "two public copies"
-    eq "$(call "$TOKEN" 'ownerOf(uint256)(address)' 6)" "$C2" "the second public copy went to the recipient"
-    eq "$(call "$TOKEN" 'royaltyInfo(uint256,uint256)(address,uint256)' 3 10000 | head -1)" "$PAYOUT" "royalty goes to the payout"
-    send collector2 "$TOKEN" 'burn(uint256)' 3
-    eq "$(calc "$(gained "$C2") + $GAS_COST")" 0 "burning after the end moves no ETH"
+    eq "$(call "$TOKEN" 'ownerOf(uint256)(address)' 6)" "$COLLECTOR" "the second public copy went to the recipient"
+    eq "$(call "$TOKEN" 'royaltyInfo(uint256,uint256)(address,uint256)' 3 10000 | head -1)" "$OWNER" "royalty goes to the payout"
+    send_collector "$TOKEN" 'burn(uint256)' 3
+    eq "$(calc "$(gained "$COLLECTOR") + $GAS_COST")" 0 "burning after the end moves no ETH"
     eq "$(call "$TOKEN" 'totalSupply()(uint256)')" "$((REHEARSAL_GRACE == 0 ? 3 : 2))" "live copies after exits and burns"
 
-    send collector2 "$TOKEN" 'claim()'
-    eq "$(gained "$PAYOUT")" "$(calc "$FLOOR + $PUBLIC_PRICE - ($FLOOR + $PUBLIC_PRICE) * 300 // 10000")" "public proceeds less the fee"
-    send collector2 "$TOKEN" 'claimFee()'
+    send_collector "$TOKEN" 'claim()'
+    eq "$(gained "$OWNER")" "$(calc "$FLOOR + $PUBLIC_PRICE - ($FLOOR + $PUBLIC_PRICE) * 300 // 10000")" "public proceeds less the fee"
+    send_collector "$TOKEN" 'claimFee()'
+    eq "$(gained "$FEE_TO")" "$(((FLOOR + PUBLIC_PRICE) * 300 / 10000))" "public fee reached the fee recipient"
     eq "$(balance "$TOKEN" "$BLOCK")" 0 "nothing stranded in the project"
 
-    send artist "$RENDERER" 'lockArtwork()'
-    refused "$(addr artist)" "$RENDERER" 'setArtwork(string,string)' 'ipfs://other' ''
-    send artist "$TOKEN" 'freezeRenderer()'
-    refused "$(addr artist)" "$TOKEN" 'setRenderer(address)' "$C1"
+    send_owner "$RENDERER" 'lockArtwork()'
+    refused "$OWNER" "$RENDERER" 'setArtwork(string,string)' 'ipfs://other' ''
+    send_owner "$TOKEN" 'freezeRenderer()'
+    refused "$OWNER" "$TOKEN" 'setRenderer(address)' "$COLLECTOR"
     eq "$(call "$TOKEN" 'rendererFrozen()(bool)')" true "renderer frozen"
     finish
     ;;
@@ -599,7 +603,7 @@ case "$STEP" in
     send_owner "$FACTORY" 'setExitGrace(uint64)' "$LAUNCH_GRACE"
     eq "$(call "$FACTORY" 'exitGrace()(uint64)')" "$LAUNCH_GRACE" "the factory is back at three days"
     eq "$(call "$TOKEN" 'exitGrace()(uint64)')" "$REHEARSAL_GRACE" "the project that exists kept its own grace"
-    refused "$(addr creator)" "$FACTORY" 'setPaused(bool)' true
+    refused "$COLLECTOR" "$FACTORY" 'setPaused(bool)' true
     send_owner "$FACTORY" 'setPaused(bool)' true
     eq "$(call "$FACTORY" 'paused()(bool)')" true "creation paused at the settings receipt"
     # A replay reads the original receipt block. Check the live state too.
@@ -617,21 +621,20 @@ case "$STEP" in
   failed)
     once
     TOKEN_B="$(need TOKEN_B create)"
-    C1="$(addr collector1)"
     END="$(call "$TOKEN_B" 'windowEnd()(uint64)')"
     NOW="$(now)"
     if [ -z "$REPLAY" ] && [ "$NOW" -le "$END" ]; then
       say "The short project's window is open for another $((END - NOW + 1)) seconds, until $(utc "$END"). Nothing sent. Run this step again then."
       exit 0
     fi
-    send collector2 "$TOKEN_B" 'finalize()'
+    send_collector "$TOKEN_B" 'finalize()'
     eq "$(call "$TOKEN_B" 'state()(uint8)')" 4 "the short project failed: one copy of the three it needed"
     eq "$(call "$TOKEN_B" 'valueOf(uint256)(uint256)' 1)" "$PRICE" "its copy is worth the full price"
     eq "$(call "$TOKEN_B" 'feeOwed()(uint256)')" 0 "no fee on a failed raise"
-    refused "$(addr artist)" "$TOKEN_B" 'complete()'
-    refused "$(addr collector2)" "$TOKEN_B" 'claim()'
-    send collector1 "$TOKEN_B" 'burn(uint256)' 1
-    eq "$(calc "$(gained "$C1") + $GAS_COST")" "$PRICE" "the refund is the full price, through burn"
+    refused "$OWNER" "$TOKEN_B" 'complete()'
+    refused "$COLLECTOR" "$TOKEN_B" 'claim()'
+    send_collector "$TOKEN_B" 'burn(uint256)' 1
+    eq "$(calc "$(gained "$COLLECTOR") + $GAS_COST")" "$PRICE" "the refund is the full price, through burn"
     eq "$(balance "$TOKEN_B" "$BLOCK")" 0 "nothing left in the failed project"
     finish
     ;;
@@ -643,23 +646,43 @@ case "$STEP" in
     need DONE_settings settings >/dev/null
     FACTORY="$(need FACTORY factory)"
     eq "$(call "$FACTORY" 'paused()(bool)')" true "creation paused before sweep"
-    for w in creator artist payout collector1 collector2; do
-      # Reserve the starting balance and a gas allowance. Reuse the same
-      # amounts and receipt indexes on restart even if gas prices changed.
-      amount="$(get "sweep_$w")"
-      if [ -z "$amount" ]; then
-        HAVE="$(balance "$(addr "$w")")"
-        KEEP="$(calc "$(need "initial_$w" wallets) + $(retry cast gas-price --rpc-url "$RPC") * 21000 * 3")"
-        amount="$(calc "max(0, $HAVE - $KEEP)")"
-        put "sweep_$w" "$amount"
-      fi
-      if [ "$amount" != 0 ]; then
-        send "$w" "$OWNER" --value "$amount"
-        say "  $w sent back $(cast from-wei "$amount") ETH"
-      else
-        say "  $w has nothing worth sending back"
-      fi
-    done
+    # Only return the unused allowance. A dev account can have a starting
+    # balance and receive unrelated deposits during the three-day wait.
+    initial="$(need INITIAL_COLLECTOR wallets)"
+    if [ -s "$DIR/tx/sweep-1.json" ]; then
+      amount="$(need sweep_collector sweep)"
+    else
+      [ ! -e "$DIR/tx/sweep-1.json.sending" ] || fail "reconcile the pending sweep before retrying"
+      # The short mint was refunded in full. The owner paid for both gifts.
+      exits="$(need EXIT_1 stream) + $(need EXIT_2 stream) + $(need EXIT_4 complete)"
+      gas="$(python3 - "$DIR/tx" "$COLLECTOR" "$REHEARSAL_GRACE" <<'PYTHON'
+import json, sys
+from pathlib import Path
+
+# Missing receipts would overstate how much of the allowance is left.
+costs = {}
+for path in Path(sys.argv[1]).glob("*.json"):
+    receipt = json.loads(path.read_text())
+    if receipt["from"].lower() == sys.argv[2].lower():
+        costs[receipt["transactionHash"]] = int(receipt["gasUsed"], 16) * int(receipt["effectiveGasPrice"], 16)
+# 3 mints, 2 settlement calls, 3 stream calls, 6 after expiry, 2 on failure
+# and one additional exit when grace is positive.
+if len(costs) != 16 + (int(sys.argv[3]) > 0):
+    sys.exit("incomplete collector receipts, reconcile before sweep")
+print(sum(costs.values()))
+PYTHON
+)"
+      remaining="$(calc "$(need FUND_TOTAL fund) - 3 * $PRICE - $FLOOR + $exits - $gas")"
+      available="$(calc "$(balance "$COLLECTOR") - $initial")"
+      reserve="$(calc "$(retry cast gas-price --rpc-url "$RPC") * 21000 * 3")"
+      amount="$(calc "max(0, min($remaining, $available) - $reserve)")"
+      put sweep_collector "$amount"
+    fi
+    if [ "$amount" != 0 ]; then
+      send_collector "$OWNER" --value "$amount"
+      eq "$(gained "$OWNER")" "$amount" "owner received the unused allowance"
+    fi
+    [ "$(calc "int($(balance "$COLLECTOR" "$BLOCK") >= $initial)")" = 1 ] || fail "collector balance below its starting value"
     eq "$(retry cast call "$FACTORY" 'paused()(bool)' --rpc-url "$RPC")" true "rehearsal finished with creation paused"
     finish
     ;;
