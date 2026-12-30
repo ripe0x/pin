@@ -2,9 +2,7 @@
 
 import { useEffect, useRef, useState } from "react"
 import { useRouter } from "next/navigation"
-import { useAccount } from "wagmi"
-import { WalletButton } from "@/components/WalletButton"
-import { studioToolHref } from "@/lib/studio-tools"
+import { HowItWorks } from "./HowItWorks"
 import { calculate, emptyDraft, ideaKey, ideaFields } from "@/lib/tbd-draft"
 import { numberKeys } from "./numberKeys"
 import { Amount } from "./Amount"
@@ -20,12 +18,10 @@ const hints = [
 
 export function TbdLanding() {
   const router = useRouter()
-  const { address, isConnected } = useAccount()
   const [idea, setIdea] = useState(emptyDraft)
   const [index, setIndex] = useState(0)
   const current = useRef(0)
   const [focused, setFocused] = useState(false)
-  const [connecting, setConnecting] = useState(false)
   const [error, setError] = useState("")
   const paused = focused || Boolean(idea.work || idea.purpose)
   const { total } = calculate(idea)
@@ -43,18 +39,17 @@ export function TbdLanding() {
   }, [paused])
 
   function start() {
-    if (!isConnected || !address) { setConnecting(true); return }
     const edited = ideaFields.some(key => idea[key] !== emptyDraft[key])
     if (edited) {
       try {
         const values = Object.fromEntries(ideaFields.filter(k => idea[k] !== emptyDraft[k]).map(k => [k, idea[k].trim()]))
-        sessionStorage.setItem(ideaKey(address), JSON.stringify(values))
+        sessionStorage.setItem(ideaKey("landing"), JSON.stringify(values))
       } catch {
-        setError("Allow browser storage to carry your idea into Studio.")
+        setError("Allow browser storage to carry your idea into the draft.")
         return
       }
     }
-    router.push(studioToolHref(address, "tbd"))
+    router.push("/tbd/draft")
   }
 
   function input(field: typeof ideaFields[number], label: string, placeholder = "") {
@@ -70,11 +65,9 @@ export function TbdLanding() {
 
   return <div className={styles.landing}>
     <div className={styles.toolbar}>
-      <span>TBD</span>
-      <details><summary>How it works</summary>
-        <p>Sell a numbered token before making the work. If enough sell, you can claim an advance and receive the rest over time. When you publish, the work appears on those tokens.</p>
-        <p>If sales fall short, holders can claim a full refund. Once funded, they can give up their token for its unreleased share while exits are open. Delivery depends on the artist.</p>
-      </details>
+      <strong>TBD</strong>
+      <span className={styles.tagline}>Fund your next artwork with early sales.</span>
+      <HowItWorks />
     </div>
     <form onSubmit={event => { event.preventDefault(); start() }}
       onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}>
@@ -89,8 +82,7 @@ export function TbdLanding() {
       </div>
       <div className={styles.bottom}>
         <div>{idea.minimum || "…"} {idea.minimum === "1" ? "collector" : "collectors"} × {input("price", "Price per token in ETH")} ETH = <Amount wei={total} /></div>
-        {connecting && !isConnected ? <WalletButton className={styles.primary} /> :
-          <button className={styles.primary}>Draft my project →</button>}
+        <div className={styles.start}><small>No wallet needed</small><button className={styles.primary}>Draft my project →</button></div>
       </div>
       {error && <p role="alert">{error}</p>}
     </form>

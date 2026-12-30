@@ -90,6 +90,7 @@ const primary = [
   ["Artists", "/artists"],
   ["Releases", "/collections"],
   ["Auctions", "/auctions"],
+  ["TBD", "/tbd"],
 ]
 export function PageHeader() {
   const path = usePathname()

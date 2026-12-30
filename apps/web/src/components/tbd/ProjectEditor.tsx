@@ -1,6 +1,9 @@
 "use client"
 
-import { useEffect, useMemo, useRef, useState } from "react"
+import Link from "next/link"
+import { WalletButton } from "@/components/WalletButton"
+import { HowItWorks } from "./HowItWorks"
+import { type RefObject, useEffect, useMemo, useRef, useState } from "react"
 import { PreviousWork } from "./PreviousWork"
 import { numberKeys } from "./numberKeys"
 import {
@@ -35,7 +38,6 @@ function Card({ title, artist, limit, preview = false }: {
           <button disabled={id >= cap} aria-label="Next token" onClick={() => setIndex(id + 1)}>→</button>
         </div>
       </div>
-      Collectors get a numbered token now. When you publish, your work appears on that same token.
     </figcaption>}
   </figure>
 }
@@ -83,7 +85,7 @@ function CollectorView({ draft, artist, address }: { draft: Draft; artist: strin
         <p>Once funded, you can burn your token for its unreleased share. This starts at {eth(locked)} and falls to zero over {days(d.stream)}. If the artist marks the work complete, exits close within {EXIT_GRACE_DAYS} days, or sooner if the payout period ends first. Publishing is a separate step.</p>
       </details>
     </section>
-    <PreviousWork address={address} />
+    {address !== "guest" && <PreviousWork address={address} />}
   </article>
 }
 
@@ -106,7 +108,11 @@ function Payout({ fields: d }: { fields: Fields }) {
   </div>
 }
 
-export function ProjectEditor({ address, displayName }: { address: string; displayName: string }) {
+export function ProjectEditor({ address, displayName, guest }: {
+  address: string
+  displayName: string
+  guest: RefObject<Draft | null>
+}) {
   const [draft, setDraft] = useState<Draft | null>(null)
   const [incoming, setIncoming] = useState<Partial<Fields> | null>(null)
   const [preview, setPreview] = useState(false)
@@ -123,37 +129,44 @@ export function ProjectEditor({ address, displayName }: { address: string; displ
       setAllowSave(false)
       setStatus("Couldn’t restore this draft. Changes won’t be saved.")
     }
-    try {
-      const idea = JSON.parse(sessionStorage.getItem(ideaKey(address)) || "null")
-      if (idea) {
-        const patch: Partial<Fields> = {}
-        for (const field of ideaFields) {
-          if (typeof idea[field] === "string" && idea[field] !== "") patch[field] = idea[field]
-        }
-        if (Object.keys(patch).length) setIncoming(patch)
+    let patch: Partial<Fields> = {}
+    if (address !== "guest" && guest.current) {
+      const fields = guest.current.fields
+      if (Object.keys(fields).some(k => fields[k as Field] !== emptyDraft[k as Field])) {
+        patch = fields
       }
-    } catch { /* The editor still works with session storage disabled. */ }
-    setDraft(saved)
-  }, [address, key])
+    }
+    try {
+      const raw = sessionStorage.getItem(ideaKey("landing")) ?? sessionStorage.getItem(ideaKey(address))
+      const idea = JSON.parse(raw || "null")
+      if (idea) {
+        for (const field of ideaFields) {
+          if (typeof idea[field] === "string" && idea[field] !== "") patch = { ...patch, [field]: idea[field] }
+        }
+      }
+    } catch { /* Drafting works even when session storage is disabled. */ }
+    const conflict = (Object.keys(patch) as Field[]).some(field =>
+      saved.fields[field] !== emptyDraft[field] && saved.fields[field] !== patch[field])
+    if (conflict) setIncoming(patch)
+    setDraft(conflict ? saved : { fields: { ...saved.fields, ...patch } })
+  }, [address, key, guest])
 
   useEffect(() => {
-    if (!draft || !allowSave) return
+    if (!draft || incoming) return
+    guest.current = address === "guest" ? draft : null
+    if (!allowSave) return
     try {
       localStorage.setItem(key, JSON.stringify(draft))
       setStatus("Saved on this device")
     } catch {
       setStatus("Browser storage unavailable. Edits only last in this tab.")
+      return
     }
-  }, [draft, key, allowSave])
-
-  const conflict = draft && incoming && ideaFields.some(field => incoming[field] !== undefined &&
-    draft.fields[field] !== emptyDraft[field] && incoming[field] !== draft.fields[field])
-  useEffect(() => {
-    if (!draft || !incoming || conflict) return
-    setDraft({ ...draft, fields: { ...draft.fields, ...incoming } })
-    setIncoming(null)
-    sessionStorage.removeItem(ideaKey(address))
-  }, [draft, incoming, conflict, address])
+    try {
+      sessionStorage.removeItem(ideaKey("landing"))
+      sessionStorage.removeItem(ideaKey(address))
+    } catch { /* Already saved locally. */ }
+  }, [draft, key, allowSave, address, guest, incoming])
 
   if (!draft) return <p role="status">Opening your draft…</p>
   const d = draft.fields
@@ -174,7 +187,7 @@ export function ProjectEditor({ address, displayName }: { address: string; displ
           aria-keyshortcuts="ArrowUp ArrowDown"
           onKeyDown={event => numberKeys(event, d, field, value => update(field, value))}
           maxLength={decimal ? 26 : 7} onChange={e => update(field, e.target.value)} />
-          {suffix && <small>{suffix}</small>}
+          <small>{suffix}</small>
         </span>
       </label>
       {errors[field] && <p className={styles.error} id={"error-" + field}>{errors[field]}</p>}
@@ -195,23 +208,29 @@ export function ProjectEditor({ address, displayName }: { address: string; displ
 
   return <div className={styles.editor} ref={panel}>
     <div className={styles.toolbar}>
-      <span>{preview ? "Collector preview" : "Project draft"}</span>
-      <small role="status">{status}</small>
-      <button onClick={togglePreview}>{preview ? "← Back to editing" : "Collector preview →"}</button>
+      <div className={styles.identity}>
+        <Link href="/tbd">TBD</Link>
+        <span>{preview ? "Collector preview" : "Project draft"}</span>
+      </div>
+      <HowItWorks />
+      <small role="status">{incoming ? "Choose a draft" : status}</small>
+      <button type="button" className={styles.switchView} onClick={togglePreview} disabled={!!incoming}>
+        {preview ? "← Back to editing" : "Collector preview →"}
+      </button>
     </div>
-    {conflict && <div className={styles.prompt}>
-      <p>Use the new idea and numbers in your saved draft?</p>
+    {incoming && <div className={styles.prompt}>
+      <p>You already have a saved draft. Replace its matching fields with your new idea?</p>
       <button onClick={() => {
-        setDraft({ ...draft, fields: { ...d, ...incoming } })
-        sessionStorage.removeItem(ideaKey(address))
+        setDraft({ fields: { ...d, ...incoming } })
         setIncoming(null)
       }}>Use new idea</button>
-      <button onClick={() => { sessionStorage.removeItem(ideaKey(address)); setIncoming(null) }}>Keep saved draft</button>
+      <button onClick={() => setIncoming(null)}>Keep saved draft</button>
     </div>}
     {preview ? <CollectorView draft={draft} artist={displayName} address={address} /> : <>
-      <div className={styles.draft}>
+      <fieldset disabled={!!incoming} className={styles.draft}>
         <div className={styles.heading}>
-          <textarea className={styles.title} aria-label="Project title" placeholder="Untitled" rows={1}
+          <label htmlFor="tbd-title">Project title</label>
+          <textarea id="tbd-title" className={styles.title} aria-label="Project title" placeholder="Untitled" rows={1}
             maxLength={100} value={d.title} onChange={e => update("title", e.target.value.replace(/\n/g, " "))} />
         </div>
         <section className={styles.terms} aria-label="Funding">
@@ -251,7 +270,16 @@ export function ProjectEditor({ address, displayName }: { address: string; displ
           <label className={styles.text}>Additional details <small>Optional</small>
             <textarea rows={2} maxLength={4000} placeholder="What else should collectors know about the work or your timeline?" value={d.notes} onChange={e => update("notes", e.target.value)} />
           </label>
-          <Card title={d.title} artist={displayName} limit={d.limit} />
+        </div>
+      </fieldset>
+      <div className={styles.author}>
+        <Card title={d.title} artist={displayName} limit={d.limit} />
+        <div>
+          <h2>{address === "guest" ? "Preview as the artist" : displayName}</h2>
+          <p>{address === "guest"
+            ? "Connect to show your artist name and previous work in the collector preview. You can keep editing without a wallet."
+            : "Your artist name and previous work come from your PND profile."}</p>
+          <WalletButton className={styles.connect} />
         </div>
       </div>
     </>}

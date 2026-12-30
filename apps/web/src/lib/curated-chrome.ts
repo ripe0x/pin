@@ -72,6 +72,8 @@ export function studioSection(path: string) {
   if (/^\/(muri|preserve)(\/|$)/.test(page)) return "My work"
   if (page !== "/studio" && !page.startsWith("/studio/")) return null
   switch (page.split("/")[3]) {
+    case "tbd":
+      return null
     case "auctions":
     case "listings":
     case "migrate":
@@ -89,6 +91,7 @@ export function studioSection(path: string) {
 
 export function discoverSection(path: string) {
   const page = path.split("?")[0].replace(/\/$/, "")
+  if (page.startsWith("/tbd/")) return "/tbd"
   if (page.startsWith("/artist/")) return "/artists"
   if (page.startsWith("/auction/")) return "/auctions"
   if (page.startsWith("/mint/") || page.startsWith("/collections/")) return "/collections"
