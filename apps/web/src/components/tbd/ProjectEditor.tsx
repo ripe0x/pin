@@ -8,7 +8,7 @@ import {
   readDraft, type Draft, type Field, type Fields,
 } from "@/lib/tbd-draft"
 import { Amount } from "./Amount"
-import { PreviousWork, SelectedWorks } from "./PreviousWork"
+import { PreviousWork } from "./PreviousWork"
 import { tokenPreview } from "./token-preview"
 import styles from "./tbd.module.css"
 
@@ -48,7 +48,7 @@ function supply(d: Fields) {
     (+d.reserve > 0 ? " plus " + d.reserve + " for later sales." : ".")
 }
 
-function CollectorView({ draft, artist }: { draft: Draft; artist: string }) {
+function CollectorView({ draft, artist, address }: { draft: Draft; artist: string; address: string }) {
   const d = draft.fields
   const { unit, total, fee, advance, locked, floor } = calculate(d)
   return <div className={styles.spread}>
@@ -58,7 +58,7 @@ function CollectorView({ draft, artist }: { draft: Draft; artist: string }) {
       {d.work && <p className={styles.lede}>{d.work}</p>}
       {d.purpose && <><h3>What the funding covers</h3><p>{d.purpose}</p></>}
       {d.notes && <p>{d.notes}</p>}
-      <SelectedWorks works={draft.works} />
+      <PreviousWork address={address} />
     </article>
     <aside className={styles.sale}>
       <Card title={d.title} artist={artist} limit={d.limit} preview />
@@ -112,7 +112,7 @@ export function ProjectEditor({ address, displayName }: { address: string; displ
   const key = draftKey(address)
 
   useEffect(() => {
-    let saved: Draft = { fields: { ...emptyDraft }, works: [] }
+    let saved: Draft = { fields: { ...emptyDraft } }
     try {
       saved = readDraft(localStorage.getItem(key))
     } catch {
@@ -210,7 +210,7 @@ export function ProjectEditor({ address, displayName }: { address: string; displ
       }}>Use new idea</button>
       <button onClick={() => { sessionStorage.removeItem(ideaKey(address)); setIncoming(null) }}>Keep saved draft</button>
     </div>}
-    {preview ? <CollectorView draft={draft} artist={displayName} /> : <>
+    {preview ? <CollectorView draft={draft} artist={displayName} address={address} /> : <>
       <div className={styles.spread}>
         <div>
           <textarea className={styles.title} aria-label="Project title" placeholder="Untitled" rows={1}
@@ -228,7 +228,6 @@ export function ProjectEditor({ address, displayName }: { address: string; displ
           <label className={styles.text}>Additional details <small>Optional</small>
             <textarea rows={2} maxLength={4000} placeholder="What else should collectors know about the work or your timeline?" value={d.notes} onChange={e => update("notes", e.target.value)} />
           </label>
-          <PreviousWork address={address} works={draft.works} onChange={works => setDraft({ ...draft, works })} />
         </div>
         <Card title={d.title} artist={displayName} limit={d.limit} />
       </div>

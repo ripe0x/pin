@@ -4,7 +4,6 @@ import { formatEther, parseEther } from "viem"
 // A future transaction flow must read the factory terms before asking for a signature.
 export const FEE_BPS = 300n
 export const EXIT_GRACE_DAYS = 3
-export const MAX_WORKS = 4
 export const emptyDraft = {
   title: "", work: "", purpose: "", notes: "",
   minimum: "25", price: "0.04", duration: "7", advance: "40", stream: "90",
@@ -12,41 +11,21 @@ export const emptyDraft = {
 }
 export type Fields = typeof emptyDraft
 export type Field = keyof Fields
-export type Work = {
-  contract: string
-  tokenId: string
-  title: string
-  imageUrl: string
-  surface: boolean
-}
-export type Draft = { fields: Fields; works: Work[] }
-export const workKey = (w: Work) => w.contract.toLowerCase() + ":" + w.tokenId
+export type Draft = { fields: Fields }
 export const draftKey = (address: string) => "pnd:tbd:draft:1:" + address.toLowerCase()
 export const ideaKey = (address: string) => draftKey(address) + ":idea"
 export const ideaFields = ["work", "purpose", "minimum", "price"] as const
 export const eth = (n: bigint) => formatEther(n) + " ETH"
 
 export function readDraft(raw: string | null): Draft {
-  const result: Draft = { fields: { ...emptyDraft }, works: [] }
+  const result: Draft = { fields: { ...emptyDraft } }
   if (!raw) return result
   const data = JSON.parse(raw)
-  if (!data?.fields || !Array.isArray(data.works)) throw new Error("Invalid draft")
+  if (!data?.fields || typeof data.fields !== "object" || Array.isArray(data.fields)) throw new Error("Invalid draft")
   for (const k of Object.keys(emptyDraft) as Field[]) {
     if (typeof data.fields[k] === "string") result.fields[k] = data.fields[k]
   }
-  for (const w of data.works) {
-    if (!w || !/^0x[0-9a-f]{40}$/i.test(w.contract) || !/^\d+$/.test(w.tokenId)
-      || typeof w.title !== "string" || typeof w.imageUrl !== "string") continue
-    if (!result.works.some(item => workKey(item) === workKey(w))) result.works.push(w)
-    if (result.works.length === MAX_WORKS) break
-  }
   return result
-}
-
-export function toggleWork(works: Work[], work: Work) {
-  const rest = works.filter(item => workKey(item) !== workKey(work))
-  if (rest.length !== works.length) return rest
-  return works.length < MAX_WORKS ? [...works, work] : works
 }
 
 function price(s: string) {

@@ -46,7 +46,7 @@
 .landing .primary { font-size: clamp(16px, 1.24vw, 22px); }
 .landing .bottom input { max-width: min(13ch, 43vw); }
 .landing strong, .editor strong { color: var(--blue); font-weight: 500; }
-.landing small, .editor small, .editor figcaption, .terms p, .payout p, .picker p, .sale p {
+.landing small, .editor small, .editor figcaption, .terms p, .payout p, .sale p {
   color: var(--quiet);
   font-size: var(--small);
   letter-spacing: -.012em;
@@ -114,7 +114,7 @@
   text-align: right;
   color: var(--blue);
 }
-.setting small, .text small, .picker small { margin-left: .4em; }
+.setting small, .text small { margin-left: .4em; }
 .setting strong { font-size: 1.25em; }
 .text { display: block; margin-top: 1.35em; }
 .text textarea { margin-top: .42em; line-height: 1.4; padding-bottom: .65em; min-height: 2.2em; }
@@ -126,7 +126,7 @@
 .card button { width: 44px; font-size: 1.3em; }
 .terms h2 { font-size: clamp(38px, 3.3vw, 65px); margin-bottom: .45em; }
 .terms h3 { margin-top: 1em; font-size: 1.6em; }
-.terms p, .sale p, .picker p { margin: .8em 0; }
+.terms p, .sale p { margin: .8em 0; }
 .terms details, .sale details { border-top: var(--line); margin-top: 1em; }
 .editor summary { padding-top: .9em; }
 .editor .error, .editor input[aria-invalid="true"] { color: #a13318; }
@@ -137,25 +137,9 @@
 .bar span + span { background: #9aaafc; }
 .payout dl div { border-bottom: var(--line); padding: .8em 0; }
 .payout dd { text-align: right; font-variant-numeric: tabular-nums; }
-.picker { padding-top: 1.2em; }
-.tiles { display: grid; gap: 1em; grid-template-columns: repeat(3, minmax(0, 1fr)); margin: .9em 0; }
-.picker .tiles { overflow: auto; max-height: 55vh; padding: .4em; margin-inline: -.4em; }
+.tiles { display: grid; gap: 1em; grid-template-columns: repeat(2, minmax(0, 1fr)); margin: .9em 0; }
 .tiles > * { position: relative; text-align: left; align-self: start; font-size: var(--small); }
 .media { aspect-ratio: 1; background: var(--soft); margin-bottom: .5em; }
-.tiles [aria-pressed=true] { color: var(--blue); outline: 2px solid currentColor; outline-offset: 3px; }
-.tiles [aria-pressed=true]::before {
-  content: "✓";
-  position: absolute;
-  z-index: 1;
-  top: .35em;
-  right: .35em;
-  text-align: center;
-  width: 1.7em;
-  line-height: 1.7;
-  border-radius: 50%;
-  background: var(--blue);
-  color: white;
-}
 .article p { white-space: pre-wrap; margin-bottom: 1em; }
 .article h3 { margin: 1.5em 0 .6em; font-size: .92em; color: var(--quiet); }
 .lede { font-size: clamp(25px, 2.5vw, 52px); line-height: 1.25; letter-spacing: -.032em; }
@@ -177,7 +161,6 @@
   .sentence { display: block; }
   .sentence label { margin: .45em 0 1.2em; }
   .landing .primary { width: 100%; }
-  .tiles { grid-template-columns: repeat(2, minmax(0,1fr)); }
   .setting { gap: .35em; }
   .setting small { font-size: 13px; }
   .setting input { font-size: 1.2em; }

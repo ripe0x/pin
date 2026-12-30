@@ -1,6 +1,6 @@
 import { test } from "node:test"
 import { strict as assert } from "node:assert"
-import { calculate, draftKey, emptyDraft, eth, readDraft, toggleWork, type Work } from "./tbd-draft.ts"
+import { calculate, draftKey, emptyDraft, eth, readDraft } from "./tbd-draft.ts"
 import { tokenPreview } from "../components/tbd/token-preview.js"
 
 test("the default early minimum pays an advance, stream and fee per token", () => {
@@ -33,18 +33,13 @@ test("invalid early and public terms cannot be previewed", () => {
   assert.deepEqual(calculate({ ...emptyDraft, royalty: "50", advance: "96.99", limit: "25" }).errors, {})
 })
 
-test("drafts separate artists and restore only known fields and unique works", () => {
+test("drafts separate artists and ignore legacy artwork selections", () => {
   assert.equal(draftKey("0xAa"), draftKey("0xaa"))
   assert.notEqual(draftKey("0xAa"), draftKey("0xbb"))
-  const works: Work[] = Array.from({ length: 5 }, (_, i) => ({
-    contract: "0x" + "a".repeat(40), tokenId: String(i), title: "Test", imageUrl: "", surface: false,
-  }))
-  const saved = readDraft(JSON.stringify({ fields: { title: "Test", artist: "Other" }, works: [works[0], ...works] }))
-  assert.deepEqual(saved.fields, { ...emptyDraft, title: "Test" })
-  assert.equal(saved.works.length, 4)
-  assert.equal(toggleWork(saved.works, works[4]).length, 4)
-  assert.equal(toggleWork(saved.works, works[0]).length, 3)
-  assert.deepEqual(readDraft(null).works, [])
+  const saved = readDraft(JSON.stringify({ fields: { title: "Test", artist: "Other" }, works: [{ title: "Old" }] }))
+  assert.deepEqual(saved, { fields: { ...emptyDraft, title: "Test" } })
+  assert.deepEqual(readDraft(JSON.stringify(saved)), saved)
+  assert.deepEqual(readDraft(null), { fields: emptyDraft })
 })
 
 test("card escapes artist text and varies with token number", () => {
