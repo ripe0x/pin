@@ -6,6 +6,7 @@ import { useAccount } from "wagmi"
 import { WalletButton } from "@/components/WalletButton"
 import { studioToolHref } from "@/lib/studio-tools"
 import { calculate, emptyDraft, ideaKey, ideaFields } from "@/lib/tbd-draft"
+import { numberKeys } from "./numberKeys"
 import { Amount } from "./Amount"
 import styles from "./tbd.module.css"
 
@@ -63,6 +64,7 @@ export function TbdLanding() {
       inputMode={numeric ? field === "price" ? "decimal" : "numeric" : "text"}
       maxLength={numeric ? field === "price" ? 26 : 7 : 180}
       style={numeric ? { width: Math.max(2, idea[field].length + .7) + "ch" } : undefined}
+      onKeyDown={numeric ? event => numberKeys(event, idea, field, value => setIdea({ ...idea, [field]: value })) : undefined}
       onChange={event => setIdea({ ...idea, [field]: event.target.value })} />
   }
 

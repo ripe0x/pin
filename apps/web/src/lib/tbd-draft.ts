@@ -65,3 +65,33 @@ export function calculate(d: Fields) {
   const locked = unit - fee - advance
   return { errors, count, unit, total: unit * count, advance, fee, locked, floor }
 }
+
+export type NumericField = Exclude<Field, "title" | "work" | "purpose" | "notes">
+
+// Keep ETH in wei so stepping never rounds a typed price through a JS float.
+export function stepNumber(d: Fields, field: NumericField, direction: 1 | -1) {
+  const value = d[field]
+  const delta = BigInt(direction)
+  if (field === "price" || field === "floor") {
+    const min = field === "floor" ? price(d.price) || 1n : 1n
+    const current = price(value) || (field === "floor" ? min : 0n)
+    let step = parseEther("0.01")
+    while (current > 0n && step > 1n && (step > current || (step === current && direction < 0))) step /= 10n
+    const next = current + delta * step
+    if (next >= parseEther("10000000")) return value
+    return formatEther(next < min ? min : next)
+  }
+  if (field === "advance" || field === "royalty") {
+    const max = field === "advance" ? 9999n - FEE_BPS : 5000n
+    const next = (basisPoints(value) ?? 0n) + delta * 100n
+    return String(Number(next < 0n ? 0n : next > max ? max : next) / 100)
+  }
+  const days = field === "duration" || field === "stream"
+  const min = days || field === "minimum" ? 1 : 0
+  const max = days ? 36500 : 9999999
+  const next = (whole(value) ? Number(value) : 0) + direction
+  if (field === "limit" && next < Number(d.minimum)) {
+    return direction > 0 && whole(d.minimum) ? d.minimum : ""
+  }
+  return String(Math.max(min, Math.min(max, next)))
+}

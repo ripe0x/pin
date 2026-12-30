@@ -1,17 +1,16 @@
 "use client"
 
 import { useEffect, useMemo, useRef, useState } from "react"
-import Link from "next/link"
-import { studioToolHref } from "@/lib/studio-tools"
+import { PreviousWork } from "./PreviousWork"
+import { numberKeys } from "./numberKeys"
 import {
   calculate, draftKey, emptyDraft, eth, EXIT_GRACE_DAYS, FEE_BPS, ideaFields, ideaKey,
-  readDraft, type Draft, type Field, type Fields,
+  readDraft, type Draft, type Field, type Fields, type NumericField,
 } from "@/lib/tbd-draft"
 import { Amount } from "./Amount"
 import { tokenPreview } from "./token-preview"
 import styles from "./tbd.module.css"
 
-const supplyKeys: Field[] = ["limit", "reserve", "floor", "wallet", "royalty"]
 const days = (value: string) => value + (value === "1" ? " day" : " days")
 const feePercent = Number(FEE_BPS) / 100
 
@@ -50,18 +49,26 @@ function supply(d: Fields) {
 function CollectorView({ draft, artist, address }: { draft: Draft; artist: string; address: string }) {
   const d = draft.fields
   const { unit, total, fee, advance, locked, floor } = calculate(d)
-  return <div className={styles.spread}>
-    <article className={styles.article}>
-      <h2>{d.title || "Untitled"}</h2>
-      <p className={styles.by}>by <Link href={`/artist/${address}`}>{artist}</Link></p>
-      <div className={styles.amount}><Amount wei={unit} /> <small>per token</small></div>
-      <p>{d.minimum} early {d.minimum === "1" ? "sale" : "sales"} needed in {days(d.duration)} to raise {eth(total)}.</p>
-      {d.work && <p className={styles.lede}>{d.work}</p>}
+  return <article className={styles.article}>
+    <header className={styles.hero}>
+      <div>
+        <h2>{d.title || "Untitled"}</h2>
+        <p className={styles.by}>by {artist}</p>
+        {d.work && <p className={styles.lede}>{d.work}</p>}
+      </div>
+      <Card title={d.title} artist={artist} limit={d.limit} preview />
+    </header>
+    <dl className={styles.facts}>
+      <div><dt>Funding goal</dt><dd><Amount wei={total} /></dd></div>
+      <div><dt>Price per token</dt><dd>{eth(unit)}</dd></div>
+      <div><dt>Minimum sales</dt><dd>{d.minimum}</dd></div>
+      <div><dt>Sale length</dt><dd>{days(d.duration)}</dd></div>
+    </dl>
+    <section className={styles.sale}>
       {d.purpose && <><h3>What the funding covers</h3><p>{d.purpose}</p></>}
       {d.notes && <p>{d.notes}</p>}
-    </article>
-    <aside className={styles.sale}>
-      <Card title={d.title} artist={artist} limit={d.limit} preview />
+      <h3>How the sale works</h3>
+      <p>The project is funded if at least {d.minimum} {d.minimum === "1" ? "token sells" : "tokens sell"} in {days(d.duration)}.</p>
       <p>{supply(d)} Any later sale must be priced at {eth(floor)} or more.</p>
       {+d.wallet > 0 && <p>Limit of {d.wallet} per wallet across all primary sales.</p>}
       {+d.royalty > 0 && <p>Requested resale royalty of {d.royalty}%.</p>}
@@ -75,8 +82,9 @@ function CollectorView({ draft, artist, address }: { draft: Draft; artist: strin
         <p>If the sale falls short, you can return your token for the full {eth(unit)} after settlement.</p>
         <p>Once funded, you can burn your token for its unreleased share. This starts at {eth(locked)} and falls to zero over {days(d.stream)}. If the artist marks the work complete, exits close within {EXIT_GRACE_DAYS} days, or sooner if the payout period ends first. Publishing is a separate step.</p>
       </details>
-    </aside>
-  </div>
+    </section>
+    <PreviousWork address={address} />
+  </article>
 }
 
 function Payout({ fields: d }: { fields: Fields }) {
@@ -155,7 +163,7 @@ export function ProjectEditor({ address, displayName }: { address: string; displ
     setDraft(prev => prev && { ...prev, fields: { ...prev.fields, [field]: value } })
   }
 
-  function number(field: Field, label: string, suffix = "", placeholder = "") {
+  function number(field: NumericField, label: string, suffix = "", placeholder = "") {
     const decimal = ["advance", "price", "floor", "royalty"].includes(field)
     return <div>
       <label className={styles.setting}>
@@ -163,6 +171,8 @@ export function ProjectEditor({ address, displayName }: { address: string; displ
         <span><input inputMode={decimal ? "decimal" : "numeric"} value={d[field]} placeholder={placeholder}
           id={"tbd-" + field} aria-label={label} aria-invalid={!!errors[field]}
           aria-describedby={errors[field] ? "error-" + field : undefined}
+          aria-keyshortcuts="ArrowUp ArrowDown"
+          onKeyDown={event => numberKeys(event, d, field, value => update(field, value))}
           maxLength={decimal ? 26 : 7} onChange={e => update(field, e.target.value)} />
           {suffix && <small>{suffix}</small>}
         </span>
@@ -183,19 +193,11 @@ export function ProjectEditor({ address, displayName }: { address: string; displ
     panel.current?.scrollIntoView({ block: "start" })
   }
 
-  function download() {
-    const a = document.createElement("a")
-    a.href = URL.createObjectURL(new Blob([JSON.stringify(draft, null, 2)], { type: "application/json" }))
-    a.download = "TBD draft.json"
-    a.click()
-    setTimeout(() => URL.revokeObjectURL(a.href), 10000)
-  }
-
   return <div className={styles.editor} ref={panel}>
     <div className={styles.toolbar}>
-      <Link href={studioToolHref(address)}>← My work</Link>
-      <small role="status">{preview ? "Private preview" : status}</small>
-      <button onClick={togglePreview}>{preview ? "Edit project" : "Collector preview ↗"}</button>
+      <span>{preview ? "Collector preview" : "Project draft"}</span>
+      <small role="status">{status}</small>
+      <button onClick={togglePreview}>{preview ? "← Back to editing" : "Collector preview →"}</button>
     </div>
     {conflict && <div className={styles.prompt}>
       <p>Use the new idea and numbers in your saved draft?</p>
@@ -253,9 +255,5 @@ export function ProjectEditor({ address, displayName }: { address: string; displ
         </div>
       </div>
     </>}
-    <div className={styles.bottom}>
-      <button className={styles.link} onClick={download}>Download draft</button>
-      <button className={styles.primary} onClick={togglePreview}>{preview ? "Edit project" : "Collector preview →"}</button>
-    </div>
   </div>
 }

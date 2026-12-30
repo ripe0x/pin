@@ -46,7 +46,7 @@
 .landing .primary { font-size: clamp(16px, 1.24vw, 22px); }
 .landing .bottom input { max-width: min(13ch, 43vw); }
 .landing strong, .editor strong { color: var(--blue); font-weight: 500; }
-.landing small, .editor small, .editor figcaption, .terms p, .payout p, .sale p {
+.landing small, .editor small, .editor figcaption, .terms p, .payout p {
   color: var(--quiet);
   font-size: var(--small);
   letter-spacing: -.012em;
@@ -76,13 +76,24 @@
 .primary:hover { background: var(--blue); }
 .prompt { padding: 1em; background: var(--soft); }
 .prompt button { margin: .7em 1.2em 0 0; text-decoration: underline; }
-.spread {
-  display: grid;
-  grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr);
-  align-items: start;
-  gap: clamp(40px, 6vw, 110px);
-  padding-block: clamp(32px, 4vw, 72px);
+.editor :is(textarea, input) {
+  background: color-mix(in srgb, var(--ink) 5%, var(--paper));
+  border: 1px solid color-mix(in srgb, var(--ink) 18%, transparent);
+  border-radius: 5px;
+  cursor: text;
+  box-sizing: border-box;
+  transition: background-color .15s, border-color .15s;
 }
+.editor :is(textarea, input):hover { border-color: var(--quiet); }
+.editor :is(textarea, input):focus {
+  outline: 2px solid var(--blue);
+  outline-offset: 1px;
+  background: var(--paper);
+}
+.editor input[aria-invalid="true"] { border-color: #a13318; }
+.editor .toolbar { position: sticky; top: 0; z-index: 2; background: var(--paper); }
+.editor .toolbar button { color: var(--blue); }
+.editor :is(input, textarea, summary) { scroll-margin-top: 8em; }
 .draft {
   display: grid;
   grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
@@ -95,7 +106,7 @@
 .terms { grid-column: 2; grid-row: 1 / 3; }
 .terms .amount { margin: .12em 0 .32em; overflow-wrap: anywhere; }
 .description .card { margin-top: 2em; }
-.by a:hover { color: var(--blue); }
+
 .title, .editor h2 {
   font: 425 clamp(48px, 5.25vw, 100px)/1.08 var(--sans);
   letter-spacing: -.041em;
@@ -106,8 +117,7 @@
   display: block;
   width: 100%;
   field-sizing: content;
-  padding-bottom: .16em;
-  border-bottom: var(--line);
+  padding: .12em .18em;
 }
 .by {
   font: italic 400 clamp(23px, 2vw, 42px)/1.2 var(--serif);
@@ -115,10 +125,12 @@
   margin: .5em 0 1em;
   color: var(--quiet);
 }
-.setting { padding: .62em 0; border-bottom: var(--line); }
-.setting:focus-within { border-color: var(--blue); }
-.setting > span:last-child { text-align: right; min-width: 0; }
+.setting { padding: .32em 0; }
+
+.setting > span:last-child { display: flex; align-items: center; min-width: 0; }
 .setting input {
+  padding: .27em .44em;
+  min-width: 0;
   width: 7.2em;
   max-width: 32vw;
   font: italic 400 1.42em/1.2 var(--serif);
@@ -129,7 +141,7 @@
 .setting small, .text small { margin-left: .4em; }
 .setting strong { font-size: 1.25em; }
 .text { display: block; margin-top: 1.35em; }
-.text textarea { margin-top: .42em; line-height: 1.4; padding-bottom: .65em; min-height: 2.2em; }
+.text textarea { margin-top: .42em; line-height: 1.4; padding: .7em .8em; min-height: 4.2em; }
 .card { width: min(100%, 42vh, 420px); margin: 0 auto; }
 .card img { display: block; width: 100%; height: auto; }
 .card figcaption { margin-top: .5em; }
@@ -148,21 +160,50 @@
 .bar span + span { background: #9aaafc; }
 .payout dl div { border-bottom: var(--line); padding: .8em 0; }
 .payout dd { text-align: right; font-variant-numeric: tabular-nums; }
-.article p { white-space: pre-wrap; margin-bottom: 1em; }
-.article h3 { margin: 1.5em 0 .6em; font-size: .92em; color: var(--quiet); }
-.lede { font-size: clamp(25px, 2.5vw, 52px); line-height: 1.25; letter-spacing: -.032em; }
-.sale .card { position: static; max-width: 35vh; margin-bottom: 1.3em; }
+.article { padding-block: clamp(24px, 3vw, 56px); overflow-wrap: anywhere; }
+.hero { display: grid; grid-template-columns: minmax(0, 1fr) minmax(110px, 19%); align-items: center; gap: 4vw; }
+.hero .card { width: 100%; }
+.article p { white-space: pre-wrap; }
+.article h3 { margin: 1.45em 0 .4em; font-size: 1.28em; letter-spacing: -.025em; }
+.lede { font-size: clamp(23px, 2.1vw, 42px); line-height: 1.25; letter-spacing: -.032em; max-width: 38ch; }
+.facts {
+  display: grid;
+  grid-template-columns: 1.5fr 1.2fr 1fr 1fr;
+  gap: 1em;
+  border-block: var(--line);
+  margin-block: 2em;
+  padding-block: 1.3em;
+}
+.facts dt { color: var(--quiet); font-size: var(--small); }
+.facts dd { font-size: clamp(24px, 2.3vw, 44px); letter-spacing: -.035em; }
+.facts small { white-space: nowrap; }
+.sale p { max-width: 68ch; }
+.sale details p { color: var(--quiet); }
+.previous { margin-top: 2.4em; border-top: var(--line); }
+.previous h3, .previous .link { font-size: var(--small); color: var(--quiet); }
+.tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1em; margin-block: 1em; }
+.tiles a { min-width: 0; font-size: var(--small); }
+.tiles span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-top: .45em; }
+.tiles a:hover { color: var(--blue); }
+.media { height: clamp(84px, 10vw, 155px); background: var(--soft); }
 @media (max-width: 1000px) {
   .sentence { grid-template-columns: auto minmax(0,1fr); row-gap: 1em; }
 }
 @media (max-width: 800px) {
-  .spread { grid-template-columns: minmax(0,1fr); gap: 2em; }
+  .facts { grid-template-columns: 1fr 1fr; margin-block: 1.4em; }
+  .tiles { grid-template-columns: 1fr 1fr; }
+  .hero { grid-template-columns: minmax(0, 1fr) 22%; align-items: start; }
+  .hero h2 { font-size: clamp(34px, 8vw, 52px); }
+  .hero .card { width: 100%; }
+  .hero .by { font-size: 19px; }
+  .hero .lede { font-size: 20px; }
   .draft { display: block; }
   .terms { margin: 1.2em 0 1.8em; }
   .title { font-size: clamp(34px, 9vw, 48px); }
   .setting { padding: .48em 0; }
   .card { width: min(70vw, 340px); }
   .toolbar { flex-wrap: wrap; }
+  .editor .toolbar { gap: 0 .6em; padding-block: .35em; }
   .toolbar small { order: 3; width: 100%; margin: 0; }
 }
 @media (max-width: 680px) {
