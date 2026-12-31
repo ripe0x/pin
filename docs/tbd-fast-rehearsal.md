@@ -4,7 +4,7 @@ Use a fresh checkout of `tbd-sepolia-rehearsal`. This is the wallet application.
 
 ## Prepare once
 
-Use Node 22.18 or newer, pnpm, Foundry, Solidity 0.8.24 and PostgreSQL. Run `pnpm install --frozen-lockfile` in the root. For a checkout without contract dependencies, run from the root:
+Use Node 22.18 or newer, pnpm, Foundry, Solidity 0.8.24, Python 3, jq, and PostgreSQL. Run `pnpm install --frozen-lockfile` in the root. For a checkout without contract dependencies, run from the root:
 
 ```sh
 (
@@ -17,26 +17,33 @@ Use Node 22.18 or newer, pnpm, Foundry, Solidity 0.8.24 and PostgreSQL. Run `pnp
 )
 ```
 
-Use a Sepolia RPC that supports historical state and logs. Use a dedicated empty Postgres database for each factory. The runner initializes only the tables this test needs. If your local Postgres accepts the current user:
+## Deploy
+
+From the repository root with the existing `ripe0x` Foundry account:
+
+```sh
+bash contracts/script/tbd-fast.sh deploy
+```
+
+This loads the pinned deployer and Sepolia RPC from `contracts/script/env/sepolia.env`. It uses the owner and fee settings in `contracts/script/env/tbd.env`, with a five minute grace for the new factory. The script checks the chain, simulates the deploy, and measures gas against the node before prompting. Enter the keystore password once in the terminal. Forge signs 15 separate creation transactions and waits for each receipt before sending the next. The existing Sepolia token implementation is reused. Opening creation is a separate owner transaction.
+
+Use `bash contracts/script/tbd-fast.sh plan` for a read only simulation. The local run used about 67.2 million gas across the batch. Check your Sepolia balance and the node estimate. Allow for confirmations before timing the product rehearsal. The usual `DEPLOYER_ACCOUNT` override must correspond to the configured signer. The optional `DEPLOYER_PASSWORD_FILE` replaces the interactive prompt. Keep that file private and outside the repository. Use `RPC_URL` or `TBD_SEPOLIA_RPC_URL` for a different Sepolia endpoint.
+
+Deployment leaves creation paused. The wrapper checks onchain receipts, deployed bytecode, sender, fee, grace, and a generated SVG. It saves public settings in the ignored root file `.env.tbd-rehearsal`. Keep the file, checkout, artifacts, and Foundry broadcast and cache folders. If broadcasting stops, inspect the receipts and nonce before using `resume`. If all 15 landed but configuration failed, use `record`. Do not deploy again to recover a confirmed batch. Explorer source verification is separate.
+
+## Start the app
+
+Use a dedicated empty Postgres database per factory. The runner initializes the tables. With a local Postgres accepting the current user:
 
 ```sh
 createdb tbd_rehearsal
 export TBD_DATABASE_URL=postgres://localhost/tbd_rehearsal
-export TBD_SEPOLIA_RPC_URL='https://YOUR_SEPOLIA_RPC'
-export TBD_ACCOUNT='YOUR_FOUNDRY_KEYSTORE_NAME'
-export TBD_SENDER="$(cast wallet address --account "$TBD_ACCOUNT")"
-bash contracts/script/tbd-fast.sh plan
-```
-
-The plan simulates 15 creations, including the glyph bank, layout engine, renderer and factory. The token implementation is the existing Sepolia TBD. The local run used about 67.2 million gas summed across all transactions. Check the live estimate and deployer balance. Allow time for confirmations before timing the product rehearsal. Use a funded test keystore, never paste a private key into chat or a tracked file.
-
-```sh
-bash contracts/script/tbd-fast.sh deploy
+export TBD_SEPOLIA_RPC_URL=https://ethereum-sepolia-rpc.publicnode.com
 bash contracts/script/tbd-fast.sh status
 bash scripts/tbd-rehearsal.sh
 ```
 
-Deployment leaves creation paused. The wrapper verifies the mined addresses, sender, 3% fee, 300 second grace and a generated SVG. It writes only public settings to the ignored root file `.env.tbd-rehearsal`. Keep that file and the Foundry broadcast and cache folders. If broadcasting stops, inspect the receipts and nonce before using `resume`. If all 15 landed but configuration failed, use `record`. Do not run a second deployment to recover a confirmed one.
+Use an RPC with historical state and logs if the default endpoint cannot serve the deployment block.
 
 Visit [Create](http://127.0.0.1:3000/tbd/create) in two browser profiles with separate Sepolia wallets. Use a third wallet for a transfer. The artist can also manage from Studio. From another terminal with the same exported settings, enable creation with `bash contracts/script/tbd-fast.sh open`. Anyone can create while open. Run `bash contracts/script/tbd-fast.sh pause` after creating the campaigns. Existing campaigns keep working. For later sessions use the same database and configuration, start the runner, and open creation only if needed.
 

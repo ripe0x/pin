@@ -2,12 +2,21 @@
 # Isolated Sepolia rehearsal. No mode edits the original factory.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-export ETH_RPC_URL="${TBD_SEPOLIA_RPC_URL:?Set the Sepolia RPC}"
-: "${TBD_SENDER:?Set the deployer address}"
-[[ "$TBD_SENDER" =~ ^0x[0-9a-fA-F]{40}$ && $(cast chain-id) == 11155111 ]] || exit 1
-token=0x89046F5C1d957805140b9a79ded9d2740Bb8b231
-old=0xB80E364F66938E315E2f124d2BBf140D8c0c59a7
-fee=0xea194A186EBe76A84E2B2027f5f23F81939c05AD
+override=${RPC_URL:-${TBD_SEPOLIA_RPC_URL:-}}
+source script/env/sepolia.env
+source script/env/tbd.env
+export ETH_RPC_URL="${override:-$RPC_URL}" FOUNDRY_PROFILE TBD_SENDER="$DEPLOYER"
+[[ $CHAIN_ID == 11155111 && $(cast chain-id) == 11155111 && $WALLET_MODE == keystore && $LAND_PAUSED == true ]]
+account=${DEPLOYER_ACCOUNT:-ripe0x}
+wallet=(--account "$account")
+if [[ -n ${DEPLOYER_PASSWORD_FILE:-} ]]; then
+  [[ -r $DEPLOYER_PASSWORD_FILE ]] || exit 1
+  wallet+=(--password-file "$DEPLOYER_PASSWORD_FILE")
+fi
+token=$(jq -er .tbdImplementation deployments.sepolia.json)
+old=$(jq -er .tbdFactory deployments.sepolia.json)
+fee=$TBD_FEE_RECIPIENT
+folder=broadcast/DeployTBDRehearsal.s.sol/11155111
 config=../.env.tbd-rehearsal
 mode=${1:-plan}
 eqaddr(){ [[ "$(echo "$1"|tr A-F a-f)" == "$(echo "$2"|tr A-F a-f)" ]] || { echo 'Address mismatch' >&2; exit 1; }; }
@@ -23,6 +32,9 @@ check(){
   [[ $(cast code "$engine") != 0x ]]
   cast call "$engine" 'svg(string,string,uint32,uint256)(string)' Intervals ripe.eth 21 1 | grep '<svg' >/dev/null
 }
+eqaddr "$TBD_SENDER" "$TBD_FACTORY_OWNER"
+[[ $TBD_FEE_BPS == 300 ]]
+if [[ ${DRY_RUN:-0} == 1 ]]; then mode=plan; fi
 case "$mode" in
   open|pause|status)
     factory=$(sed -n 's/^NEXT_PUBLIC_TBD_FACTORY=//p' "$config")
@@ -31,7 +43,7 @@ case "$mode" in
     if [[ "$mode" != status ]];then
       pause=true; if [[ "$mode" == open ]];then pause=false;fi
       if [[ $(cast call "$factory" 'paused()(bool)') != "$pause" ]];then
-        cast send --account "${TBD_ACCOUNT:?Foundry keystore name}" --from "$TBD_SENDER" --chain 11155111 "$factory" 'setPaused(bool)' "$pause"
+        cast send "${wallet[@]}" --from "$TBD_SENDER" --chain 11155111 "$factory" 'setPaused(bool)' "$pause"
       fi
       [[ $(cast call "$factory" 'paused()(bool)') == "$pause" ]]
     fi
@@ -42,30 +54,29 @@ case "$mode" in
 esac
 [[ ! -e "$config" ]] || { echo "Existing rehearsal. Use status, open or pause.";exit 1; }
 eqaddr "$(cast call "$old" 'implementation()(address)')" "$token"
-if [[ "$mode" != record ]];then
-  forge build src/tbd src/mount script/DeployTBDRehearsal.s.sol
-  opts=()
-  if [[ "$mode" != plan ]];then
-    opts+=(--broadcast --account "${TBD_ACCOUNT:?Foundry keystore name}")
-    if [[ "$mode" == resume ]]; then opts+=(--resume);fi
+target=script/DeployTBDRehearsal.s.sol
+args=(script "$target" --rpc-url "$ETH_RPC_URL" --sender "$TBD_SENDER" --slow)
+data=""
+if [[ "$mode" == deploy || "$mode" == plan ]];then
+  [[ ! -e "$folder/in-flight.json" ]] || { echo "Unresolved deployment. Use resume.";exit 1; }
+  forge build src/tbd src/mount "$target"
+  forge "${args[@]}" --gas-estimate-multiplier 130
+  multiplier=$(python3 script/tbd-fast-receipts.py "$mode")
+  echo "Sepolia · $TBD_SENDER · 15 sequential creations · gas multiplier $multiplier%"
+  if [[ "$mode" == plan ]];then exit 0;fi
+else
+  data=$(python3 script/tbd-fast-receipts.py "$mode")
+  if [[ $data == "resume "* ]]; then
+    multiplier=${data#resume }
+    args+=(--resume)
+    data=""
   fi
-  forge script script/DeployTBDRehearsal.s.sol --rpc-url "$ETH_RPC_URL" --sender "$TBD_SENDER" --slow "${opts[@]}"
-  if [[ "$mode" == plan ]];then exit;fi
 fi
-# Resolve mined CREATE receipts, never rely on a predicted address or dry run.
-data=$(node <<'JS'
-const r=require("./broadcast/DeployTBDRehearsal.s.sol/11155111/run-latest.json")
-if (Number(r.chain)!==11155111||r.receipts.length!==15||r.receipts.some(x=>Number(x.status)!==1)) throw Error("Incomplete deployment")
-const receipt=name=>{
-  const tx=r.transactions.find(x=>x.contractName===name)
-  const found=r.receipts.find(x=>x.transactionHash===tx.hash)
-  if(!found.contractAddress || found.contractAddress.toLowerCase()!==tx.contractAddress.toLowerCase()) throw Error(name)
-  return found
-}
-const f=receipt("TBDFactory")
-console.log(f.contractAddress,receipt("TBDMountRenderer").contractAddress,Number(f.blockNumber))
-JS
-)
+if [[ -z $data ]];then
+  # One Forge process owns the keystore prompt for the entire batch.
+  forge "${args[@]}" --broadcast "${wallet[@]}" --gas-estimate-multiplier "$multiplier"
+  data=$(python3 script/tbd-fast-receipts.py record)
+fi
 read -r factory renderer block <<< "$data"
 check
 [[ $(cast call "$factory" 'paused()(bool)') == true && "$block" =~ ^[1-9][0-9]*$ ]]
@@ -77,4 +88,5 @@ NEXT_PUBLIC_TBD_FACTORY=$factory
 NEXT_PUBLIC_TBD_RENDERER=$renderer
 TBD_START_BLOCK=$block
 CONF
+mv "$folder/in-flight.json" "$folder/verified-$factory.json"
 echo "Verified paused factory $factory. Public settings saved in $config"
