@@ -1,4 +1,6 @@
 import "server-only"
+import { channel } from "node:diagnostics_channel"
+import type { Socket } from "node:net"
 import postgres from "postgres"
 import { after } from "next/server"
 
@@ -47,7 +49,26 @@ const IS_SERVERLESS =
 
 function makeClient(): ReturnType<typeof postgres> | null {
   if (!DATABASE_URL) return null
+  // Branch-only diagnostic. No hostnames, socket payloads, settings or SQL.
+  const start = Date.now()
+  const mark = (stage: string) => console.info("[pg-start]", stage, Date.now() - start, Math.round(process.uptime() * 1000))
+  const dbHost = new URL(DATABASE_URL).hostname
+  let sockets = 0, parameters = false, queries = 0
+  channel("net.client.socket").subscribe((event) => {
+    const { socket } = event as { socket: Socket }
+    const request = Date.now()
+    socket.once("lookup", (error, _address, family, host) => {
+      if (host !== dbHost || sockets >= 3) return
+      const n = ++sockets
+      mark(n + " lookup " + (error ? "failed" : family) + " ms " + (Date.now() - request))
+      socket.once("connect", () => mark(n + " tcp"))
+      socket.once("close", () => mark(n + " close read " + socket.bytesRead + " wrote " + socket.bytesWritten))
+    })
+  })
+  mark("init")
   const client = postgres(DATABASE_URL, {
+    onparameter: () => { if (!parameters) { parameters = true; mark("authenticated") } },
+    debug: (id) => { if (++queries <= 5) mark("query " + id) },
     // See module doc: tiny pool on serverless (many instances), real
     // pool on long-running.
     max: IS_SERVERLESS ? 3 : 10,

@@ -59,7 +59,11 @@ async function auctionWorks(): Promise<GalleryWork[]> {
   }))
 }
 
-export function featuredAuctions() {
+export async function featuredAuctions() {
   if (!sql || process.env.INDEXER_DISABLED === "1") return null
-  return withTimeout(auctionWorks, 2_500)
+  const start = Date.now()
+  console.info("[pg-start] shelf start")
+  const result = await withTimeout(auctionWorks, 2_500)
+  console.info("[pg-start] shelf result", result?.length ?? -1, Date.now() - start)
+  return result
 }
