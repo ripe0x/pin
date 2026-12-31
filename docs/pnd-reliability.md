@@ -9,7 +9,7 @@ Branch `claude/pnd-reliability`, based on `4e00fe4` (main, #460). Draft PR
 | --- | --- | --- |
 | Artwork, title, artist | Postgres, with a last good copy (`apps/web/src/lib/display-copies.ts`) | The copy is shown |
 | Bids, owners and actions on a work or auction page | Always read live, each section with a deadline | Hidden, with a retry |
-| Prices on the home, directory and artist pages | Stored with the page, normally under a minute old | Hidden once five minutes old |
+| Prices on the home, directory and artist pages | Stored with the page, normally a minute or two old | Hidden once five minutes old |
 | Provenance not yet indexed | Archive node, only when someone opens the panel | Retry in the panel |
 | Token metadata | One writer: `packages/token-metadata/src/store.ts` | An outage is recorded as an attempt, never as an answer |
 | /works, /artists | Pages stored by the worker, rebuilt only when a source table changed | Copy, or the live query if the pages are missing |
@@ -18,7 +18,12 @@ Two rules hold this together. A provider failure is never stored as an answer.
 Nothing a wallet acts on comes from a copy.
 
 Copies live in Netlify Blobs in production and in `.next/cache` elsewhere. They
-survive deploys. A copy older than 30 days is not used.
+survive production deploys. A copy older than 30 days is not used.
+
+Blobs reads are eventually consistent, the library's default. A new copy took a few
+seconds to become visible on the preview, so the first few visitors to a page
+nobody has stored yet each wait for the database. Strong reads would avoid that
+at the cost of a slower read for everyone.
 
 ## Decisions
 
@@ -49,7 +54,7 @@ Database trips for a work page: 58 to 70 on main, 19 to 21 here. The artist page
 is not faster on a cold visit. Repeat visits are.
 
 On the PR preview, against the production database, a stored page answers in
-0.2 to 0.3 s. Requests that start a new Netlify function take about 3 s, on every
+0.2 to 0.35 s. Requests that start a new Netlify function take about 3 s, on every
 route. This branch does not change that.
 
 ## Checks
