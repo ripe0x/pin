@@ -67,8 +67,10 @@ const artists = `
     ORDER BY artist, ${hasPreview} DESC, s.block DESC NULLS LAST, contract, token_id
   )`
 
-// $1 is a lowercase wallet. Preserve the platform tags used by Studio.
-export const storedArtistTokensSql = `${sources}, participants AS (SELECT $1::text AS artist)
+// $1 is a lowercase wallet. Inline this single row even though both branches
+// reference it. Otherwise Postgres joins the entire mint history to one
+// wallet and can hash all of token_metadata before discarding unrelated rows.
+export const storedArtistTokensSql = `${sources}, participants AS NOT MATERIALIZED (SELECT $1::text AS artist)
   ${artistCandidates}
   SELECT DISTINCT ON (contract, token_id) contract, token_id,
          CASE s.platform

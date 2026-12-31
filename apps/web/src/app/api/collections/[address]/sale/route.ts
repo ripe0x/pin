@@ -1,7 +1,7 @@
 /**
  * Current sale config for a collection's canonical minter, for the studio
  * Sale Settings tool to prefill its forms. GET returns the minter address
- * plus the live sale fields (bigints as strings). Read-only and cached via
+ * plus the live sale fields (bigints as strings). Read-only via
  * getCollection; every change is a wallet tx the tool sends directly to the
  * minter's owner-only setters.
  */
