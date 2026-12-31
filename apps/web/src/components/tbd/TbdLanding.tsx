@@ -74,21 +74,10 @@ export function TbdLanding() {
     <form onSubmit={event => { event.preventDefault(); start() }}
       onChange={() => setError("")} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}>
       <div>
-        <h1>
-          <span className={styles.question}>What would<br /> you make</span>{" "}
-          <span aria-hidden="true" className={styles.space} data-layout={index}>
-            <span className={styles.mount}>
-              <i /><i /><i /><i />
-            </span>
-            {["top", "bottom"].map(edge => <span key={edge} className={styles.repeat}>
-              {[0, 1, 2, 3, 4].map(i => <span key={i}>TBD</span>)}
-            </span>)}
-          </span>
-          <span className={styles.answer}>if you could <em>sell it first?</em></span>
-        </h1>
+        <h1>What would<span> you make</span><br />if you could <em>sell it first?</em></h1>
         <div className={styles.sentence}>
           <span>If {input("minimum", "Minimum early sales")} {idea.minimum === "1" ? "person" : "people"} collected</span>
-          <label>{input("work", "What I’d make", hints[index][0])}</label>
+          <label className={styles.workMount}>{input("work", "What I’d make", hints[index][0])}</label>
           <span>in advance, I could</span>
           <label>{input("purpose", "What the money would let me do", hints[index][1])}</label>
         </div>
