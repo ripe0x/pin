@@ -12,7 +12,7 @@ import { isCrawler } from "@/lib/crawler"
 import { ArtistHeader } from "@/components/artist/ArtistHeader"
 import { ArtistGallery } from "@/components/artist/ArtistGallery"
 import { CatalogSection } from "@/components/artist/CatalogSection"
-import { sql } from "@/lib/db"
+import { sql, within } from "@/lib/db"
 import { editorialPage } from "@/lib/artist-presentation"
 import { Folio } from "@/components/artist-page/Folio"
 
@@ -77,9 +77,10 @@ async function ArtistPageBody({ address }: { address: string }) {
 
   const [{ identity, firstPage }, house] = await Promise.all([
     getArtistOverview(address),
-    // Look up the house only for artists with a lot in it.
-    getArtistSovereignAuctionMap(address)
-      .then((lots) => (Object.keys(lots).length ? getSovereignHouseOf(address) : null))
+    // Look up the house only for artists with a lot in it. It is one link in
+    // the header, so it must not hold up works that are ready to show.
+    within(getArtistSovereignAuctionMap(address)
+      .then((lots) => (Object.keys(lots).length ? getSovereignHouseOf(address) : null)), 1_500)
       .catch(() => null),
   ])
 

@@ -1,4 +1,5 @@
 import "server-only"
+import { revalidateTag } from "next/cache"
 import { artistCredits } from "./artist-credits"
 import type { GalleryArtist } from "./discovery"
 import { display, expireDisplay, type Shown } from "./display-store"
@@ -162,5 +163,11 @@ export const getAuctionShelf = async () => stillOpen(await display(SHELF, buildA
 /** Every open PND auction, soonest-ending first. */
 export const getOpenAuctions = async () => stillOpen(await display(OPEN, buildOpenAuctions, policy))
 
-/** Call when an auction is known to have changed. */
-export const expireAuctionLists = () => Promise.all([expireDisplay(SHELF), expireDisplay(OPEN)])
+/**
+ * Call from a route handler when an auction is known to have changed. Also
+ * drops the CDN's copies of the pages that list auctions (next.config.ts).
+ */
+export async function expireAuctionLists(): Promise<void> {
+  await Promise.all([expireDisplay(SHELF), expireDisplay(OPEN)])
+  revalidateTag("auction-lists")
+}

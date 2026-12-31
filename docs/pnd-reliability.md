@@ -1,7 +1,7 @@
 # PND reliability: record and decisions
 
-Branch `claude/pnd-reliability`, based on `4e00fe4` (main, #460). Draft PR
-#467. No production release, migration or setting changed. Written 2026-12-31.
+Branch `claude/pnd-reliability`, based on `4e00fe4` (main, #460). PR #467,
+released 2026-12-31: worker first, then web.
 
 ## How it works now
 
@@ -73,7 +73,7 @@ on a real deployment, mint pages with a live RPC, or a costed Railway trial.
 The author reviewed the full diff a second time and fixed five defects. Nobody
 else has reviewed it.
 
-## Release (needs approval)
+## Release order
 
 1. Worker first. It applies migrations 034 and 035 when it starts, then fills the
    directory pages (about 23 s in the lab).
@@ -89,9 +89,16 @@ web app goes back to the live query instead of trusting pages nobody refreshes.
 
 Moving the web functions next to the database helps every page, but the read
 shape was the larger cost: a work page is faster here at 100 ms than on main at
-10 ms. Release this first, then move the function region. A move of the web app
+10 ms. The next step is to try the function region nearer the database. A move of the web app
 to Railway has not been tried or priced.
 
-## Next action
+## CDN copies of the list pages
 
-Approve or change the release order above.
+`/`, `/works`, `/artists` and `/auctions` are served by Netlify's CDN for 60 s,
+then refreshed behind the visitor. The worker's `warm-pages` task asks for them
+every minute, because traffic is too light to keep them fresh on its own. A bid
+or settlement made on PND drops the copies at once. During an outage the CDN can
+hold a page that says so for up to a minute after recovery.
+
+Prices on these pages can be a few minutes behind. Work and auction pages are not
+cached and stay live.
