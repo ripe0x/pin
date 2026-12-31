@@ -1,6 +1,9 @@
 import type { NextConfig } from "next"
 
 const nextConfig: NextConfig = {
+  // Loading every route on a cold Netlify function can block the event loop
+  // through the homepage's database handshake. Load routes on demand there.
+  experimental: { preloadEntriesOnStart: !process.env.NETLIFY },
   // The runtime and old previews share Postgres. Label connections with
   // the build context and public deploy ID even when runtime env differs.
   env: {
