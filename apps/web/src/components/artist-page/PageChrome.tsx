@@ -151,7 +151,8 @@ export function PageHeader() {
 }
 
 export function PageFooter() {
-  const inStudio = studioSection(usePathname())
+  const path = usePathname()
+  const inStudio = studioSection(path)
   const { loaded } = useWalletState()
   return (
     <footer className="pnd-shell pnd-footer">
@@ -169,7 +170,7 @@ export function PageFooter() {
           </Link>
         ))}
       </nav>
-      {loaded && !inStudio && <WalletButton className="pnd-wallet" />}
+      {loaded && !inStudio && path.replace(/\/$/, "") !== "/tbd/draft" && <WalletButton className="pnd-wallet" />}
     </footer>
   )
 }

@@ -97,9 +97,7 @@
   .actions { font-size: 15px; }
 }
 .editor { width: min(100% - 2 * var(--pad), 1250px); margin: 0 auto; }
-.identity { display: flex; align-items: center; gap: 1em; }
-.identity a { color: var(--ink); font-size: 1.6em; font-weight: 570; letter-spacing: -.055em; }
-.identity span { color: var(--quiet); }
+.editor[data-editing="true"] { max-width: 680px; }
 .help { position: relative; }
 .help summary { text-decoration: underline; text-underline-offset: .22em; white-space: nowrap; }
 .help > div {
@@ -154,18 +152,18 @@
   letter-spacing: -.012em;
   line-height: 1.46;
 }
-.toolbar, .line, .setting, .bottom, .payout dl div {
+.toolbar, .setting, .bottom, .payout dl div {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 1em;
 }
 .toolbar { padding: .9em 0; border-bottom: var(--line); font-size: .96em; }
-.toolbar small { margin-left: auto; }
+.toolbar h1 { font-weight: 540; font-size: 1.17em; letter-spacing: -.03em; }
 
 .landing summary, .editor summary { cursor: pointer; }
-.toolbar button, .link, .card button { min-height: 44px; }
-.toolbar button:hover, .link:hover, .card button:enabled:hover { color: var(--blue); }
+.toolbar button, .link, .shuffle { min-height: 44px; }
+.toolbar button:hover, .link:hover, .shuffle:enabled:hover { color: var(--blue); }
 .link { text-decoration: underline; text-underline-offset: .21em; }
 .bottom { padding: 1.5em 0; border-top: var(--line); flex-wrap: wrap; }
 .primary {
@@ -194,50 +192,41 @@
   background: #142fcc05;
 }
 .editor input[aria-invalid="true"] { border-color: #a13318; }
-.editor .toolbar { position: sticky; top: 0; z-index: 2; background: var(--paper); gap: 1.5em; }
-.editor .toolbar .switchView { color: var(--paper); background: var(--ink); padding: .65em 1.1em; }
-.editor .toolbar .switchView:hover { background: var(--blue); }
-.editor :is(input, textarea, summary) { scroll-margin-top: 148px; }
-.draft {
-  display: grid;
-  min-width: 0;
-  grid-template-columns: minmax(0, 1.18fr) minmax(0, 1fr);
-  grid-template-rows: auto 1fr;
-  column-gap: clamp(32px, 5vw, 92px);
-  align-items: start;
-  padding-block: clamp(30px, 4vw, 64px);
-}
-.heading, .description { grid-column: 1; }
-.terms { grid-column: 2; grid-row: 1 / 3; }
-.terms .amount { margin: .12em 0 .32em; overflow-wrap: anywhere; }
-.heading label, .text, .terms h2 { font-weight: 510; letter-spacing: -.02em; }
+.editor :is(input, textarea, summary) { scroll-margin-block: 2em; }
+.draft { min-width: 0; padding-top: clamp(26px, 3vw, 42px); }
+.terms { margin-top: 2.5em; }
+.heading label, .text, .terms h2 { font-size: inherit; font-weight: 510; letter-spacing: -.02em; }
 .heading .title, .terms .amount {
-  font: 440 clamp(40px, 4.2vw, 64px)/1.15 var(--sans);
-  letter-spacing: -.045em;
-  margin: .2em 0 0;
+  font: 440 clamp(34px, 5vw, 48px)/1.15 var(--sans);
+  letter-spacing: -.035em;
+  margin: .18em 0 0;
   padding: 0 0 .2em;
+  overflow-wrap: anywhere;
 }
-.terms .amount { border-bottom: var(--line); margin-bottom: .25em; }
-.author { display: flex; grid-column: 1 / -1; grid-row: 3; gap: 1.6em; align-items: center; margin-top: 2em; }
-.author .card { flex: none; width: min(315px, 45vw); margin: 0; }
-.author .card figcaption { margin-top: 0; }
-.author .card button { width: 32px; }
-.author .card .line { gap: .2em; }
-.author .card .shuffle { width: auto; font-size: 1em; text-decoration: underline; text-underline-offset: .18em; }
-.paging { display: inline-flex; align-items: center; }
-.paging button:disabled { opacity: .3; }
-.wallet { justify-self: end; }
+.terms .amount { margin-bottom: .22em; }
+.finish {
+  display: flex;
+  align-items: center;
+  gap: 1.3em;
+  margin-top: 2em;
+  padding-top: 1.6em;
+  border-top: var(--line);
+}
+.finish .card { flex: none; width: clamp(90px, 20vw, 132px); margin: 0; }
+.shuffle { text-decoration: underline; text-underline-offset: .22em; }
+.finish .primary { margin-left: auto; min-width: 9em; }
+.editor .saved { display: block; min-height: 1.5em; margin: .6em 0 2.5em; text-align: right; }
 .connect { display: flex; align-items: center; gap: .4em; white-space: nowrap; text-decoration: underline; text-underline-offset: .25em; }
 .connect span { max-width: 12em; overflow: hidden; text-overflow: ellipsis; }
 .connect img { width: 1.15em; height: 1.15em; border-radius: 50%; }
 
-.title, .editor h2 {
+.hero h2 {
   font: 425 clamp(48px, 5.25vw, 100px)/1.08 var(--sans);
   letter-spacing: -.041em;
   overflow-wrap: anywhere;
 }
 .title, .text textarea {
-  resize: vertical;
+  resize: none;
   display: block;
   width: 100%;
   field-sizing: content;
@@ -265,21 +254,17 @@
 .setting small { width: 3.1em; margin-left: .7em; text-align: left; }
 .text small { margin-left: .4em; }
 .setting strong { font-size: 1.25em; }
-.text { display: block; margin-top: 1.55em; }
-.text textarea { margin-top: .42em; line-height: 1.4; padding: .2em 0 .5em; min-height: 3.45em; font-weight: 410; }
+.text { display: block; margin-top: 1.4em; }
+.text textarea { margin-top: .26em; line-height: 1.4; padding: .2em 0 .5em; min-height: 2.6em; font-weight: 410; }
 .card { width: min(100%, 42vh, 420px); margin: 0 auto; }
 .card img { display: block; width: 100%; height: auto; }
-.card figcaption { margin-top: .5em; }
-.card .line { color: var(--ink); }
-.card button { width: 44px; font-size: 1.3em; }
-.terms h2 { font: inherit; letter-spacing: inherit; }
 .terms p, .sale p { margin: .8em 0; }
 .terms details, .sale details { border-top: var(--line); margin-top: 1em; }
 .terms summary, .sale summary { padding-top: .9em; }
 .terms summary { min-height: 44px; }
 .editor .error, .editor input[aria-invalid="true"] { color: #a13318; }
-.amount { font-size: clamp(34px, 3.5vw, 65px); line-height: 1.12; letter-spacing: -.046em; }
-.amount small { font-size: .5em; white-space: nowrap; }
+
+.amount small { margin-left: .25em; font-size: .5em; white-space: nowrap; }
 .bar { display: flex; height: 1em; background: #d4d4cd; margin: 1.4em 0 .4em; }
 .bar span:first-child { background: var(--blue); }
 .bar span + span { background: #9aaafc; }
@@ -311,36 +296,13 @@
 .tiles span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-top: .45em; }
 .tiles a:hover { color: var(--blue); }
 .media { height: clamp(84px, 10vw, 155px); background: var(--soft); }
-@media (min-width: 1100px) {
-  .draft {
-    grid-template-columns: minmax(0, 1.13fr) minmax(0, 1fr) minmax(240px, .8fr);
-    column-gap: clamp(32px, 3.8vw, 68px);
-  }
-  .author {
-    grid-column: 3;
-    grid-row: 1 / 3;
-    margin: 0;
-    flex-direction: column;
-    align-items: start;
-    gap: .75em;
-  }
-  .author .card { width: 100%; }
-  .heading .title, .terms .amount { font-size: clamp(36px, 3.6vw, 48px); }
-}
-@media (max-width: 960px) {
-  .editor .toolbar { display: grid; grid-template-columns: 1fr auto; gap: .3em; padding-block: .65em; }
-  .identity { gap: .6em; }
-  .identity span { font-size: .92em; }
-  .wallet { grid-row: 1; grid-column: 2; }
+@media (max-width: 520px) {
+  .toolbar { padding-block: .45em; }
   .connect span { max-width: 9em; }
-  .editor .help { grid-row: 2; grid-column: 1; justify-self: start; font-size: .95em; }
-  .editor .help > div { left: 0; }
-  .editor .toolbar .switchView { grid-row: 2; grid-column: 2; padding: .5em .75em; font-size: .95em; }
-  .editor .toolbar small { grid-column: 1 / -1; margin: 0; }
-  .quietStatus { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-}
-@media (max-width: 480px) {
-  .identity span { display: none; }
+  .finish { flex-wrap: wrap; gap: 1em; }
+  .finish .primary { width: 100%; }
+  .editor .saved { text-align: center; }
+  .setting input { width: 27vw; }
 }
 @media (max-width: 800px) {
   .facts { grid-template-columns: 1fr 1fr; margin-block: 1.4em; }
@@ -350,16 +312,7 @@
   .hero .card { width: 100%; }
   .hero .by { font-size: 19px; }
   .hero .lede { font-size: 20px; }
-  .draft { display: block; }
-  .terms { margin: 1.2em 0 1.8em; }
-  .title { font-size: clamp(34px, 9vw, 48px); }
   .setting { padding: .48em 0; }
-  .card { width: min(70vw, 340px); }
-  .author { flex-direction: column; align-items: start; gap: .6em; margin-top: 1.4em; }
-  .author .card { width: min(80%, 260px); margin-inline: auto; }
-  .heading .title, .terms .amount { font-size: clamp(34px, 9vw, 48px); }
-  .author .card .line { flex-wrap: wrap; }
-  .draft { padding-block: 1.35em; }
 }
 @media (max-width: 680px) {
   .cover { gap: 2em; padding-block: max(24px, 3svh) 1.5em; }
