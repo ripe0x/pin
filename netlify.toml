@@ -86,6 +86,17 @@
     window_size = 60
     aggregate_by = ["ip", "domain"]
 
+# Arweave thumbnails. A stored copy is served from the CDN; this turns
+# away scripted requests for new ids before they reach a function.
+[[redirects]]
+  from = "/api/media/arweave/*"
+  to = "/api/media/arweave/:splat"
+  status = 200
+  [redirects.rate_limit]
+    window_limit = 300
+    window_size = 60
+    aggregate_by = ["ip", "domain"]
+
 [[redirects]]
   from = "/api/media/request"
   to = "/api/media/request"

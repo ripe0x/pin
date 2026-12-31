@@ -10,13 +10,16 @@ import sharp from "sharp"
 import { arweavePathToFallbackUrls, extractArweavePath } from "@pin/shared"
 import { MediaLimitError, readBounded } from "@pnd/media/node"
 import { ARWEAVE_WIDTHS, SHARE_WIDTH } from "@/lib/optimize-image-url"
-import { checkRateLimit, getClientIp } from "@/lib/rate-limit"
+import { decodedPixels } from "@/lib/resize-budget"
 
 export const runtime = "nodejs"
 
 const MAX_BYTES = 40 * 1024 * 1024
+/** Pixels held in memory at once. A JPEG counts at the scale it is decoded. */
 const MAX_PIXELS = 120_000_000
-const DEADLINE_MS = 20_000
+// Under the platform's function time limit, so a slow gateway ends in a 404
+// the page handles instead of a timeout.
+const DEADLINE_MS = 8_000
 
 const none = (status: number, cache: string, extra?: HeadersInit) =>
   new NextResponse(null, { status, headers: { "Cache-Control": cache, ...extra } })
@@ -46,7 +49,7 @@ async function fetchOriginal(path: string): Promise<Buffer> {
 }
 
 export async function GET(
-  request: NextRequest,
+  _request: NextRequest,
   { params }: { params: Promise<{ width: string; path: string[] }> },
 ) {
   const { width: rawWidth, path: segments } = await params
@@ -57,20 +60,21 @@ export async function GET(
     return none(404, "public, max-age=3600")
   }
 
-  const budget = checkRateLimit("media-arweave", getClientIp(request), 60_000, 240)
-  if (!budget.ok) return none(429, "no-store", { "Retry-After": String(budget.retryAfter) })
-
   let original: Buffer
   try {
     original = await fetchOriginal(path)
   } catch (error) {
     if (error instanceof MediaLimitError) return none(413, "public, max-age=86400")
     // Not an image, or not on any gateway yet. A new upload can take a while.
-    return none(404, "public, max-age=60, s-maxage=60")
+    return none(404, "public, max-age=60, s-maxage=300")
   }
 
   try {
-    const image = sharp(original, { limitInputPixels: MAX_PIXELS })
+    // Reads only the header, so even a very large file costs nothing here.
+    const header = await sharp(original, { limitInputPixels: false }).metadata()
+    const pixels = decodedPixels(header, width)
+    if (!pixels || pixels > MAX_PIXELS) return none(413, "public, max-age=86400")
+    const image = sharp(original, { limitInputPixels: header.width! * header.height! })
       .rotate()
       .resize({ width, withoutEnlargement: true })
     // Social sites want a JPEG, which has no transparency.
