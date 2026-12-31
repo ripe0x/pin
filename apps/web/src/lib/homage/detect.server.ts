@@ -1,4 +1,5 @@
 import "server-only"
+import { ifDeclined } from "@pin/token-metadata/contract-error"
 import {createPublicClient, http, type Address} from "viem"
 import {mainnet, sepolia} from "viem/chains"
 import {homageMinterFor} from "./registry"
@@ -39,16 +40,13 @@ export async function detectHomageMinter(collection: Address, chainId: number): 
   // deploy time and never changes, so the cached result stays correct for the
   // minter's lifetime. pgCache bypasses itself in fork mode (see pg-cache.ts).
   return pgCache(`sc-homage-detect:${collection.toLowerCase()}:${minter.toLowerCase()}`, 3600, async () => {
-    try {
-      const backref = (await getClient().readContract({
-        address: minter,
-        abi: homageMinterAbi,
-        functionName: "collection",
-      })) as Address
-      return backref.toLowerCase() === collection.toLowerCase() ? minter : null
-    } catch {
-      // Not a HomageMinter (no collection() getter) or RPC failure → fail closed.
-      return null
-    }
-  })
+    // Not a HomageMinter when there is no collection() getter.
+    const backref = await getClient().readContract({
+      address: minter,
+      abi: homageMinterAbi,
+      functionName: "collection",
+    }).catch(ifDeclined(null)) as Address | null
+    return backref?.toLowerCase() === collection.toLowerCase() ? minter : null
+  // A failed read hides the mint for this request, not for the hour.
+  }).catch(() => null)
 }

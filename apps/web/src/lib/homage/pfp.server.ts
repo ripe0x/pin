@@ -1,4 +1,5 @@
 import "server-only"
+import {ifDeclined} from "@pin/token-metadata/contract-error"
 import {createPublicClient, http, type Address} from "viem"
 import {mainnet, sepolia} from "viem/chains"
 import {homageRendererViewAbi} from "./contracts"
@@ -45,8 +46,8 @@ export async function getOnchainPfpSrc(renderer: Address, punkId: number): Promi
       return typeof svg === "string" && svg.startsWith("<svg")
         ? `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`
         : null
-    } catch {
-      return null // read failed → client mirror
+    } catch (error) {
+      return ifDeclined(null)(error)
     }
-  })
+  }).catch(() => null) // read failed → client mirror
 }

@@ -295,8 +295,13 @@ async function getMintSnapshotRpc(desc: MintCollection): Promise<MintSnapshot> {
     }
 
     const res = await multicallResilient(client, calls)
-    const val = (i: number): bigint =>
-      i >= 0 && res[i]?.status === "success" ? BigInt(res[i].result as bigint) : 0n
+    // Zero means free, uncapped or not scheduled here, so a failed read must
+    // not become one. The page offers a retry instead.
+    const val = (i: number): bigint => {
+      if (i < 0) return 0n
+      if (res[i]?.status !== "success") throw new Error("mint state unavailable")
+      return BigInt(res[i].result as bigint)
+    }
 
     const minted = val(0)
     const priceWei =
@@ -313,8 +318,8 @@ async function getMintSnapshotRpc(desc: MintCollection): Promise<MintSnapshot> {
           : val(capIdx)
 
     if (desc.phases) {
-      // A failed/absent getter reads as 0n via val(), i.e. "unscheduled" —
-      // exactly the closed-window semantics mint-phases.ts documents.
+      // An absent getter reads as 0n, i.e. "unscheduled", which is the
+      // closed-window meaning mint-phases.ts documents.
       const g = (fn: string | undefined): bigint =>
         fn !== undefined ? val(phaseGetterIdx.get(fn) ?? -1) : 0n
       const phases: PhaseWindow[] = desc.phases.map((p) => ({
@@ -386,7 +391,7 @@ export async function getCollectionArt(desc: MintCollection): Promise<TokenArt |
         : await readUriString(client, tokenSide(desc).address, tokenSide(desc).abi, "tokenURI", desc.hero.tokenId)
     if (!uri) return null
     return artFromJson(decodeDataUriJson(uri))
-  })
+  }, (art) => art !== null)
 }
 
 // ── shared-aggregate stat block (Vouch cube getters) ─────────────────────────
@@ -415,16 +420,16 @@ export async function getAggregateStats(desc: MintCollection): Promise<Aggregate
       { ...base, functionName: "relationshipMaintained" },
     ]
     const r = await multicallResilient(client, calls)
-    const num = (i: number): number =>
-      r[i]?.status === "success" ? Number(r[i].result as bigint) : 0
+    if (r.some((read) => read.status !== "success")) throw new Error("aggregate unavailable")
+    const num = (i: number): number => Number(r[i].result as bigint)
     return {
       trustBps: num(0),
       coherenceBps: num(1),
       thresholdBps: num(2),
       activeCount: num(3),
-      maintained: r[4]?.status === "success" ? Boolean(r[4].result) : false,
+      maintained: Boolean(r[4].result),
     }
-  })
+  }).catch(() => null)
 }
 
 // ── per-seat states (shared-aggregate grid + recent list) ────────────────────
@@ -490,7 +495,7 @@ export async function getSeatStates(desc: MintCollection): Promise<SeatState[]> 
     } catch {
       return []
     }
-  })
+  }, (seats) => seats.length > 0)
 }
 
 // ── single piece (token page) ────────────────────────────────────────────────
@@ -532,6 +537,7 @@ export async function getCollectionTokens(
   desc: MintCollection,
   limit = 200,
 ): Promise<GalleryToken[]> {
+  let complete = true
   return pgCache(`mint-gallery:${lc(desc.address)}`, galleryTtlSec(desc), async () => {
     const client = getClient()
 
@@ -564,7 +570,7 @@ export async function getCollectionTokens(
           })) as bigint,
         )
       } catch {
-        total = 0
+        complete = false
       }
       for (let t = 1; t <= total; t++) minted.push({ tokenId: t, active: true, owner: null })
     }
@@ -585,6 +591,7 @@ export async function getCollectionTokens(
       .map((m, i) => {
         const r = res[i]
         const ok = r?.status === "success"
+        if (!ok) complete = false
         const imageUrl = !ok ? "" : gi ? arweaveToHttp(r.result as string) : artFromJson(decodeDataUriJson(r.result as string)).imageUrl
         return {
           tokenId: m.tokenId,
@@ -594,7 +601,7 @@ export async function getCollectionTokens(
         }
       })
       .filter((t) => t.imageUrl.length > 0)
-  })
+  }, () => complete)
 }
 
 export async function getPieceToken(
@@ -654,5 +661,5 @@ export async function getPieceToken(
       rawTokenUri,
       metadata,
     }
-  })
+  }, (piece) => piece !== null)
 }

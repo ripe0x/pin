@@ -88,6 +88,7 @@ async function readHouseOnChain(
   const factories = [SOVEREIGN_V2_FACTORY, SOVEREIGN_FACTORY].filter(
     (f): f is Address => f !== null,
   )
+  let failure: unknown
   for (const factoryAddress of factories) {
     try {
       const house = await getClient().readContract({
@@ -97,14 +98,21 @@ async function readHouseOnChain(
         args: [artistAddress as Address],
       })
       if (house !== ZERO_ADDRESS) return house
-    } catch {
+    } catch (error) {
       // Try the next generation's factory.
+      failure = error
     }
   }
+  // "No house" is remembered for an hour, so only say it when everyone agreed.
+  if (failure) throw failure
   return null
 }
 
-export const getSovereignHouseOf = unstable_cache(
+/** Null when the artist has no house, or when nobody could be asked. */
+export const getSovereignHouseOf = (artistAddress: string): Promise<Address | null> =>
+  cachedHouseOf(artistAddress).catch(() => null)
+
+const cachedHouseOf = unstable_cache(
   async (artistAddress: string): Promise<Address | null> => {
     const lower = artistAddress.toLowerCase()
     const fromPonder = await readHouseFromPonder(lower)

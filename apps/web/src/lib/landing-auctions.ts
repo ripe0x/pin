@@ -1,7 +1,7 @@
 import "server-only"
-import { finishDatabaseWork } from "./db"
-import { unstable_cache } from "next/cache"
-import { getAuctionForToken, type AuctionState } from "./auctions"
+import { artistCredits } from "./artist-credits"
+import type { GalleryArtist } from "./discovery"
+import { display, expireDisplay, type Shown } from "./display-store"
 import { chooseDisplayMedia, type DisplayMedia } from "./display-media"
 import { getMediaDeliveries } from "./media-delivery"
 import { readEnsIdentities } from "./ens-identity-store"
@@ -38,6 +38,8 @@ export type AuctionShelfCard = {
   /** Edition count for ERC1155 lots, "1" otherwise. */
   quantity: string
   artwork: DisplayMedia
+  /** Who made the work, when an index records it. Never the seller by default. */
+  artist: GalleryArtist | null
 }
 
 type ActiveAuction = NonNullable<
@@ -53,12 +55,17 @@ const CANDIDATE_POOL = 36
 // ponytail: single-page cap, add paging when open count approaches it.
 const ALL_OPEN_LIMIT = 200
 
-/** Enrich raw active auctions with artwork + title into JSON-safe cards. */
+/**
+ * Enrich raw active auctions into JSON-safe cards. Artwork, title and artist
+ * are read together: if the credits cannot be read this throws, and the shelf
+ * keeps its previous copy instead of storing one without artists.
+ */
 async function toShelfCards(live: ActiveAuction[]): Promise<AuctionShelfCard[]> {
   const refs = live.map((a) => ({ contract: a.tokenContract, tokenId: a.tokenId }))
-  const [deliveries, identities] = await Promise.all([
+  const [deliveries, identities, credits] = await Promise.all([
     getMediaDeliveries(refs),
     readEnsIdentities(live.map((a) => a.seller)),
+    artistCredits(refs),
   ])
   return live.map((a) => {
     const key = `${a.tokenContract.toLowerCase()}:${a.tokenId}`
@@ -85,6 +92,7 @@ async function toShelfCards(live: ActiveAuction[]): Promise<AuctionShelfCard[]> 
         contract: a.tokenContract,
         tokenId: a.tokenId,
       }),
+      artist: credits.get(key) ?? null,
     }
   })
 }
@@ -140,35 +148,32 @@ function distributeBySeller<T extends { seller: string }>(items: T[]): T[] {
   return out
 }
 
-/** Cached for 30 s across requests; a failed build is not cached. */
-export const getAuctionShelf = unstable_cache(() => finishDatabaseWork(buildAuctionShelf()), ["landing-auctions-v2"], {
-  revalidate: 30,
-  tags: ["landing-auctions"],
-})
+// After this, a bid, sale or cancellation has probably been missed.
+const LIVE_MS = 5 * 60_000
+const policy = { freshMs: 30_000, staleMs: LIVE_MS, waitMs: 2_500 }
 
-/** Every open PND auction, soonest-ending first. Cached 30 s across requests. */
-export const getOpenAuctions = unstable_cache(() => finishDatabaseWork(buildOpenAuctions()), ["open-auctions-v2"], {
-  revalidate: 30,
-  tags: ["landing-auctions"],
-})
-
-/**
- * The top live auction for the landing hero: the soonest-ending lot with a
- * running clock (a bid has landed), paired with its full AuctionState for the
- * bid panel. Null when nothing is actively bidding. Composes the cached shelf
- * with the pgCached per-token auction read, so it adds no fresh query. Not
- * itself unstable_cache'd: AuctionState carries bigints and is not JSON-safe.
- */
-export async function getFeaturedAuction(): Promise<
-  { card: AuctionShelfCard; auction: AuctionState } | null
-> {
-  const shelf = await getAuctionShelf().catch(() => null)
-  if (!shelf) return null
-  const now = Math.floor(Date.now() / 1000)
-  const top = shelf.find((c) => c.endTime > now)
-  if (!top) return null
-  const auction = await getAuctionForToken(top.tokenContract, top.tokenId).catch(
-    () => null,
-  )
-  return auction ? { card: top, auction } : null
+export type AuctionList = {
+  cards: AuctionShelfCard[]
+  /** False when the index could not be reached: show the art, not the terms. */
+  live: boolean
 }
+
+const stillOpen = ({ value, at }: Shown<AuctionShelfCard[]>): AuctionList => {
+  const now = Date.now()
+  return {
+    cards: value.filter((card) => !card.endTime || card.endTime * 1000 > now),
+    live: now - at < LIVE_MS,
+  }
+}
+
+const SHELF = "auction-shelf"
+const OPEN = "open-auctions"
+
+/** The homepage selection. Throws only when no copy has ever been stored. */
+export const getAuctionShelf = async () => stillOpen(await display(SHELF, buildAuctionShelf, policy))
+
+/** Every open PND auction, soonest-ending first. */
+export const getOpenAuctions = async () => stillOpen(await display(OPEN, buildOpenAuctions, policy))
+
+/** Call when an auction is known to have changed. */
+export const expireAuctionLists = () => Promise.all([expireDisplay(SHELF), expireDisplay(OPEN)])

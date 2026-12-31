@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from "next/server"
 import { isAddress } from "viem"
 import { readTokenMetadata } from "@/lib/token-metadata-store"
+import { expireDisplay } from "@/lib/display-store"
+import { workKey } from "@/lib/work-record"
 import { refreshTokenMetadata } from "@/lib/external-indexer"
 
 /**
@@ -71,6 +73,9 @@ export async function POST(
       { status: 503 },
     )
   }
+
+  // The worker stores the new answer in a moment. Make the next view read it.
+  await expireDisplay(workKey(contract, tokenId))
 
   return NextResponse.json(
     {

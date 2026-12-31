@@ -59,6 +59,9 @@ importers:
 
   apps/web:
     dependencies:
+      '@netlify/blobs':
+        specifier: 8.2.0
+        version: 8.2.0
       '@networked-art/punks-sdk':
         specifier: ^0.1.0
         version: 0.1.0(viem@2.49.3(bufferutil@4.1.0)(typescript@5.9.3)(utf-8-validate@5.0.10)(zod@4.4.3))
@@ -954,6 +957,10 @@ packages:
   '@metamask/utils@9.3.0':
     resolution: {integrity: sha512-w8CVbdkDrVXFJbfBSlDfafDR6BAkpDmv1bC1UJVCoVny5tW2RKAdn9i68Xf7asYT4TnUhl/hN4zfUiKQq9II4g==}
     engines: {node: '>=16.0.0'}
+
+  '@netlify/blobs@8.2.0':
+    resolution: {integrity: sha512-9djLZHBKsoKk8XCgwWSEPK9QnT8qqxEQGuYh48gFIcNLvpBKkLnHbDZuyUxmNemCfDz7h0HnMXgSPnnUVgARhg==}
+    engines: {node: ^14.16.0 || >=16.0.0}
 
   '@networked-art/punks-sdk@0.1.0':
     resolution: {integrity: sha512-olXVMHatcWIe4X6rEORbQNQ5oYu/kFS/sARsXzcekThc4oviEVwBXES+ZJwU9edo9tpSU4KnBOsVnj3CkTn3ww==}
@@ -4886,6 +4893,8 @@ snapshots:
       uuid: 9.0.1
     transitivePeerDependencies:
       - supports-color
+
+  '@netlify/blobs@8.2.0': {}
 
   '@networked-art/punks-sdk@0.1.0(viem@2.49.3(bufferutil@4.1.0)(typescript@5.9.3)(utf-8-validate@5.0.10)(zod@4.4.3))':
     dependencies:

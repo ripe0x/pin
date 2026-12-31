@@ -72,18 +72,15 @@ export async function getPunkImageSvg(punkId: number): Promise<string | null> {
   if (!Number.isInteger(punkId) || punkId < 0 || punkId > 9999) return null
   // Cache key versioned: v2 = built from punkImage bytes (renderer.punksdata.eth).
   return pgCache(`punk-svg2:${punkId}`, ONE_YEAR, async () => {
-    try {
-      const bytesHex = await getClient().readContract({
-        address: PUNKS_DATA,
-        abi: punksDataAbi,
-        functionName: "punkImage",
-        args: [punkId],
-      })
-      const img = hexToBytes(bytesHex)
-      if (img.length !== 2304) return null
-      return "data:image/svg+xml;utf8," + encodeURIComponent(bytesToSvg(img))
-    } catch {
-      return null
-    }
-  })
+    const bytesHex = await getClient().readContract({
+      address: PUNKS_DATA,
+      abi: punksDataAbi,
+      functionName: "punkImage",
+      args: [punkId],
+    })
+    const img = hexToBytes(bytesHex)
+    // Throw rather than return null: this entry lasts a year.
+    if (img.length !== 2304) throw new Error("unexpected punk image size")
+    return "data:image/svg+xml;utf8," + encodeURIComponent(bytesToSvg(img))
+  }).catch(() => null)
 }

@@ -4,7 +4,8 @@ import { formatEther } from "viem"
 import { Icon } from "@/components/artist-page/PageChrome"
 import { Artwork } from "@/components/media/Artwork"
 import { resolveDisplayNames } from "@/lib/artist-queries"
-import { artistCredits } from "@/lib/discovery-data"
+import { artistCredits } from "@/lib/artist-credits"
+import { display } from "@/lib/display-store"
 import type { GalleryArtist } from "@/lib/discovery"
 import { chooseDisplayMedia, type DisplayMedia } from "@/lib/display-media"
 import { getMediaDeliveries } from "@/lib/media-delivery"
@@ -46,8 +47,11 @@ export default async function AuctionsPage({ searchParams }: { searchParams: Sea
   const { view, sort, page: rawPage } = await searchParams
   const settled = view === "settled"
   const byPrice = !settled && sort === "price"
-  const all = await (settled ? settledLots() : openLots())
-  if (all && byPrice) all.sort((a, b) => Number(BigInt(a.priceWei) - BigInt(b.priceWei)))
+  const found = await (settled ? settledLots() : openLots())
+  const all = found && found.lots
+  // Older copies still show the art, without terms that may have changed.
+  const outdated = !!found && !found.live
+  if (all && byPrice && !outdated) all.sort((a, b) => Number(BigInt(a.priceWei) - BigInt(b.priceWei)))
   const last = Math.max(1, Math.ceil((all?.length ?? 0) / PER_PAGE))
   const page = Math.min(last, Math.max(1, Math.floor(Number(rawPage)) || 1))
   const lots = all && all.slice((page - 1) * PER_PAGE, page * PER_PAGE)
@@ -67,7 +71,7 @@ export default async function AuctionsPage({ searchParams }: { searchParams: Sea
             <Link prefetch={false} href="/auctions" aria-current={settled ? undefined : "page"}>Open</Link>
             <Link prefetch={false} href="/auctions?view=settled" aria-current={settled ? "page" : undefined}>Recently settled</Link>
           </div>
-          {!settled && all && all.length > 1 && (
+          {!settled && !outdated && all && all.length > 1 && (
             <Link prefetch={false} className={s.sort} href={byPrice ? "/auctions" : "/auctions?sort=price"}>
               {byPrice ? "Ending soonest" : "Sort by price"}
             </Link>
@@ -75,6 +79,9 @@ export default async function AuctionsPage({ searchParams }: { searchParams: Sea
         </nav>
       </header>
 
+      {outdated && (
+        <p className={s.empty} role="status">Live availability is temporarily unavailable. Try again shortly.</p>
+      )}
       {lots === null ? (
         <p className={s.empty}>Live availability is temporarily unavailable. Try again shortly.</p>
       ) : lots.length === 0 ? (
@@ -102,12 +109,14 @@ export default async function AuctionsPage({ searchParams }: { searchParams: Sea
               ) : (
                 <span className={s.credit}>Listed by {lot.seller}</span>
               )}
-              <span className={s.lot}>{lot.when}</span>
+              <span className={s.lot}>{outdated ? "" : lot.when}</span>
               <Link href={lot.href} prefetch={false} className={s.price} aria-label={`Open ${lot.title}`}>
-                <span>
-                  {formatEth(lot.priceWei)}
-                  <small>{lot.status}</small>
-                </span>
+                {!outdated && (
+                  <span>
+                    {formatEth(lot.priceWei)}
+                    <small>{lot.status}</small>
+                  </span>
+                )}
                 <span className={s.round}><Icon name="arrow" /></span>
               </Link>
             </div>
@@ -155,33 +164,42 @@ export default async function AuctionsPage({ searchParams }: { searchParams: Sea
   )
 }
 
-async function openLots(): Promise<Lot[] | null> {
-  const cards = await getOpenAuctions().catch(() => null)
-  if (!cards) return null
+type Found = { lots: Lot[]; live: boolean } | null
+
+async function openLots(): Promise<Found> {
+  const open = await getOpenAuctions().catch(() => null)
+  if (!open) return null
   const now = Math.floor(Date.now() / 1000)
-  const credits = await artistCredits(cards.map((c) => ({ contract: c.tokenContract, tokenId: c.tokenId })))
-  return cards.map((c) => ({
+  return { live: open.live, lots: open.cards.map((c) => ({
     key: `${c.house}:${c.auctionId}`,
     href: `/${c.tokenContract}/${c.tokenId}`,
     title: c.title ?? `Token #${c.tokenId}`,
     media: c.artwork,
-    artist: credits.get(`${c.tokenContract.toLowerCase()}:${c.tokenId}`),
+    artist: c.artist ?? undefined,
     seller: c.sellerLabel,
     // Reserve auctions start their clock with the first bid.
     when: !c.hasBid ? "Starts at first bid" : c.endTime > now ? `Ends in ${endsIn(c.endTime - now)}` : "Ended",
     priceWei: c.priceWei,
     status: !c.hasBid ? "Reserve" : c.endTime > now ? "Current bid" : "Awaiting settlement",
-  }))
+  })) }
 }
 
-async function settledLots(): Promise<Lot[] | null> {
-  const rows = await getRecentSettledAuctions().catch(() => null)
-  if (!rows) return null
+// A settled sale does not change, so an older list is still right.
+async function settledLots(): Promise<Found> {
+  const lots = await display("settled-auctions", readSettledLots, {
+    freshMs: 60_000, staleMs: 24 * 60 * 60_000, waitMs: 2_500,
+  }).catch(() => null)
+  return lots && { lots: lots.value, live: true }
+}
+
+async function readSettledLots(): Promise<Lot[]> {
+  const rows = await getRecentSettledAuctions()
+  if (!rows) throw new Error("auction index unavailable")
   const refs = rows.map((r) => ({ contract: r.tokenContract, tokenId: r.tokenId }))
   const [deliveries, credits, names] = await Promise.all([
     getMediaDeliveries(refs),
     artistCredits(refs),
-    resolveDisplayNames(rows.map((r) => r.seller)).catch(() => new Map<string, string>()),
+    resolveDisplayNames(rows.map((r) => r.seller)),
   ])
   return rows.map((r) => {
     const key = `${r.tokenContract}:${r.tokenId}`
@@ -191,7 +209,7 @@ async function settledLots(): Promise<Lot[] | null> {
       title: r.title ?? `Token #${r.tokenId}`,
       media: chooseDisplayMedia(r, deliveries.get(key), { contract: r.tokenContract, tokenId: r.tokenId }),
       artist: credits.get(key),
-      seller: names.get(r.seller) ?? `${r.seller.slice(0, 6)}…${r.seller.slice(-4)}`,
+      seller: names.get(r.seller.toLowerCase()) ?? r.seller,
       when: new Date(r.settledAt * 1000).toLocaleDateString("en-US", {
         month: "short",
         day: "numeric",

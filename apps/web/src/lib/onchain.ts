@@ -2,6 +2,7 @@ import "server-only"
 import { createPublicClient, type Address } from "viem"
 import { mainnet } from "viem/chains"
 import { sovereignAuctionHouseAbi, sovereignAuctionHouseV2Abi } from "@pin/abi"
+import { contractDeclined, ifDeclined } from "@pin/token-metadata/contract-error"
 import { pgCache } from "./pg-cache"
 import { getMainnetTransport } from "./alchemy-rpc"
 import { sql } from "./db"
@@ -49,7 +50,7 @@ export async function getActiveAuctionState(
           outputs: [{ name: "", type: "uint8" }],
         }],
         functionName: "auctionVersion",
-      }).then((version) => version === 2).catch(() => false)
+      }).then((version) => version === 2, ifDeclined(false))
       const data = await client.readContract({
         address: house,
         abi: isV2 ? sovereignAuctionHouseV2Abi : sovereignAuctionHouseAbi,
@@ -110,8 +111,8 @@ export async function getBuyPrice(
         })
         const [seller, price] = data as unknown as readonly [string, bigint]
         return { seller, price }
-      } catch {
-        return null
+      } catch (error) {
+        return ifDeclined(null)(error)
       }
     },
   )
@@ -199,34 +200,27 @@ export async function getActiveTlAuctionMap(
 }
 
 /**
- * Current owner of a single token, when the indexed `token_owners`
- * value is stale-enough that the token detail page wants a fresh read.
- * 60s cache. Falls back to null on revert.
+ * Current owner of one ERC-721 token, read from the chain and kept for a
+ * minute. Null when the contract says there is none. Throws when the chain
+ * cannot be read: "unknown" and "no owner" are different answers.
  */
-export async function getCurrentOwner(
-  contract: Address,
-  tokenId: bigint,
-): Promise<string | null> {
-  return pgCache(
-    `current-owner:${contract.toLowerCase()}:${tokenId.toString()}`,
-    60,
-    async () => {
-      const client = getClient()
-      try {
-        const owner = await client.readContract({
-          address: contract,
-          abi: [{
-            type: "function", name: "ownerOf", stateMutability: "view",
-            inputs: [{ name: "tokenId", type: "uint256" }],
-            outputs: [{ name: "", type: "address" }],
-          }],
-          functionName: "ownerOf",
-          args: [tokenId],
-        }) as string
-        return owner.toLowerCase()
-      } catch {
-        return null
-      }
-    },
-  )
+export async function getCurrentOwner(contract: Address, tokenId: bigint): Promise<string | null> {
+  return pgCache(`current-owner:${contract.toLowerCase()}:${tokenId}`, 60, async () => {
+    try {
+      const owner = await getClient().readContract({
+        address: contract,
+        abi: [{
+          type: "function", name: "ownerOf", stateMutability: "view",
+          inputs: [{ name: "tokenId", type: "uint256" }],
+          outputs: [{ name: "", type: "address" }],
+        }],
+        functionName: "ownerOf",
+        args: [tokenId],
+      })
+      return owner.toLowerCase()
+    } catch (error) {
+      if (contractDeclined(error)) return null
+      throw error
+    }
+  })
 }

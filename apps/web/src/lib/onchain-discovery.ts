@@ -14,13 +14,15 @@
 import "server-only"
 import { unstable_cache } from "next/cache"
 import { resolveTokenMetadataWithState } from "@pin/token-metadata"
+import { claimMissingMetadata, metadataOutcome, recordMetadata, type MetadataOutcome } from "@pin/token-metadata/store"
 import { BaseError, ContractFunctionRevertedError, createPublicClient, parseAbi } from "viem"
 import { mainnet } from "viem/chains"
-import { finishDatabaseWork, sql } from "./db"
+import { finishDatabaseWork, sql, within } from "./db"
+import { contractDeclined } from "@pin/token-metadata/contract-error"
 import { pgCache } from "./pg-cache"
-import { getMainnetTransport } from "./alchemy-rpc"
+import { getArchiveTransport, getMainnetTransport } from "./alchemy-rpc"
+import { withSingleFlight } from "./single-flight"
 import { storedArtistTokensSql } from "./browse-query"
-import { INDEXER_SCHEMA } from "./indexer-schema"
 
 export type TokenRef = {
   contract: `0x${string}`
@@ -139,12 +141,6 @@ export async function tokenExistsOnChain(
   }
 }
 
-/**
- * Try to resolve token metadata directly via RPC + IPFS. ONLY used as
- * a courtesy fallback when the warm-metadata worker hasn't populated
- * token_metadata for a freshly-discovered token. Writes the result
- * back to the DB so the next read is a point lookup.
- */
 export type DirectTokenMetadata = {
   name: string | null
   description: string | null
@@ -161,109 +157,73 @@ export type DirectTokenMetadata = {
   burned: boolean
 }
 
+type MetadataRow = {
+  name: string | null
+  description: string | null
+  image_url: string | null
+  animation_url: string | null
+  raw_uri: string | null
+  burned: boolean
+}
+
+async function storedMetadata(contract: string, tokenId: string): Promise<DirectTokenMetadata | null> {
+  if (!sql) return null
+  const [row] = await sql<MetadataRow[]>`
+    SELECT name, description, image_url, animation_url, raw_uri, burned
+    FROM token_metadata
+    WHERE contract = ${contract} AND token_id = ${tokenId}
+    LIMIT 1
+  `
+  return row ? {
+    name: row.name,
+    description: row.description,
+    image: row.image_url,
+    animation_url: row.animation_url,
+    rawUri: row.raw_uri,
+    burned: row.burned,
+  } : null
+}
+
+const isBlank = (meta: DirectTokenMetadata | null) =>
+  !meta || !(meta.burned || meta.name || meta.description || meta.image || meta.animation_url)
+
+/**
+ * Stored metadata for a token, or a live lookup when nothing usable is stored.
+ *
+ * The worker normally fills the table within minutes of a mint. This covers a
+ * visit before that, and artists the worker does not scan. The lookup is
+ * claimed first, so a crowd opening one new token causes one chain read. A
+ * visitor who loses the claim gets what is stored, even if that is nothing.
+ *
+ * Throws when the database cannot answer. Null means it answered: unknown.
+ */
 export async function resolveTokenMetadataDirect(
   contract: string,
   tokenId: string,
 ): Promise<DirectTokenMetadata | null> {
   if (!sql) return null
+  const c = contract.toLowerCase()
+  const stored = await storedMetadata(c, tokenId)
+  if (!isBlank(stored)) return stored
+  return lookUpMetadata(c, tokenId, stored)
+}
 
-  // Check the table first — covers the common case.
-  //
-  // The success signal is *content presence*, NOT `raw_uri`: the resolver
-  // stamps `raw_uri` onto any parsed JSON, including a gateway error/garbage
-  // 200 that has no metadata fields — so a row can have `raw_uri` set yet be
-  // useless. A row that has any of name/description/image/animation_url is
-  // final and never re-fetched; a content-less row is treated like a cache
-  // miss and re-resolved (throttled by a short cooldown so rapid reloads /
-  // genuinely-dead links don't fan out). This lets a stuck/blank token
-  // self-heal on the next view instead of being pinned forever by a bogus
-  // `raw_uri`.
-  const RESOLVE_RETRY_COOLDOWN_MS = 60_000
-  const rows = (await sql`
-    SELECT name, description, image_url, animation_url, raw_uri, fetched_at, burned
-    FROM token_metadata
-    WHERE contract = ${contract.toLowerCase()} AND token_id = ${tokenId}
-    LIMIT 1
-  `) as Array<{
-    name: string | null
-    description: string | null
-    image_url: string | null
-    animation_url: string | null
-    raw_uri: string | null
-    fetched_at: Date
-    burned: boolean
-  }>
-  const row = rows[0]
-  if (row) {
-    // Burned/nonexistent is permanent — return the verdict immediately and
-    // never re-resolve (the contract will keep reverting tokenURI forever).
-    if (row.burned) {
-      return {
-        name: row.name,
-        description: row.description,
-        image: row.image_url,
-        animation_url: row.animation_url,
-        rawUri: row.raw_uri,
-        burned: true,
-      }
-    }
-    const hasContent = !!(
-      row.name || row.description || row.image_url || row.animation_url
-    )
-    const attemptedRecently =
-      Date.now() - new Date(row.fetched_at).getTime() < RESOLVE_RETRY_COOLDOWN_MS
-    if (hasContent || attemptedRecently) {
-      // Final content, OR a failed row we just attempted — return as-is
-      // rather than re-resolving (the sweep / a later view will retry).
-      return {
-        name: row.name,
-        description: row.description,
-        image: row.image_url,
-        animation_url: row.animation_url,
-        rawUri: row.raw_uri,
-        burned: false,
-      }
-    }
-    // else: failed row, cooldown elapsed → fall through to re-resolve.
-  }
-
-  // No row, or a stale failed row. The warm-metadata worker task should beat
-  // us to this, but if a user visits within seconds of mint discovery (or a
-  // prior fetch failed), we resolve here and write through.
-  try {
-    const { metadata: meta, exists } = await resolveTokenMetadataWithState(
-      getClient(),
-      contract,
-      tokenId,
-    )
-    // exists === false is a definitive burn; null is indeterminate (don't
-    // assert a burn we couldn't confirm).
-    const burned = exists === false
-    await sql`
-      INSERT INTO token_metadata
-        (contract, token_id, name, description, image_url, animation_url, raw_uri, burned, fetched_at)
-      VALUES
-        (${contract.toLowerCase()}, ${tokenId},
-         ${meta?.name ?? null}, ${meta?.description ?? null},
-         ${meta?.image ?? null}, ${meta?.animation_url ?? null},
-         ${meta?.uri ?? null}, ${burned}, NOW())
-      ON CONFLICT (contract, token_id) DO UPDATE SET
-        name = EXCLUDED.name, description = EXCLUDED.description,
-        image_url = EXCLUDED.image_url, animation_url = EXCLUDED.animation_url,
-        raw_uri = COALESCE(EXCLUDED.raw_uri, token_metadata.raw_uri),
-        burned = EXCLUDED.burned, fetched_at = NOW()
-    `
-    return {
-      name: meta?.name ?? null,
-      description: meta?.description ?? null,
-      image: meta?.image ?? null,
-      animation_url: meta?.animation_url ?? null,
-      rawUri: meta?.uri ?? null,
-      burned,
-    }
-  } catch {
-    return null
-  }
+function lookUpMetadata(
+  contract: string,
+  tokenId: string,
+  stored: DirectTokenMetadata | null,
+): Promise<DirectTokenMetadata | null> {
+  const db = sql
+  if (!db) return Promise.resolve(stored)
+  return withSingleFlight(`metadata:${contract}:${tokenId}`, () => finishDatabaseWork((async () => {
+    if (!(await claimMissingMetadata(db, { contract, tokenId }))) return stored
+    const startedAt = new Date()
+    const outcome = await resolveTokenMetadataWithState(getClient(), contract, tokenId)
+      .then(metadataOutcome)
+      .catch((error: Error): MetadataOutcome => ({ kind: "nothing", reason: error.message.slice(0, 300) }))
+    await recordMetadata(db, { contract, tokenId }, outcome, { startedAt })
+    return storedMetadata(contract, tokenId)
+  })()))
 }
 
 // A directory cover is evidence of a stored work. Read the same sources
@@ -300,7 +260,15 @@ export async function discoverArtistTokenRefs(
   // Never drop the stored inventory when that optional lookup fails.
   const indexed = stored.filter((r) => r.platform === "fnd-collection" && r.mintBlock != null)
   try {
-    const extra = await discoverCollectionRefs(artist, [...new Set(indexed.map((r) => r.contract))])
+    // The scan reads the chain. A visitor waits briefly; a slower scan finishes
+    // in the background and is there for the next one.
+    const extra = await within(
+      discoverCollectionRefs(artist, [...new Set(indexed.map((r) => r.contract))]),
+      COLLECTION_SCAN_WAIT_MS,
+    ).catch((error: unknown) => {
+      if (error instanceof IncompleteRefs) return error.refs
+      throw error
+    })
     if (!extra.length) return stored
     const seen = new Set(stored.map((r) => `${r.contract}:${r.tokenId}`))
     const missing = extra.filter((r) => !seen.has(`${r.contract}:${r.tokenId}`))
@@ -349,6 +317,18 @@ async function findGoneTokens(
   return new Set(rows.map((r) => `${r.contract}:${r.token_id}`))
 }
 
+const COLLECTION_SCAN_WAIT_MS = 2_500
+
+// Some collections could not be read. Show what was found without caching it.
+class IncompleteRefs extends Error {
+  #refs: TokenRef[]
+  constructor(refs: TokenRef[]) {
+    super("collection scan incomplete")
+    this.#refs = refs
+  }
+  get refs() { return this.#refs }
+}
+
 // Keep the legacy scan's daily ceiling independent of the directory refresh.
 const discoverCollectionRefs = unstable_cache(
   (artist: string, indexed: string[]) => finishDatabaseWork(loadCollectionRefs(artist, indexed)),
@@ -372,11 +352,13 @@ async function loadCollectionRefs(
   // Worker-scanned collections already contribute their tokens via
   // artist_tokens — only enumerate collections the index doesn't cover.
   const unscanned = collections.filter((c) => !indexed.includes(c.collection))
+  let failed = false
   const enumerated = await Promise.all(
     unscanned.map((c) =>
-      readCollectionMintRefsOnchain(c.collection, artist, c.deploy_block).catch(
-        () => [] as Array<{ tokenId: string; mintBlock: string }>,
-      ),
+      readCollectionMintRefsOnchain(c.collection, artist, c.deploy_block).catch(() => {
+        failed = true
+        return [] as Array<{ tokenId: string; mintBlock: string }>
+      }),
     ),
   )
   enumerated.forEach((mints, i) => {
@@ -391,6 +373,7 @@ async function loadCollectionRefs(
       })
     }
   })
+  if (failed) throw new IncompleteRefs(refs)
   return refs
 }
 
@@ -398,9 +381,8 @@ async function loadCollectionRefs(
  * Enumerate an FND collection clone's mints to its artist — the same
  * Transfer-from-zero semantics the worker scanner uses, as a courtesy
  * read for unadmitted artists. One full-range topic-filtered getLogs
- * per (collection, artist), 24h pgCache; degrades to [] on RPC failure
- * (free-tier providers cap getLogs ranges), which renders as "fewer
- * works shown" rather than an error.
+ * per (collection, artist), 24h pgCache. Throws when the chain cannot be read,
+ * so a failure is never stored as "no works".
  */
 async function readCollectionMintRefsOnchain(
   contract: string,
@@ -408,7 +390,7 @@ async function readCollectionMintRefsOnchain(
   deployBlock: string,
 ): Promise<Array<{ tokenId: string; mintBlock: string }>> {
   return pgCache(`collection-mints:${contract}:${artist}`, 60 * 60 * 24, async () => {
-    const client = getClient()
+    const client = createPublicClient({ chain: mainnet, transport: getArchiveTransport() })
     const logs = await client.getLogs({
       address: contract as `0x${string}`,
       event: TRANSFER_EVENT,
@@ -428,36 +410,6 @@ async function readCollectionMintRefsOnchain(
   })
 }
 
-/**
- * Legacy v1 alias: refs + enrichment in one call. New code should use
- * `discoverArtistTokenRefs` + `enrichTokens` separately so the refs
- * layer can be cached independently of the enrichment layer.
- */
-export async function discoverArtistTokens(
-  artistAddress: string,
-): Promise<DiscoveredToken[]> {
-  const refs = await discoverArtistTokenRefs(artistAddress)
-  return enrichTokens(refs)
-}
-
-/**
- * Token-detail-page data: owner, creator, transfer history. All reads
- * are Postgres-only — the worker keeps token_owners + token_transfers
- * fresh.
- */
-export type TokenOnChainData = {
-  owner: string | null
-  creator: string | null
-  /** v1 field names; the token page renders these directly. */
-  transfers: Array<{
-    from: string
-    to: string
-    blockNumber: bigint
-    timestamp: number
-    txHash: string
-  }>
-}
-
 const CREATOR_ABI = parseAbi([
   "function tokenCreator(uint256 tokenId) view returns (address)",
   "function owner() view returns (address)",
@@ -467,66 +419,59 @@ const TRANSFER_EVENT = parseAbi([
   "event Transfer(address indexed from, address indexed to, uint256 indexed tokenId)",
 ])[0]
 
-type FallbackTransfer = {
+export type TokenTransfer = {
   from: string
   to: string
-  blockNumber: string
+  /** Unix seconds; 0 when the block time could not be read. */
   timestamp: number
   txHash: string
 }
 
 /**
- * Courtesy per-token transfer-history fallback for tokens the worker has
- * never scanned (artist outside known_artists). Same role as the tokenURI
- * metadata fallback above: ONE token's own history on demand, not a scan —
- * a single topic-filtered eth_getLogs (from, to, tokenId are all indexed)
- * plus one block-timestamp read per distinct block, capped at the 50 most
- * recent legs to mirror the Postgres path. 6h pgCache: escrowed/idle
- * tokens (the entire unindexed FND set) have frozen history, so steady
- * state is a pg point lookup.
+ * One token's ERC-721 transfers from the chain, newest first, for tokens the
+ * worker does not scan. Called only when a visitor opens the history.
  *
- * Degrades to [] on any RPC failure (free-tier providers cap getLogs
- * ranges) — the page then simply shows no provenance, as it did before.
+ * Every public provider refuses a log query over the whole chain, so this goes
+ * straight to the configured archive provider, where it costs money. Kept for
+ * six hours, and an expired copy is reused if the chain cannot be read. Throws
+ * when nothing can be shown.
  */
-async function readTokenTransfersOnchain(
-  contract: string,
-  tokenId: string,
-): Promise<FallbackTransfer[]> {
-  return pgCache(`token-transfers:${contract}:${tokenId}`, 60 * 60 * 6, async () => {
-    const client = getClient()
-    const logs = await client.getLogs({
+export function readTokenTransfersOnchain(contract: string, tokenId: string): Promise<TokenTransfer[]> {
+  const key = `token-transfers:${contract}:${tokenId}`
+  return withSingleFlight(key, () => pgCache(key, 60 * 60 * 6, async () => {
+    const logs = await createPublicClient({ chain: mainnet, transport: getArchiveTransport() }).getLogs({
       address: contract as `0x${string}`,
       event: TRANSFER_EVENT,
       args: { tokenId: BigInt(tokenId) },
       fromBlock: 0n,
       toBlock: "latest",
     })
-    const recent = logs.slice(-50)
-    const tsByBlock = new Map<bigint, number>()
+    const recent = logs.slice(-50).filter((l) => l.blockNumber !== null && l.args.from && l.args.to)
+    // Most providers put the block time on the log. Read the rest together.
+    const times = new Map<bigint, number>()
     for (const log of recent) {
-      if (log.blockNumber === null || tsByBlock.has(log.blockNumber)) continue
-      const block = await client.getBlock({ blockNumber: log.blockNumber })
-      tsByBlock.set(log.blockNumber, Number(block.timestamp))
+      const time = (log as { blockTimestamp?: string | bigint }).blockTimestamp
+      times.set(log.blockNumber!, time ? Number(time) : times.get(log.blockNumber!) ?? 0)
     }
-    return recent
-      .filter((l) => l.blockNumber !== null && l.args.from && l.args.to)
-      .map((l) => ({
-        from: l.args.from!.toLowerCase(),
-        to: l.args.to!.toLowerCase(),
-        blockNumber: l.blockNumber!.toString(),
-        timestamp: tsByBlock.get(l.blockNumber!) ?? 0,
-        txHash: l.transactionHash ?? "",
-      }))
-  })
+    const client = getClient()
+    await Promise.all([...times].filter(([, time]) => !time).map(async ([blockNumber]) => {
+      const block = await client.getBlock({ blockNumber }).catch(() => null)
+      if (block) times.set(blockNumber, Number(block.timestamp))
+    }))
+    return recent.map((l) => ({
+      from: l.args.from!.toLowerCase(),
+      to: l.args.to!.toLowerCase(),
+      timestamp: times.get(l.blockNumber!) ?? 0,
+      txHash: l.transactionHash ?? "",
+    }))
+  }, { shouldCache: (moves) => moves.every((m) => m.timestamp > 0), staleOnError: true })).then((moves) => [...moves].reverse())
 }
 
 const ZERO_ADDR = "0x0000000000000000000000000000000000000000"
 
 /**
- * On-chain creator fallback for tokens PND hasn't indexed (artist not in
- * known_artists, contract not in any discovery table). Without this the
- * token page silently drops the artist byline while title/description —
- * which DO have an on-chain fallback via tokenURI — render fine.
+ * On-chain creator for tokens with no stored attribution (see
+ * `storedCreatorSql`). Throws when the chain cannot be read.
  *
  * Ladder: `tokenCreator(tokenId)` first (Foundation shared + collection
  * clones and SuperRare V2 all implement it, and it's per-token correct),
@@ -538,218 +483,26 @@ const ZERO_ADDR = "0x0000000000000000000000000000000000000000"
  * Creator is immutable in practice → 30-day pgCache; at most two
  * eth_calls per unindexed token per month.
  */
-async function readTokenCreatorOnchain(
+export function readTokenCreatorOnchain(
   contract: string,
   tokenId: string,
 ): Promise<string | null> {
-  return pgCache(`token-creator:${contract}:${tokenId}`, 60 * 60 * 24 * 30, async () => {
+  const key = `token-creator:${contract}:${tokenId}`
+  return withSingleFlight(key, () => pgCache(key, 60 * 60 * 24 * 30, async () => {
     const client = getClient()
-    try {
-      const c = await client.readContract({
-        address: contract as `0x${string}`,
-        abi: CREATOR_ABI,
-        functionName: "tokenCreator",
-        args: [BigInt(tokenId)],
-      })
-      if (c.toLowerCase() !== ZERO_ADDR) return c.toLowerCase()
-    } catch {
-      // contract doesn't implement tokenCreator — try owner()
-    }
-    try {
-      const o = await client.readContract({
-        address: contract as `0x${string}`,
-        abi: CREATOR_ABI,
-        functionName: "owner",
-      })
-      if (o.toLowerCase() !== ZERO_ADDR) return o.toLowerCase()
-    } catch {
-      // not Ownable either — no attribution available
-    }
-    return null
-  })
-}
-
-export async function getTokenOnChainData(
-  contract: string,
-  tokenId: string,
-): Promise<TokenOnChainData | null> {
-  if (!sql) return null
-  const c = contract.toLowerCase()
-
-  const [owners, transfers] = await Promise.all([
-    sql`
-      SELECT owner FROM token_owners
-      WHERE contract = ${c} AND token_id = ${tokenId} LIMIT 1
-    ` as Promise<Array<{ owner: string }>>,
-    sql`
-      SELECT from_addr, to_addr,
-             block_number::text AS block_number,
-             block_time::text AS block_time, tx_hash
-      FROM token_transfers
-      WHERE contract = ${c} AND token_id = ${tokenId}
-      ORDER BY block_number DESC, log_index DESC
-      LIMIT 50
-    ` as Promise<Array<{
-      from_addr: string; to_addr: string;
-      block_number: string; block_time: string; tx_hash: string
-    }>>,
-  ])
-
-  // Creator: try worker's artist_tokens first (covers all platforms),
-  // then Ponder's shared-contract tables.
-  let creator: string | null = null
-  const artistRow = (await sql.unsafe(
-    `SELECT artist FROM artist_tokens
-       WHERE contract = $1 AND token_id = $2 LIMIT 1`,
-    [c, tokenId],
-  )) as Array<{ artist: string }>
-  if (artistRow[0]) creator = artistRow[0].artist
-  else {
-    const fnd = (await sql.unsafe(
-      `SELECT lower(creator) AS creator FROM ${INDEXER_SCHEMA}.fnd_artist_tokens
-         WHERE lower(contract) = $1 AND token_id::text = $2 LIMIT 1`,
-      [c, tokenId],
-    )) as Array<{ creator: string }>
-    if (fnd[0]) creator = fnd[0].creator
-    else {
-      const sr = (await sql.unsafe(
-        `SELECT lower(creator) AS creator FROM ${INDEXER_SCHEMA}.srv2_artist_tokens
-           WHERE lower(contract) = $1 AND token_id::text = $2 LIMIT 1`,
-        [c, tokenId],
-      )) as Array<{ creator: string }>
-      if (sr[0]) creator = sr[0].creator
-    }
-  }
-  // Unindexed token (artist outside known_artists, contract in no
-  // discovery table): resolve attribution from the chain instead of
-  // silently dropping the byline.
-  if (!creator) {
-    creator = await readTokenCreatorOnchain(c, tokenId).catch(() => null)
-  }
-
-  // Unindexed token: no worker-scanned transfer history. Pull the
-  // token's own history from the chain (cached courtesy read) so the
-  // provenance timeline and owner/escrow line render instead of
-  // silently vanishing.
-  let chainTransfers: FallbackTransfer[] = []
-  if (transfers.length === 0) {
-    chainTransfers = await readTokenTransfersOnchain(c, tokenId).catch(() => [])
-  }
-
-  if (
-    owners.length === 0 &&
-    transfers.length === 0 &&
-    chainTransfers.length === 0 &&
-    !creator
-  )
-    return null
-
-  const mappedTransfers =
-    transfers.length > 0
-      ? transfers.map((t) => ({
-          from: t.from_addr,
-          to: t.to_addr,
-          blockNumber: BigInt(t.block_number),
-          timestamp: Number(t.block_time),
-          txHash: t.tx_hash,
-        }))
-      : chainTransfers
-          .map((t) => ({
-            from: t.from,
-            to: t.to,
-            blockNumber: BigInt(t.blockNumber),
-            timestamp: t.timestamp,
-            txHash: t.txHash,
-          }))
-          // getLogs returns oldest-first; the pg path is newest-first
-          .reverse()
-
-  return {
-    // chainTransfers are oldest-first, so the last one's `to` is the
-    // current holder — gives the owner/escrow section a value for
-    // unindexed tokens too.
-    owner:
-      owners[0]?.owner ??
-      chainTransfers[chainTransfers.length - 1]?.to ??
-      null,
-    creator,
-    transfers: mappedTransfers,
-  }
-}
-
-/**
- * ERC-1155 stats: supply + holder count. v1 ran an Alchemy NFT API scan
- * per render with a 60s pgCache; v2 doesn't yet have a worker task that
- * tracks 1155 supply, so this returns null. UI handles that gracefully
- * (renders "—" instead of a count).
- *
- * TODO: extend the worker with a scan-1155-stats task per contract in
- * artist_tokens with platform='mint' (the main 1155 source).
- */
-export type Erc1155TokenStats = {
-  totalSupply: bigint
-  ownerCount: number
-  /** v1 returned mint history alongside the stats (ERC-1155 transfer
-   * events are how supply/holders are derived). Kept here for token-
-   * page call-site compatibility; the v2 stub never populates rows. */
-  transfers: Array<{
-    from: string
-    to: string
-    blockNumber: bigint
-    timestamp: number
-    txHash: string
-    amount: bigint
-  }>
-  creator: string | null
-}
-
-export async function getErc1155TokenStats(
-  contract: string,
-  tokenId: string,
-): Promise<Erc1155TokenStats | null> {
-  if (!sql) return null
-  const rows = (await sql`
-    SELECT total_supply, owner_count
-    FROM token_1155_stats
-    WHERE contract = ${contract.toLowerCase()} AND token_id = ${tokenId}
-    LIMIT 1
-  `) as Array<{ total_supply: string; owner_count: number }>
-  if (rows.length === 0) return null
-
-  // Mint history — one row per mint event, recorded by the worker's
-  // mint-clone scanner. from is always the zero address (these are mints),
-  // which the token page renders as a "Minted" provenance entry.
-  const mints = (await sql`
-    SELECT to_addr,
-           amount,
-           block_number::text AS block_number,
-           block_time::text   AS block_time,
-           tx_hash
-    FROM token_1155_mints
-    WHERE contract = ${contract.toLowerCase()} AND token_id = ${tokenId}
-    ORDER BY block_number DESC, log_index DESC
-    LIMIT 50
-  `) as Array<{
-    to_addr: string
-    amount: string
-    block_number: string
-    block_time: string | null
-    tx_hash: string
-  }>
-
-  return {
-    totalSupply: BigInt(rows[0].total_supply),
-    ownerCount: rows[0].owner_count,
-    transfers: mints.map((m) => ({
-      from: "0x0000000000000000000000000000000000000000",
-      to: m.to_addr,
-      blockNumber: BigInt(m.block_number),
-      timestamp: m.block_time ? Number(m.block_time) : 0,
-      txHash: m.tx_hash,
-      amount: BigInt(m.amount),
-    })),
-    creator: null,
-  }
+    const address = contract as `0x${string}`
+    const ask = (read: Promise<string>) => read.then((value) => {
+      const creator = value.toLowerCase()
+      return creator === ZERO_ADDR ? null : creator
+    }).catch((error: unknown) => {
+      // A contract without this function says so. A provider failure proves
+      // nothing, and must not be remembered as "no creator" for a month.
+      if (contractDeclined(error)) return null
+      throw error
+    })
+    return await ask(client.readContract({ address, abi: CREATOR_ABI, functionName: "tokenCreator", args: [BigInt(tokenId)] }))
+      ?? await ask(client.readContract({ address, abi: CREATOR_ABI, functionName: "owner" }))
+  }))
 }
 
 /**
@@ -903,6 +656,9 @@ export async function enrichTokens(
   // in one render (uncapped remainder fills on subsequent views).
   const MISSING_RESOLVE_CAP = 30
   const RESOLVE_CONCURRENCY = 8
+  // Show the page with what has arrived by then. The rest is stored as it
+  // comes in and appears on the next view.
+  const RESOLVE_WAIT_MS = 2_000
   const wanted = opts?.resolveMissing === false
     ? []
     : refs
@@ -914,7 +670,7 @@ export async function enrichTokens(
   const missing = wanted.slice(0, takeResolveBudget(wanted.length))
   if (missing.length > 0) {
     let cursor = 0
-    await Promise.all(
+    await within(Promise.all(
       Array.from({ length: Math.min(RESOLVE_CONCURRENCY, missing.length) }, async () => {
         while (cursor < missing.length) {
           const ref = missing[cursor++]
@@ -936,7 +692,7 @@ export async function enrichTokens(
           })
         }
       }),
-    )
+    ), RESOLVE_WAIT_MS).catch(() => undefined)
   }
 
   const { ipfsToHttp, extractCid } = await import("@pin/shared")

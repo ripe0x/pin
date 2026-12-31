@@ -18,17 +18,22 @@ export const metadata = pageMetadata({
 export const dynamic = "force-dynamic"
 
 async function Auctions() {
-  const auctions = await featuredAuctions()
-  if (!auctions?.length) return null
+  const shelf = await featuredAuctions()
+  if (shelf && !shelf.works.length) return null
   return (
     <section className={s.section} id="available-now">
       <div className={s.head}>
-        <h2>Open auctions</h2>
+        {/* Older cards may include lots that have since closed. */}
+        <h2>{shelf?.live === false ? "Auctions" : "Open auctions"}</h2>
         <Link href="/auctions">All auctions <Arrow /></Link>
       </div>
-      <div className={s.auctions}>
-        {auctions.slice(0, 4).map(work => <WorkCard work={work} key={work.href} />)}
-      </div>
+      {shelf ? (
+        <div className={s.auctions}>
+          {shelf.works.slice(0, 4).map(work => <WorkCard work={work} key={work.href} />)}
+        </div>
+      ) : (
+        <p role="status">Auctions didn’t load. <a href="/">Try again</a></p>
+      )}
     </section>
   )
 }

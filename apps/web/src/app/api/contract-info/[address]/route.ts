@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server"
 import { unstable_cache } from "next/cache"
+import { assertAnswered, ifDeclined } from "@pin/token-metadata/contract-error"
 import { createPublicClient, type Address } from "viem"
 import { mainnet } from "viem/chains"
 import { pgCache } from "@/lib/pg-cache"
@@ -102,7 +103,7 @@ async function probeContractIdentity(address: Address): Promise<
   const client = getClient()
 
   const [bytecode, multicallResults] = await Promise.all([
-    client.getBytecode({ address }).catch(() => undefined),
+    client.getBytecode({ address }),
     client.multicall({
       allowFailure: true,
       contracts: [
@@ -136,6 +137,10 @@ async function probeContractIdentity(address: Address): Promise<
       ],
     }),
   ])
+
+  // The identity is stored permanently, so a read that failed must not become
+  // "no name" or "not an NFT".
+  assertAnswered(multicallResults)
 
   const [
     isERC721Result,
@@ -176,16 +181,12 @@ async function probeContractIdentity(address: Address): Promise<
  */
 async function readSupplyOnly(address: Address): Promise<string | null> {
   const client = getClient()
-  try {
-    const supply = await client.readContract({
-      address,
-      abi: NAME_SYMBOL_ABI,
-      functionName: "totalSupply",
-    })
-    return typeof supply === "bigint" ? supply.toString() : null
-  } catch {
-    return null
-  }
+  const supply = await client.readContract({
+    address,
+    abi: NAME_SYMBOL_ABI,
+    functionName: "totalSupply",
+  }).catch(ifDeclined(null))
+  return typeof supply === "bigint" ? supply.toString() : null
 }
 
 const cachedSupply = unstable_cache(
@@ -228,7 +229,7 @@ async function resolveContractInfo(address: string): Promise<ContractInfo> {
     // Identity served from the index; supply layered on top (short TTL).
     // Skip the supply read entirely if the contract has no bytecode —
     // it'd revert anyway, and we already know that's the answer.
-    const supply = stored.hasBytecode ? await cachedSupply(lower) : null
+    const supply = stored.hasBytecode ? await cachedSupply(lower).catch(() => null) : null
     return {
       address: lower,
       hasBytecode: stored.hasBytecode,

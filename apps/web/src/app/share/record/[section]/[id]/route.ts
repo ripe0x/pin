@@ -2,6 +2,7 @@ import { arweaveToHttp, ipfsToHttp, SITE_TITLE, SITE_URL } from "@pin/shared"
 import { artistMetadata, workCount } from "@/lib/artist-metadata"
 import { shortAddress } from "@/lib/collection"
 import { sql } from "@/lib/db"
+import { display } from "@/lib/display-store"
 import { readEnsIdentity } from "@/lib/ens-identity-store"
 import { getCatalogFromIndexer } from "@/lib/indexer-queries"
 import { storedArtworkSql } from "@/lib/record-preview-query"
@@ -44,11 +45,16 @@ async function catalog(id: string) {
 }
 
 async function artwork(contract: string, id: string) {
-  if (!sql) throw Error("No database")
-  const [row] = await sql.unsafe(storedArtworkSql, [contract, id])
+  // Other sites keep what they read here for days. The last good answer beats
+  // an error while the database is unavailable.
+  const { value: row } = await display(`share:${contract}:${id}`, async () => {
+    if (!sql) throw Error("No database")
+    const [found] = await sql.unsafe(storedArtworkSql, [contract, id], { prepare: true })
+    return found ?? null
+  }, { freshMs: 5 * 60_000, staleMs: 60 * 60_000, waitMs: 2_000 })
   if (!row) return unavailable(404)
   const path = "/" + contract + "/" + id
-  const title = (row.name || "#" + id) + (row.creator ? " by " + await storedName(row.creator) : "")
+  const title = (row.name || "#" + id) + (row.artist ? " by " + (row.ens_name || shortAddress(row.artist)) : "")
   const url = row.image === "inline" ? SITE_URL + "/api/media/token" + path
     : row.image && ipfsToHttp(arweaveToHttp(row.image))
   return previewDocument({

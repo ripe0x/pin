@@ -15,13 +15,13 @@ import { pgCache } from "./pg-cache"
 import { loggingFallbackTransport } from "./rpc-log"
 import { nftMarketAbi } from "@pin/abi"
 import { NFT_MARKET, MAINNET_CHAIN_ID } from "@pin/addresses"
-import {
-  discoverArtistTokens,
-  resolveTokenMetadataDirect,
-  type DiscoveredToken,
-} from "./onchain-discovery"
+import type { DiscoveredToken } from "./onchain-discovery"
+import { within } from "./db"
+import { display } from "./display-store"
+import { withSingleFlight } from "./single-flight"
 import {
   readAddressByEnsName,
+  readEnsIdentities,
   readEnsIdentity,
   writeEnsIdentity,
 } from "./ens-identity-store"
@@ -36,7 +36,7 @@ import {
 } from "./auctions"
 import { getMuriUriCounts } from "./reads"
 import { getMediaDeliveries, type MediaDelivery } from "./media-delivery"
-import { extractCid, ipfsToHttp } from "@pin/shared"
+import { ipfsToHttp } from "@pin/shared"
 
 // Module-level singleton used for ENS lookups + a multicall in
 // `enrichWithBuyPrices`. Route is unattributed (passed as undefined)
@@ -93,18 +93,10 @@ export async function resolveEnsAddress(
 export async function getEnsUrl(address: Address): Promise<string | null> {
   const lower = address.toLowerCase()
   return pgCache(`ens-url:${lower}`, 60 * 60 * 24, async () => {
-    try {
-      const id = await getArtistIdentity(lower)
-      if (!id.ensName) return null
-      const url = await client.getEnsText({
-        name: normalize(id.ensName),
-        key: "url",
-      })
-      return url ?? null
-    } catch {
-      return null
-    }
-  })
+    const id = await getArtistIdentity(lower)
+    if (!id.ensName) return null
+    return client.getEnsText({ name: normalize(id.ensName), key: "url" })
+  }, { staleOnError: true }).catch(() => null)
 }
 
 export type ArtistIdentity = {
@@ -154,12 +146,6 @@ export const resolveArtistName = cache(async (raw: string) => {
   return pgCache("artist-forward:" + name, 3600, () => client.getEnsAddress({ name }))
 })
 
-export type ArtistPortfolio = {
-  identity: ArtistIdentity
-  tokens: DiscoveredToken[]
-  totalWorks: number
-}
-
 function truncateAddress(address: string): string {
   return `${address.slice(0, 6)}…${address.slice(-4)}`
 }
@@ -167,7 +153,7 @@ function truncateAddress(address: string): string {
 /**
  * Resolve a display name for one address (ENS if set, else truncated 0x…).
  *
- * Cached per-address for 24h. ENS reverse records change rarely, but every
+ * Throws when the chain cannot be read. Cached per-address for 24h. ENS reverse records change rarely, but every
  * uncached lookup is an `eth_call` to the ENS resolver — so without this we
  * burn a chain read for every (creator, owner, bidder, provenance entry) on
  * every page render. The cache key is the lowercased address.
@@ -179,16 +165,9 @@ export const resolveEnsNameCached = unstable_cache(
     // L1 (unstable_cache, in-process) wraps L2 (pgCache, shared Postgres)
     // wraps the actual ENS resolver. Same TTL on both layers — the L2
     // hit rate is what saves cold-start fan-out across Netlify sandboxes.
-    return pgCache(`ens:${lowerAddress}`, 60 * 60 * 24, async () => {
-      try {
-        const ensName = await client.getEnsName({
-          address: lowerAddress as Address,
-        })
-        return ensName ?? null
-      } catch {
-        return null
-      }
-    })
+    return pgCache(`ens:${lowerAddress}`, 60 * 60 * 24, () =>
+      client.getEnsName({ address: lowerAddress as Address }),
+    )
   },
   ["ens-name"],
   { revalidate: 60 * 60 * 24, tags: ["ens"] },
@@ -204,19 +183,35 @@ export async function resolveDisplayName(address: string): Promise<string> {
 }
 
 /**
- * Resolve display names for many addresses in parallel.
- * Deduplicates per-call. Every input address gets a returned value.
+ * Display names for many addresses. Every input address gets a value.
+ *
+ * One stored read covers everyone already known. The rest are looked up
+ * together under one short deadline, and a name that arrives late is stored
+ * for the next visitor instead of holding this one.
  */
 export async function resolveDisplayNames(
   addresses: readonly string[],
 ): Promise<Map<string, string>> {
-  const lower = addresses.map((a) => a.toLowerCase())
-  const unique = Array.from(new Set(lower))
-  const entries = await Promise.all(
-    unique.map(async (a) => [a, await resolveDisplayName(a)] as const),
-  )
-  return new Map(entries)
+  const unique = [...new Set(addresses.filter(Boolean).map((a) => a.toLowerCase()))]
+  const names = new Map(unique.map((a) => [a, truncateAddress(a)]))
+  const stored = await readEnsIdentities(unique)
+  const missing: string[] = []
+  for (const address of unique) {
+    const identity = stored.get(address)
+    if (identity?.ensName) names.set(address, identity.ensName)
+    else if (!identity && address !== ZERO_ADDRESS) missing.push(address)
+  }
+  if (missing.length) {
+    await within(Promise.all(missing.slice(0, MAX_LIVE_NAMES).map(async (address) => {
+      const { displayName } = await getArtistIdentity(address)
+      names.set(address, displayName)
+    })), LIVE_NAME_WAIT_MS).catch(() => undefined)
+  }
+  return new Map(names)
 }
+
+const MAX_LIVE_NAMES = 10
+const LIVE_NAME_WAIT_MS = 1_200
 
 // ─── Off-RPC ENS via EFP (api.ethfollow.xyz) ───────────────────────────────
 //
@@ -238,45 +233,29 @@ type EfpEnsRecord = { name: string | null; avatar: string | null }
 
 async function fetchEfpEnsRecord(
   lowerAddress: string,
-): Promise<EfpEnsRecord | null> {
-  if (EFP_DISABLED) return null
-  const ctrl = new AbortController()
-  const timer = setTimeout(() => ctrl.abort(), EFP_TIMEOUT_MS)
-  try {
-    const res = await fetch(
-      `${EFP_BASE_URL}/users/${lowerAddress}/ens`,
-      { signal: ctrl.signal },
-    )
-    if (!res.ok) return null
-    const json = (await res.json()) as {
-      ens?: { name?: string | null; avatar?: string | null } | null
-    }
-    return {
-      name: json.ens?.name ?? null,
-      avatar: json.ens?.avatar ?? null,
-    }
-  } catch {
-    // Timeout / network / parse error — caller falls back to RPC.
-    return null
-  } finally {
-    clearTimeout(timer)
+): Promise<EfpEnsRecord> {
+  const res = await fetch(
+    `${EFP_BASE_URL}/users/${lowerAddress}/ens`,
+    { signal: AbortSignal.timeout(EFP_TIMEOUT_MS) },
+  )
+  if (!res.ok) throw new Error(`EFP answered ${res.status}`)
+  const json = (await res.json()) as {
+    ens?: { name?: string | null; avatar?: string | null } | null
+  }
+  return {
+    name: json.ens?.name ?? null,
+    avatar: json.ens?.avatar ?? null,
   }
 }
 
 /**
- * 24h-cached EFP record. Stores both successful responses (including the
- * legitimate "no ENS" answer of `{ name: null, avatar: null }`) and
- * failures (cached as null). On null, callers fall through to RPC — so a
- * sustained EFP outage means RPC is used for affected addresses for up to
- * 24h, identical to the pre-EFP behavior.
+ * 24h-cached EFP record, including "no name" (`{ name: null }`). Throws when
+ * EFP does not answer, so an outage is never stored as an answer.
  */
 export const resolveEfpEnsCached = unstable_cache(
-  async (lowerAddress: string): Promise<EfpEnsRecord | null> => {
-    return pgCache(`efp-ens:${lowerAddress}`, 60 * 60 * 24, async () => {
-      return fetchEfpEnsRecord(lowerAddress)
-    })
-  },
-  ["efp-ens"],
+  (lowerAddress: string): Promise<EfpEnsRecord> =>
+    pgCache(`efp-ens:${lowerAddress}`, 60 * 60 * 24, () => fetchEfpEnsRecord(lowerAddress)),
+  ["efp-ens", "v2"],
   { revalidate: 60 * 60 * 24, tags: ["ens"] },
 )
 
@@ -290,13 +269,7 @@ const resolveEnsAvatarCached = unstable_cache(
   async (lowerAddress: string): Promise<string | null> => {
     return pgCache(`ens-avatar:${lowerAddress}`, 60 * 60 * 24, async () => {
       const ensName = await resolveEnsNameCached(lowerAddress)
-      if (!ensName) return null
-      try {
-        const avatar = await client.getEnsAvatar({ name: normalize(ensName) })
-        return avatar ?? null
-      } catch {
-        return null
-      }
+      return ensName ? client.getEnsAvatar({ name: normalize(ensName) }) : null
     })
   },
   ["ens-avatar"],
@@ -333,10 +306,11 @@ export async function getArtistIdentity(
     }
   }
 
-  const resolved = await resolveEnsIdentityLive(lower)
-  await writeEnsIdentity(lower, {
-    ensName: resolved.ensName,
-    avatarUrl: resolved.avatarUrl,
+  // Rows are permanent, so store an answer and never the lack of one.
+  const resolved = await withSingleFlight(`identity:${lower}`, async () => {
+    const live = await resolveEnsIdentityLive(lower)
+    if (live) await writeEnsIdentity(lower, live)
+    return live ?? { ensName: null, avatarUrl: null }
   })
   const displayName = resolved.ensName ?? truncateAddress(address)
   return {
@@ -409,9 +383,9 @@ async function fetchOffchainEnsRecord(
 
 async function resolveEnsIdentityLive(
   lowerAddress: string,
-): Promise<{ ensName: string | null; avatarUrl: string | null }> {
-  const efp = await resolveEfpEnsCached(lowerAddress)
-  if (efp !== null && efp.name) {
+): Promise<{ ensName: string | null; avatarUrl: string | null } | null> {
+  const efp = EFP_DISABLED ? null : await resolveEfpEnsCached(lowerAddress).catch(() => null)
+  if (efp?.name) {
     return { ensName: efp.name, avatarUrl: efp.avatar }
   }
   // EFP unreachable OR returned a record with no name. EFP's coverage is
@@ -428,87 +402,16 @@ async function resolveEnsIdentityLive(
   if (offchain.kind === "none") {
     return { ensName: null, avatarUrl: null }
   }
-  // Every offchain service is down — the RPC is the last-resort ground
-  // truth so identity resolution degrades instead of permanently
-  // persisting a wrong null. In steady state this rung never fires.
-  const [ensName, avatarUrl] = await Promise.all([
-    resolveEnsNameCached(lowerAddress),
-    resolveEnsAvatarCached(lowerAddress),
-  ])
-  return { ensName, avatarUrl }
-}
-
-/**
- * Get a full artist portfolio: identity + all works.
- */
-export async function getArtistPortfolio(
-  address: string,
-): Promise<ArtistPortfolio> {
-  const [identity, rawTokens] = await Promise.all([
-    getArtistIdentity(address),
-    discoverArtistTokens(address),
-  ])
-
-  const tokens = await enrichMissingMetadata(rawTokens)
-
-  return {
-    identity,
-    tokens,
-    totalWorks: tokens.length,
+  // Every offchain service is down. The chain is the last source of truth.
+  // Null means nobody answered.
+  let ensName: string | null
+  try {
+    ensName = await resolveEnsNameCached(lowerAddress)
+  } catch {
+    return null
   }
-}
-
-/**
- * Backfill metadata for tokens whose discovery source returned no name/image.
- * Most relevant for ERC1155 tokens where the discovery sometimes can't reach
- * `uri()` (Manifold tokens not yet indexed by Alchemy, etc.). Falls back to a
- * direct on-chain read which tries `tokenURI` then `uri` automatically.
- */
-async function enrichMissingMetadata(
-  tokens: DiscoveredToken[],
-): Promise<DiscoveredToken[]> {
-  // Enrich any token that's missing a real name or image. Some upstream
-  // sources (Alchemy NFT API) substitute a `#<tokenId>` placeholder for the
-  // name when they don't have the real metadata — treat that as missing too.
-  const isPlaceholderName = (t: DiscoveredToken) =>
-    !t.metadata?.name || t.metadata.name === `#${t.tokenId}`
-
-  const needsEnrichment = tokens
-    .map((t, idx) => ({ t, idx }))
-    .filter(({ t }) => isPlaceholderName(t) || !t.mediaHttpUrl)
-
-  if (needsEnrichment.length === 0) return tokens
-
-  const filled = [...tokens]
-  await Promise.all(
-    needsEnrichment.map(async ({ t, idx }) => {
-      const meta = await resolveTokenMetadataDirect(t.contract, t.tokenId)
-      if (!meta) return
-      // For each field, prefer the existing value only if it's "real". A
-      // `#<tokenId>` name is a placeholder, treat as missing.
-      const existingNameIsReal =
-        t.metadata?.name && t.metadata.name !== `#${t.tokenId}`
-      const mergedMeta = {
-        name: existingNameIsReal ? t.metadata!.name : meta.name,
-        description: t.metadata?.description || meta.description,
-        image: t.metadata?.image || meta.image,
-      }
-      const newMediaUrl =
-        t.mediaHttpUrl || (mergedMeta.image ? ipfsToHttp(mergedMeta.image) : null)
-      filled[idx] = {
-        ...t,
-        metadata:
-          mergedMeta.name || mergedMeta.description || mergedMeta.image
-            ? mergedMeta
-            : t.metadata,
-        mediaHttpUrl: newMediaUrl,
-        mediaCid: mergedMeta.image
-          ? t.mediaCid ?? extractCid(mergedMeta.image)
-          : t.mediaCid,
-      }
-    }),
-  )
-  return filled
+  const avatarUrl = await resolveEnsAvatarCached(lowerAddress).catch(() => null)
+  return { ensName, avatarUrl }
 }
 
 /**
@@ -600,7 +503,8 @@ export async function getArtistGalleryPage(
   const [enriched, prices, auctionMap, fndAuctionMap, muriCounts, deliveries] = await Promise.all([
     // Failed enrichment must reach the retry UI, not render an empty gallery.
     getCachedEnrichedPage(slice),
-    fetchBuyPrices(slice),
+    // Live prices are an extra. Without them the works still show.
+    within(fetchBuyPrices(slice), 2_000).catch((): Awaited<ReturnType<typeof fetchBuyPrices>> => new Map()),
     getArtistSovereignAuctionMap(artistAddress).catch(
       (): Record<string, SovereignAuctionLite> => ({}),
     ),
@@ -646,6 +550,32 @@ export async function getArtistGalleryPage(
     hasMore: start + slice.length < total,
   }
 }
+
+export const ARTIST_PAGE_SIZE = 24
+const ARTIST_LIVE_MS = 5 * 60_000
+
+/**
+ * An artist's profile and first page of works. Falls back to the last good
+ * copy while the database is unavailable, without prices or auction state once
+ * the copy is more than five minutes old.
+ */
+export const getArtistOverview = cache(async (address: string) => {
+  const lower = address.toLowerCase()
+  const { value, at } = await display(`artist:${lower}`, async () => {
+    const [identity, firstPage] = await Promise.all([
+      getArtistProfile(lower as Address),
+      getArtistGalleryPage(lower, 0, ARTIST_PAGE_SIZE),
+    ])
+    return { identity, firstPage }
+  }, {
+    freshMs: 60_000, staleMs: ARTIST_LIVE_MS, waitMs: 3_000,
+    // An empty page may only mean the works have not been found yet.
+    keep: ({ firstPage }) => firstPage.total > 0,
+  })
+  if (Date.now() - at < ARTIST_LIVE_MS) return value
+  const tokens = value.firstPage.tokens.map((token) => ({ ...token, buyPrice: null, auction: null }))
+  return { ...value, firstPage: { ...value.firstPage, tokens } }
+})
 
 /**
  * Batched on-chain read of `NFTMarket.getBuyPrice` for a page of tokens.

@@ -28,6 +28,7 @@ import {
 } from "@pin/abi"
 import { SALE_FACTORY_V2, ARTIST_RECORD_REGISTRY, MAINNET_CHAIN_ID, getAddressOrNull } from "@pin/addresses"
 import { fetchMetadataForUri } from "@pin/token-metadata"
+import { assertAnswered, contractDeclined, ifDeclined } from "@pin/token-metadata/contract-error"
 import { pgCache, pgCacheHas } from "./pg-cache"
 import { getMainnetTransport } from "./alchemy-rpc"
 import { buildEscapeArtwork, isEscapeRenderer, ESCAPE_PIECE_TITLE } from "./escape-render"
@@ -190,25 +191,20 @@ export async function getFactoryStatus(): Promise<FactoryStatus> {
   const abi = factoryV2 ? surfaceFactoryV2Abi : surfaceFactoryAbi
   if (!factory) return { configured: false, paused: true, deprecated: false, defaultRendererSet: false }
   const read = await pgCache(`sc-factory-status:${lc(factory)}`, 60, async () => {
-    const client = getClient()
-    try {
-      const [paused, deprecated, defaultRenderer] = await client.multicall({
-        allowFailure: false,
-        contracts: [
-          { address: factory, abi, functionName: "paused" },
-          { address: factory, abi, functionName: "deprecated" },
-          { address: factory, abi, functionName: "defaultRenderer" },
-        ],
-      })
-      return {
-        paused: paused as boolean,
-        deprecated: deprecated as boolean,
-        defaultRendererSet: (defaultRenderer as Address).toLowerCase() !== ZERO_ADDRESS,
-      }
-    } catch {
-      return null
+    const [paused, deprecated, defaultRenderer] = await getClient().multicall({
+      allowFailure: false,
+      contracts: [
+        { address: factory, abi, functionName: "paused" },
+        { address: factory, abi, functionName: "deprecated" },
+        { address: factory, abi, functionName: "defaultRenderer" },
+      ],
+    })
+    return {
+      paused: paused as boolean,
+      deprecated: deprecated as boolean,
+      defaultRendererSet: (defaultRenderer as Address).toLowerCase() !== ZERO_ADDRESS,
     }
-  })
+  }).catch(() => null)
   if (!read) return { configured: true, paused: true, deprecated: false, defaultRendererSet: false }
   return { configured: true, ...read }
 }
@@ -232,8 +228,8 @@ export async function getCollectionCover(address: Address): Promise<string> {
         args: [address],
       })
       .then((uri) => (uri as string) ?? "")
-      .catch(() => "")
-  })
+      .catch(ifDeclined(""))
+  }).catch(() => "")
 }
 
 /**
@@ -248,20 +244,14 @@ export async function getCollectionCover(address: Address): Promise<string> {
  */
 export async function isBatchRenderRouter(renderer: Address): Promise<boolean> {
   if (renderer.toLowerCase() === ZERO_ADDRESS) return false
-  return pgCache(`sc-batchrouter:${lc(renderer)}`, 300, async () => {
-    const client = getClient()
-    try {
-      const ok = (await client.readContract({
-        address: renderer,
-        abi: iBatchRenderRouterAbi,
-        functionName: "supportsInterface",
-        args: [BATCH_RENDER_ROUTER_INTERFACE_ID],
-      })) as boolean
-      return ok
-    } catch {
-      return false
-    }
-  })
+  return pgCache(`sc-batchrouter:${lc(renderer)}`, 300, () =>
+    getClient().readContract({
+      address: renderer,
+      abi: iBatchRenderRouterAbi,
+      functionName: "supportsInterface",
+      args: [BATCH_RENDER_ROUTER_INTERFACE_ID],
+    }).then(Boolean, ifDeclined(false)),
+  ).catch(() => false)
 }
 
 export type RenderRouterBatch = {
@@ -282,32 +272,21 @@ export async function getRouterBatches(renderer: Address): Promise<RenderRouterB
   return cachedSurfaceRead(`sc-batches:${lc(renderer)}`, 300, async () => {
     const client = getClient()
     const base = { address: renderer, abi: iBatchRenderRouterAbi } as const
-    try {
-      const count = (await client.readContract({
+    const count = await client.readContract({ ...base, functionName: "batchCount" })
+      .then((n) => Number(n as bigint), ifDeclined(0))
+    if (count === 0) return []
+    // All or nothing: a list missing one batch would be cached as complete.
+    const batches = await client.multicall({
+      allowFailure: false,
+      contracts: Array.from({ length: count }, (_, i) => ({
         ...base,
-        functionName: "batchCount",
-      })) as bigint
-      const n = Number(count)
-      if (n === 0) return []
-      const results = await client.multicall({
-        allowFailure: true,
-        contracts: Array.from({ length: n }, (_, i) => ({
-          ...base,
-          functionName: "batchAt" as const,
-          args: [BigInt(i)] as const,
-        })),
-      })
-      const batches: RenderRouterBatch[] = []
-      results.forEach((r, i) => {
-        if (r.status !== "success") return
-        const b = r.result as { startId: bigint; endId: bigint; renderer: Address; label: string }
-        batches.push({ index: i, startId: b.startId, endId: b.endId, renderer: b.renderer, label: b.label })
-      })
-      return batches
-    } catch {
-      return []
-    }
-  })
+        functionName: "batchAt" as const,
+        args: [BigInt(i)] as const,
+      })),
+    }) as { startId: bigint; endId: bigint; renderer: Address; label: string }[]
+    return batches.map(({ startId, endId, renderer: r, label }, index): RenderRouterBatch =>
+      ({ index, startId, endId, renderer: r, label }))
+  }).catch(() => [])
 }
 
 /**
@@ -319,7 +298,8 @@ export async function getRouterBatches(renderer: Address): Promise<RenderRouterB
  * poll). On a fork/sepolia instance the table describes mainnet, so the
  * live read is the primary path there. 60s TTL either way: in steady
  * state the indexed set answers first and this read never fires, so the
- * cache only carries the lag window.
+ * cache only carries the lag window. Throws when neither can answer: that is
+ * not a "no", and callers turn "no" into a 404.
  */
 export async function isFactoryCollection(address: Address): Promise<boolean> {
   if (!FORK_MODE && !USE_SEPOLIA) {
@@ -330,29 +310,26 @@ export async function isFactoryCollection(address: Address): Promise<boolean> {
   const factoryV2 = surfaceFactoryV2()
   const tokenFactoryV2 = surfaceTokenFactoryV2()
   if (!factoryV1 && !factoryV2 && !tokenFactoryV2) return false
-  const live = await pgCache(`sc-issurface:${lc(address)}`, 60, async () => {
+  return pgCache(`sc-issurface:${lc(address)}`, 60, async () => {
     const client = getClient()
-    try {
-      // Both factories checked in one round trip so a v2 collection isn't
-      // missed while v1 stays configured too.
-      const contracts = [
-        ...(factoryV1
-          ? [{ address: factoryV1, abi: surfaceFactoryAbi, functionName: "isSurface" as const, args: [address] as const }]
-          : []),
-        ...(factoryV2
-          ? [{ address: factoryV2, abi: surfaceFactoryV2Abi, functionName: "isSurface" as const, args: [address] as const }]
-          : []),
-        ...(tokenFactoryV2
-          ? [{ address: tokenFactoryV2, abi: cloneFactoryAbi, functionName: "isInstance" as const, args: [address] as const }]
-          : []),
-      ]
-      const results = await client.multicall({ allowFailure: true, contracts })
-      return results.some((r) => r.status === "success" && r.result === true) ? true : null
-    } catch {
-      return null // read failed, unknown, distinct from a confirmed "no"
-    }
+    // Both factories checked in one round trip so a v2 collection isn't
+    // missed while v1 stays configured too.
+    const contracts = [
+      ...(factoryV1
+        ? [{ address: factoryV1, abi: surfaceFactoryAbi, functionName: "isSurface" as const, args: [address] as const }]
+        : []),
+      ...(factoryV2
+        ? [{ address: factoryV2, abi: surfaceFactoryV2Abi, functionName: "isSurface" as const, args: [address] as const }]
+        : []),
+      ...(tokenFactoryV2
+        ? [{ address: tokenFactoryV2, abi: cloneFactoryAbi, functionName: "isInstance" as const, args: [address] as const }]
+        : []),
+    ]
+    const results = await client.multicall({ allowFailure: true, contracts })
+    if (results.some((r) => r.status === "success" && r.result === true)) return true
+    assertAnswered(results)
+    return false
   })
-  return live === true
 }
 
 /** Empty WorkConfig: bring-your-own renderers own their config, so there is
@@ -464,6 +441,7 @@ export async function readCollectionFullyLive(
     cfgRes.status !== "success" ||
     versionRes.status !== "success"
   ) {
+    assertAnswered(results)
     return null
   }
 
@@ -579,6 +557,7 @@ export async function readCollectionFromIndexerRow(
     cfgRes?.status !== "success" ||
     versionRes?.status !== "success"
   ) {
+    assertAnswered(results)
     return null
   }
 
@@ -652,7 +631,10 @@ async function readCollectionV2(
   const coverRes = assets ? results[idx++] : undefined
   const hintResults = saleHint ? results.slice(idx) : null
 
-  if (ownerRes?.status !== "success" || cfgRes?.status !== "success") return null
+  if (ownerRes?.status !== "success" || cfgRes?.status !== "success") {
+    assertAnswered(results)
+    return null
+  }
   if (nameRes && nameRes.status !== "success") return null
   if (symbolRes && symbolRes.status !== "success") return null
 
@@ -697,6 +679,7 @@ async function readCollectionV2(
 
 // Only opt into shared snapshots for display. Minting and Studio always
 // read current state. React shares repeated calls within the same render.
+// Null means "not a Surface". Throws when the chain cannot be read.
 export const getCollection = cache(async function getCollection(
   address: Address,
   freshness: "display" | "fresh" = "fresh",
@@ -729,11 +712,13 @@ export const getCollection = cache(async function getCollection(
         }
       }
       return await readCollectionFullyLive(client, address)
-    } catch {
-      return null
+    } catch (error) {
+      return ifDeclined(null)(error)
     }
   }
-  return freshness === "fresh" ? read() : cachedSurfaceRead(`sc-collection-v2:${lc(address)}`, 20, read)
+  // Without the sale: its price and supply may have moved.
+  return freshness === "fresh" ? read() : cachedSurfaceRead(`sc-collection-v2:${lc(address)}`, 20, read,
+    undefined, (collection) => collection && { ...collection, sale: null })
 })
 
 export type CollectionTokenView = {
@@ -777,7 +762,10 @@ export const getCollectionToken = cache(async function getCollectionToken(
         ],
       })
       // The seed is the was-ever-minted sentinel (tokenSeed reverts otherwise).
-      if (seedRes.status !== "success") return null // never minted
+      if (seedRes.status !== "success") {
+        assertAnswered([seedRes])
+        return null // never minted
+      }
       const collection = await getCollection(address, "display")
       const mintOrder =
         collection?.primitiveV2 || (modeRes.status === "success" && Number(modeRes.result) === IdMode.Sequential)
@@ -875,10 +863,10 @@ export const getCollectionToken = cache(async function getCollectionToken(
         animationUrl,
         name,
       }
-    } catch {
-      return null
+    } catch (error) {
+      return ifDeclined(null)(error)
     }
-  }, () => complete)
+  }, () => complete, (token) => token && { ...token, owner: null })
 })
 
 export type CollectionMintHistoryEntry = {
@@ -988,41 +976,38 @@ export async function getRecentCollections(factory: Address, limit = 8): Promise
     const indexed = await getCollectionAddressesFromIndexer(limit)
     if (indexed !== null) {
       const collections = await Promise.all(
-        indexed.map((a) => getCollection(a as Address, "display")),
+        // One unreadable collection must not take the list down.
+        indexed.map((a) => getCollection(a as Address, "display").catch(() => null)),
       )
       return collections.filter((c): c is Collection => c !== null)
     }
   }
   return cachedSurfaceRead(`sc-recent:${lc(factory)}:${limit}`, 60, async () => {
     const client = getClient()
-    try {
-      const total = (await client.readContract({
+    const total = (await client.readContract({
+      address: factory,
+      abi: surfaceFactoryAbi,
+      functionName: "totalSurfaces",
+    })) as bigint
+    const n = Number(total)
+    if (n === 0) return []
+    const start = Math.max(0, n - limit)
+    const idxs = Array.from({ length: n - start }, (_, i) => n - 1 - i) // newest first
+    const addrResults = await client.multicall({
+      allowFailure: true,
+      contracts: idxs.map((i) => ({
         address: factory,
         abi: surfaceFactoryAbi,
-        functionName: "totalSurfaces",
-      })) as bigint
-      const n = Number(total)
-      if (n === 0) return []
-      const start = Math.max(0, n - limit)
-      const idxs = Array.from({ length: n - start }, (_, i) => n - 1 - i) // newest first
-      const addrResults = await client.multicall({
-        allowFailure: true,
-        contracts: idxs.map((i) => ({
-          address: factory,
-          abi: surfaceFactoryAbi,
-          functionName: "allSurfaces" as const,
-          args: [BigInt(i)] as const,
-        })),
-      })
-      const addrs = addrResults
-        .filter((r) => r.status === "success")
-        .map((r) => r.result as Address)
-      const collections = await Promise.all(addrs.map((a) => getCollection(a, "display")))
-      return collections.filter((c): c is Collection => c !== null)
-    } catch {
-      return []
-    }
-  })
+        functionName: "allSurfaces" as const,
+        args: [BigInt(i)] as const,
+      })),
+    })
+    const addrs = addrResults
+      .filter((r) => r.status === "success")
+      .map((r) => r.result as Address)
+    const collections = await Promise.all(addrs.map((a) => getCollection(a, "display")))
+    return collections.filter((c): c is Collection => c !== null)
+  }).catch(() => [])
 }
 
 /**
@@ -1075,25 +1060,20 @@ export async function getMinterGate(address: Address): Promise<MinterGate | null
   const minterAddr = await getCollectionPrimaryMinterFromIndexer(address)
   if (!minterAddr || minterAddr.toLowerCase() === ZERO_ADDRESS) return null
   const minter = minterAddr as Address
-  return pgCache(`sc-gate:${lc(minter)}`, 20, async () => {
-    const client = getClient()
-    try {
-      const [allowlistRoot, walletCap] = await client.multicall({
-        allowFailure: false,
-        contracts: [
-          { address: minter, abi: fixedPriceMinterAbi, functionName: "allowlistRoot" },
-          { address: minter, abi: fixedPriceMinterAbi, functionName: "walletCap" },
-        ],
-      })
-      return {
-        minter,
-        allowlistRoot: allowlistRoot as `0x${string}`,
-        walletCap: (walletCap as bigint).toString(),
-      }
-    } catch {
-      return null
+  return pgCache(`sc-gate:${lc(minter)}`, 20, async (): Promise<MinterGate> => {
+    const [allowlistRoot, walletCap] = await getClient().multicall({
+      allowFailure: false,
+      contracts: [
+        { address: minter, abi: fixedPriceMinterAbi, functionName: "allowlistRoot" },
+        { address: minter, abi: fixedPriceMinterAbi, functionName: "walletCap" },
+      ],
+    })
+    return {
+      minter,
+      allowlistRoot: allowlistRoot as `0x${string}`,
+      walletCap: (walletCap as bigint).toString(),
     }
-  })
+  }).catch(ifDeclined(null))
 }
 
 /** Minimal ABI for the OPTIONAL IPreviewRenderer extension — declared
@@ -1166,16 +1146,16 @@ export async function getRendererPreview(
             }) as string)
           : null,
       )
-      .catch(() => null)
+      .catch(ifDeclined(null))
     if (!uri) return null
-    const meta = await fetchMetadataForUri(uri, nextTokenId, 8_000).catch(() => null)
-    if (!meta) return null
+    const meta = await fetchMetadataForUri(uri, nextTokenId, 8_000)
+    if (!meta) throw new Error("preview metadata unavailable")
     return {
       seedIndex,
       image: meta.image ?? null,
       animationUrl: meta.animation_url ?? null,
     }
-  })
+  }).catch(() => null)
 }
 
 /** A decoded sample renderable by the pre-mint hero: an inline HTML
@@ -1221,11 +1201,11 @@ export async function getRendererSamplePreview(
           ? (decodeFunctionResult({ abi: previewRendererAbi, functionName: "previewURI", data }) as string)
           : null,
       )
-      .catch(() => null)
+      .catch(ifDeclined(null))
     if (!uri) return null
     const decoded = decodePreviewURI(uri)
     return decoded.kind === "unsupported" ? null : decoded
-  })
+  }).catch(() => null)
 }
 
 const rendererTokenUriAbi = [
@@ -1281,12 +1261,12 @@ export async function getRendererTokenPreview(
           ? (decodeFunctionResult({ abi: rendererTokenUriAbi, functionName: "tokenURI", data }) as string)
           : null,
       )
-      .catch(() => null)
+      .catch(ifDeclined(null))
     if (!uri) return null
-    const meta = await fetchMetadataForUri(uri, tokenId, 8_000).catch(() => null)
-    if (!meta) return null
+    const meta = await fetchMetadataForUri(uri, tokenId, 8_000)
+    if (!meta) throw new Error("preview metadata unavailable")
     return { image: meta.image ?? null, animationUrl: meta.animation_url ?? null }
-  })
+  }).catch(() => null)
 }
 
 // A token's render is deterministic for a fixed (collection, renderer,
@@ -1339,11 +1319,12 @@ export async function getCollectionTokenRenders(
   await Promise.all(
     tokenIds.map(async (id) => {
       const decoded = await pgCache(keyFor(id), TOKEN_RENDER_TTL_SEC, async () => {
-        const uri = fetched.get(id) ?? null
-        if (!uri) return null
+        const uri = fetched.get(id)
+        // Not stored: the read may have failed, and this entry lasts a month.
+        if (!uri) throw new Error("token render unavailable")
         const d = decodePreviewURI(uri)
         return d.kind === "unsupported" ? null : d
-      })
+      }).catch(() => null)
       result.set(id, decoded)
     }),
   )
@@ -1375,22 +1356,19 @@ export async function getRecentTokenMarks(
     const to = minted > BigInt(limit) ? minted - BigInt(limit) + 1n : 1n
     const ids: bigint[] = []
     for (let id = from; id >= to; id--) ids.push(id)
-    try {
-      const res = await client.multicall({
-        allowFailure: true,
-        contracts: ids.map((id) => ({ ...base, functionName: "tokenSeed", args: [id] }) as const),
-      })
-      const entries: RecentTokenEntry[] = []
-      ids.forEach((id, i) => {
-        const seedRes = res[i]
-        if (seedRes.status !== "success") return
-        entries.push({ tokenId: id.toString(), seed: seedRes.result as `0x${string}` })
-      })
-      return entries
-    } catch {
-      return []
-    }
-  })
+    const res = await client.multicall({
+      allowFailure: true,
+      contracts: ids.map((id) => ({ ...base, functionName: "tokenSeed", args: [id] }) as const),
+    })
+    const entries: RecentTokenEntry[] = []
+    ids.forEach((id, i) => {
+      const seedRes = res[i]
+      // A burned id reverts and is left out. Anything else is a failed read.
+      if (seedRes.status === "success") entries.push({ tokenId: id.toString(), seed: seedRes.result as `0x${string}` })
+      else if (!contractDeclined(seedRes.error)) throw seedRes.error
+    })
+    return entries
+  }).catch(() => [])
 }
 
 export type CreatorEntry = { creator: Address; confirmed: boolean }
@@ -1422,16 +1400,9 @@ export async function getAttribution(_collection: Address): Promise<CreatorEntry
  * changes the key instead of requiring invalidation.
  */
 export async function getContractMetadata(address: Address, renderer: Address): Promise<ContractMetadata> {
-  return pgCache(`sc-contract-uri:${lc(address)}:${lc(renderer)}`, 3600, async () => {
-    try {
-      const uri = (await getClient().readContract({
-        address,
-        abi: surfaceAbi,
-        functionName: "contractURI",
-      })) as string
-      return decodeContractURI(uri)
-    } catch {
-      return { description: null, image: null }
-    }
-  })
+  const none: ContractMetadata = { description: null, image: null }
+  return pgCache(`sc-contract-uri:${lc(address)}:${lc(renderer)}`, 3600, () =>
+    getClient().readContract({ address, abi: surfaceAbi, functionName: "contractURI" })
+      .then((uri) => decodeContractURI(uri as string), ifDeclined(none)),
+  ).catch(() => none)
 }
