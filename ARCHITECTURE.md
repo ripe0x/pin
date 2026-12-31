@@ -6,6 +6,9 @@ same Postgres database.** If you remember nothing else, remember that.
 
 ---
 
+How public pages load, and what they show while a dependency is down:
+[docs/pnd-reliability.md](docs/pnd-reliability.md).
+
 ## The two indexing programs
 
 ### 1. Ponder (`apps/indexer/`)

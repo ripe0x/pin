@@ -71,8 +71,8 @@ test("artwork recovery on a populated index", async t => {
 
   await t.test("open and settled lots retain original artwork", async () => {
     fail = /token_media_delivery|FROM token_metadata\s+WHERE/i
-    const shelf = await getAuctionShelf()
-    const open = await getOpenAuctions()
+    const { cards: shelf } = await getAuctionShelf()
+    const { cards: open } = await getOpenAuctions()
     const settled = await getRecentSettledAuctions()
     fail = undefined
     for (const cards of [shelf, open]) {
