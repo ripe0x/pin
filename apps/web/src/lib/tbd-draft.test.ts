@@ -1,6 +1,6 @@
 import { test } from "node:test"
 import { strict as assert } from "node:assert"
-import { calculate, conflictsWithDraft, connectDraft, landingIdea, readIdea, draftKey, emptyDraft, eth, readDraft, stepNumber } from "./tbd-draft.ts"
+import { payoutAtDay, calculate, conflictsWithDraft, connectDraft, landingIdea, readIdea, draftKey, emptyDraft, eth, readDraft, stepNumber } from "./tbd-draft.ts"
 import { tokenPreview } from "../components/tbd/token-preview.js"
 
 test("the default early minimum pays an advance, stream and fee per token", () => {
@@ -136,4 +136,17 @@ test("landing fragments become one editable description without tying prose to s
   assert.equal(conflictsWithDraft({ ...emptyDraft, description: "Do not lose" }, expected), true)
   assert.equal(landingIdea({ ...idea, work: "" })?.description, "With your support, I could draw every minute.")
   assert.equal(landingIdea({ ...idea, purpose: "" })?.description, "I want to make a clock.")
+})
+
+test("the timeline tracks the artist and one early copy against the same balance", () => {
+  for (const [day, paid, refund] of [[0, "0.4", "0.0228"], [30, "0.59", "0.0152"],
+    [60, "0.78", "0.0076"], [90, "0.97", "0"]] as const) {
+    const p = payoutAtDay(emptyDraft, day)
+    assert.equal(eth(p.artist), paid + " ETH")
+    assert.equal(eth(p.refund), refund + " ETH")
+    assert.equal(p.artist + p.remaining + p.fees, p.total)
+  }
+  const tiny = payoutAtDay({ ...emptyDraft, minimum: "3", price: "0.000000000000000007" }, 45)
+  assert.equal(tiny.refund, 3n)
+  assert.equal(tiny.artist, 12n)
 })

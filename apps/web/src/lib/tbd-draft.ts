@@ -145,3 +145,13 @@ export function stepNumber(d: Fields, field: NumericField, direction: 1 | -1) {
   }
   return String(Math.max(min, Math.min(max, next)))
 }
+
+// Model a successful sale with no exits or early completion. Like TBD.exitValue,
+// round the released amount down per copy before multiplying by supply.
+export function payoutAtDay(fields: Fields, day: number) {
+  const { total, count, advance, locked, fee } = calculate(fields)
+  const duration = Math.max(1, Number(fields.stream))
+  const released = locked * BigInt(Math.max(0, Math.min(day, duration))) / BigInt(duration)
+  const refund = locked - released
+  return { total, artist: (advance + released) * count, remaining: refund * count, refund, fees: fee * count }
+}

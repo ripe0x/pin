@@ -1,3 +1,4 @@
+import { tokenPreview } from "@/components/tbd/token-preview"
 import { TbdLanding } from "@/components/tbd/TbdLanding"
 import glyphs from "@/components/tbd/token-glyphs.js"
 
@@ -26,6 +27,18 @@ function Letterpress() {
   </defs>
 }
 
+function Editions() {
+  const examples = [
+    ["Intervals", "ripe", "3", 0],
+    ["Soft Focus", "luca.eth", "7", 7],
+    ["The Shape of an Absence", "northwindow", "9", 6],
+  ] as const
+  return <>{examples.map(([title, artist, id, seed]) =>
+    <img key={title} width={400} height={520} loading="lazy" alt={title + " by " + artist + ", #" + id}
+      src={"data:image/svg+xml;charset=utf-8," + encodeURIComponent(tokenPreview(title, artist, id, seed))} />
+  )}</>
+}
+
 export default function Page() {
-  return <TbdLanding><Letterpress /></TbdLanding>
+  return <TbdLanding editions={<Editions />}><Letterpress /></TbdLanding>
 }

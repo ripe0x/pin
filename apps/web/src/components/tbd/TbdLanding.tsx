@@ -17,7 +17,7 @@ const hints = [
   ["a digital clock", "draw all 1,440 minutes by hand"],
 ]
 
-export function TbdLanding({ children }: { children: ReactNode }) {
+export function TbdLanding({ children, editions }: { children: ReactNode; editions: ReactNode }) {
   const router = useRouter()
   const [idea, setIdea] = useState(emptyIdea)
   const [index, setIndex] = useState(0)
@@ -80,11 +80,11 @@ export function TbdLanding({ children }: { children: ReactNode }) {
         <label>{input("purpose", "What the money would let me do", hints[index][1])}</label>
       </div>
       <div className={styles.bottom}>
-        <div>{idea.minimum || "…"} {idea.minimum === "1" ? "collector" : "collectors"} × {input("price", "Price per token in ETH")} ETH = <Amount wei={total} /></div>
+        <div>{idea.minimum || "…"} {idea.minimum === "1" ? "copy" : "copies"} × {input("price", "Price per token in ETH")} ETH = <Amount wei={total} /></div>
         <button className={styles.primary}>Create <span aria-hidden>→</span></button>
       </div>
       {error && <p role="alert">{error}</p>}
     </form>
-    <HowItWorks estimate={idea} />
+    <HowItWorks estimate={idea}>{editions}</HowItWorks>
   </div>
 }

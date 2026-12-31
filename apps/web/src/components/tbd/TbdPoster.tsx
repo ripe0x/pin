@@ -118,7 +118,7 @@ export function TbdPoster({ children }: { children: ReactNode }) {
       <Film playing={playing && onCover}>{children}</Film>
     </div>
     <div className={styles.caption}>
-      <h1><span>TBD. </span>What would you make<br />if you could <em>sell it first?</em></h1>
+      <h1><span>TBD. </span>What would you make<br /><em>if it was already collected?</em></h1>
       <div className={styles.actions}>
         <button type="button" className={styles.play} aria-label={playing ? "Pause animation" : "Play animation"}
           onClick={() => setPlaying(!playing)}>

@@ -1,32 +1,35 @@
-import { calculate, eth, EXIT_GRACE_DAYS, FEE_BPS, type Fields } from "@/lib/tbd-draft"
+import { useState, type ReactNode } from "react"
+import { payoutAtDay, eth, EXIT_GRACE_DAYS, FEE_BPS, type Fields } from "@/lib/tbd-draft"
 import { Icon } from "../artist-page/PageChrome"
 import gallery from "../discovery/pages.module.css"
 import styles from "./tbd.module.css"
 
 const feePercent = Number(FEE_BPS) / 100
 const questions = [
-  ["Do I need to have started the artwork?",
-    "No. You can start with an idea. You decide how much to share while you work, and you don’t need to promise a delivery date."],
-  ["Why collect early?",
-    "Your purchase helps the artist reach the minimum they need to make the work. You secure a copy while it’s available. The artist may charge more later or have no copies left to sell."],
-  ["What if the campaign falls short?",
-    "The artist receives nothing. Once the sale settles, each holder can return their token for a full refund."],
-  ["What if the artist never finishes?",
-    `Delivery isn’t guaranteed. After funding, a holder can burn their token to reclaim the money still waiting to be released for that copy. That amount falls over time and can reach zero. The advance and the PND fee aren’t refundable.`,
-    `Refunds close when the payout period ends or ${EXIT_GRACE_DAYS} days after the artist marks the work complete, whichever comes first. The artist can mark it complete before adding the artwork.`],
-  ["Can I sell more copies later?",
-    "Yes, if the edition has room. You can reserve copies for later or offer unsold slots. The minimum price for later sales can’t be lower than the early price."],
+  ["How far along does the work need to be?",
+    "An idea is enough. Describe what you want to make and what collectors will receive. You can share a timeline if you have one."],
+  ["What if the campaign misses its goal?",
+    "The artist receives nothing. Once the sale settles, each token holder can return their token for a full refund of the purchase price."],
+  ["Can artists share progress?",
+    "Yes. Artists can post notes and images as they work, or wait until the piece is finished."],
+  ["Can I transfer or sell my token?",
+    "Yes. The new owner receives the edition and any remaining refund rights."],
+  ["Can the artist offer more copies later?",
+    "Only if there’s room in the edition. Artists can reserve copies for later or offer unsold copies. The price for later sales must be at least the early price."],
+  ["How do refunds work after funding?",
+    "An early collector can give up their copy by burning the token. They receive whatever is still waiting to be released for that copy. The advance, the PND fee, and funds already released to the artist stay paid.",
+    `The refund window closes at the end of the payout period or ${EXIT_GRACE_DAYS} days after the artist marks the work complete, whichever comes first. Any remaining funds then go to the artist.`],
+  ["What if the work is never finished?",
+    "The payout schedule continues even if the artwork hasn’t been added. The artist can mark the work complete separately from adding the artwork. Once the refund window closes, collectors keep their tokens but can no longer recover funds."],
   ["What does PND charge?",
     `PND takes ${feePercent}% of each sale, including later sales. If the campaign misses its goal, PND takes nothing. Ethereum transaction fees are separate.`],
 ]
 
 function Mark({ type }: { type: "edition" | "release" | "work" }) {
   return <svg className={styles.mark} viewBox="0 0 144 100" fill="currentColor" aria-hidden="true">
-    {type === "edition" && Array.from({ length: 5 }, (_, i) =>
-      <g key={i} transform={`translate(${i * 16} ${i * 3})`}>
-        <path d="M0 0H65V86H0Z" stroke="var(--paper)" strokeWidth="3" />
-        {i === 4 && <path fill="var(--paper)" d="M8 8h11L8 19zM57 8H46l11 11zM8 78h11L8 67zM57 78H46L57 67z" />}
-      </g>)}
+    {type === "edition" && Array.from({ length: 9 }, (_, i) =>
+      <path key={i} transform={`translate(${(i % 3) * 35} ${Math.floor(i / 3) * 35})`}
+        d="M0 0h10L0 10zM30 0H20l10 10zM0 30h10L0 20zM30 30H20l10-10z" />)}
     {type === "release" && <>
       <path d="M0 7H48V93H0Z" />
       {Array.from({ length: 10 }, (_, i) => <rect key={i} x={52 + i * 10} y="7" width={9 - i * .83} height="86" />)}
@@ -38,49 +41,77 @@ function Mark({ type }: { type: "edition" | "release" | "work" }) {
   </svg>
 }
 
-export function HowItWorks({ estimate }: { estimate: Fields }) {
-  const { total, count, advance, locked, fee } = calculate(estimate)
-  const amount = (value: bigint) => total ? eth(value * count) : "… ETH"
+function Timeline({ estimate }: { estimate: Fields }) {
+  const [day, setDay] = useState(0)
+  const { total, artist, remaining, refund, fees } = payoutAtDay(estimate, day)
+  function amount(value: bigint) {
+    if (!total) return "… ETH"
+    const step = 10n ** 13n
+    if (value && value < step) return "<0.00001 ETH"
+    const rounded = (value + step / 2n) / step * step
+    return rounded === value ? eth(value) : "≈" + eth(rounded)
+  }
+  const width = (value: bigint) => total ? Number(value * 10000n / total) / 100 + "%" : "0%"
+  return <section className={styles.example} aria-labelledby="example-title">
+    <div>
+      <h2 id="example-title">If you raise <em>{amount(total)}</em></h2>
+      <p>Artists choose their advance and payout schedule. This example starts with a {estimate.advance}% advance and releases the balance over {estimate.stream} days.</p>
+      <a href="#project">Edit the numbers <span aria-hidden="true">↑</span></a>
+    </div>
+    <div>
+      <label className={styles.days} htmlFor="payout-day">Day {day} <span>of {estimate.stream}</span></label>
+      <input className={styles.scrub} id="payout-day" type="range" min="0" max={estimate.stream} value={day}
+        aria-label="Days since funding" aria-valuetext={`Day ${day} of ${estimate.stream}`}
+        onChange={event => setDay(event.currentTarget.valueAsNumber)} />
+      <div className={styles.allocation} aria-hidden="true">
+        <span style={{ width: width(artist) }} />
+        <span style={{ width: width(remaining) }} />
+        <span style={{ width: width(fees) }} />
+      </div>
+      <dl>
+        <div><dt>Available to artist</dt><dd>{amount(artist)}</dd></div>
+        <div><dt>Remaining balance</dt><dd>{amount(remaining)}</dd></div>
+        <div><dt>PND fee · {feePercent}%</dt><dd>{amount(fees)}</dd></div>
+        <div aria-live="polite" aria-atomic="true"><dt>Refundable per token</dt><dd>{amount(refund)}</dd></div>
+      </dl>
+      <p>Early collectors can return their token for its share of the remaining balance. This example assumes no returns or early completion.</p>
+    </div>
+  </section>
+}
+
+export function HowItWorks({ estimate, children }: { estimate: Fields; children: ReactNode }) {
   return <div className={styles.product}>
     <section className={styles.how} id="how-it-works" aria-labelledby="how-title">
       <h2 id="how-title">How TBD works</h2>
       <ol className={styles.steps}>
         <li>
           <Mark type="edition" />
-          <h3>Sell an edition in advance</h3>
-          <p>Describe the work you want to make. Set a price, a minimum number of sales, and how long the sale runs. Each collector gets a numbered token.</p>
+          <h3>Offer an edition</h3>
+          <p>An artist proposes a new work and sets a funding goal. Collectors buy copies in advance and receive a numbered token for each one.</p>
         </li>
         <li>
           <Mark type="release" />
-          <h3>Get paid as you work</h3>
-          <p>If you reach your goal, you can claim an advance when the sale settles. The rest becomes available over time. You choose the payout schedule.</p>
+          <h3>Fund the work</h3>
+          <p>If the campaign reaches its goal, the artist can claim an advance once the sale ends. The rest becomes available over time.</p>
         </li>
         <li>
           <Mark type="work" />
-          <h3>Share the finished work</h3>
-          <p>When you’re ready, add the artwork to the edition. Every collector’s token updates at once. They keep their original number.</p>
+          <h3>Complete the edition</h3>
+          <p>The artist adds the finished work to every token at once. Each collector keeps the same token and edition number.</p>
         </li>
       </ol>
     </section>
-    <section className={styles.example} aria-labelledby="example-title">
+    <section className={styles.collect} aria-labelledby="collect-title">
       <div>
-        <h2 id="example-title">If you raise <em>{total ? eth(total) : "… ETH"}</em></h2>
-        <a href="#project">Edit the numbers <span aria-hidden="true">↑</span></a>
+        <h2 id="collect-title">Collect a work <em>into existence.</em></h2>
+        <p>By collecting early, you help make the work possible and secure a copy. Some editions are only available during the campaign. If the artist offers more copies later, they may cost more.</p>
       </div>
-      <div>
-        <div className={styles.allocation} aria-hidden="true">
-          <span style={{width: estimate.advance + "%"}} />
-          <span />
-          <span style={{width: feePercent + "%"}} />
-        </div>
-        <dl>
-          <div><dt>Advance · {estimate.advance}%</dt><dd>{amount(advance)}</dd></div>
-          <div><dt>Over {estimate.stream} days</dt><dd>Up to {amount(locked)}</dd></div>
-          <div><dt>PND fee · {feePercent}%</dt><dd>{amount(fee)}</dd></div>
-        </dl>
-        <p>You can change the advance and timing. If a collector exits early, they get back the unreleased balance for their copy.</p>
-      </div>
+      <figure>
+        <div>{children}</div>
+        <figcaption>Example editions. The artist chooses a layout for the edition. Each copy gets its own number.</figcaption>
+      </figure>
     </section>
+    <Timeline estimate={estimate} />
     <section className={styles.questions} aria-labelledby="faq-title">
       <h2 id="faq-title">Questions</h2>
       <div>
