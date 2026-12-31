@@ -1,7 +1,7 @@
 "use client"
 
 import { useThumbnailDemand } from "@/lib/use-thumbnail-demand"
-import { useEffect, useMemo, useRef, useState } from "react"
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react"
 import Link from "next/link"
 import { useInfiniteQuery } from "@tanstack/react-query"
 import { formatEther } from "viem"
@@ -41,17 +41,13 @@ export function ArtistGallery({
     staleTime: 60_000,
   })
 
-  // Defensive dedup by `${contract}:${tokenId}` — guards against a paged
+  // Defensive dedup by `${contract}:${tokenId}`: guards against a paged
   // response somehow returning a token already shown on a prior page (e.g.
-  // a CDN cache-key bug serving the same page twice).
-  //
-  // Sort: works currently in a Sovereign auction cluster at the top in
-  // active → ending → listed order, then everything else. Within every
-  // bucket, newest mint first (discovery order from `ORDER BY mint_block
-  // DESC`).
+  // a CDN cache-key bug serving the same page twice). Order comes from the
+  // server: works on auction first, then newest mint first.
   const items = useMemo<GalleryItem[]>(() => {
     const seen = new Set<string>()
-    const deduped = (data?.pages ?? [])
+    return (data?.pages ?? [])
       .flatMap((p) => p.tokens)
       .filter((item) => {
         const key = `${item.contract.toLowerCase()}:${item.tokenId}`
@@ -59,23 +55,16 @@ export function ArtistGallery({
         seen.add(key)
         return true
       })
-    const bucketRank = (item: GalleryItem) => {
-      if (!item.auction) return 3
-      if (item.auction.bucket === "active") return 0
-      if (item.auction.bucket === "ending") return 1
-      return 2
-    }
-    return deduped
-      .map((item, idx) => ({ item, idx }))
-      .sort((a, b) => {
-        const r = bucketRank(a.item) - bucketRank(b.item)
-        if (r !== 0) return r
-        // Within a bucket, preserve discovery order, which is mint-recency
-        // (newest first) from the `ORDER BY mint_block DESC` query.
-        return a.idx - b.idx
-      })
-      .map((entry) => entry.item)
   }, [data])
+
+  // Item i always lives in column i % n, so loading another page only adds
+  // cards to the bottom of each column and never moves one already shown.
+  const columnCount = useSyncExternalStore(subscribeWide, isWide, () => false) ? 4 : 2
+  const columns = useMemo(() => {
+    const out: GalleryItem[][] = Array.from({ length: columnCount }, () => [])
+    items.forEach((item, i) => out[i % columnCount].push(item))
+    return out
+  }, [items, columnCount])
 
   // Infinite-scroll sentinel: trigger fetchNextPage when the bottom marker
   // enters the viewport (with a 600px margin so the next page starts loading
@@ -111,12 +100,13 @@ export function ArtistGallery({
 
   return (
     <div className="space-y-6">
-      <div className="columns-2 lg:columns-4 gap-3 sm:gap-6 [&>*]:mb-3 sm:[&>*]:mb-6 [&>*]:break-inside-avoid">
-        {items.map((item) => (
-          <GalleryCard
-            key={`${item.contract}:${item.tokenId}`}
-            item={item}
-          />
+      <div className="flex items-start gap-3 sm:gap-6">
+        {columns.map((column, c) => (
+          <div key={c} className="flex min-w-0 flex-1 flex-col gap-3 sm:gap-6">
+            {column.map((item) => (
+              <GalleryCard key={`${item.contract}:${item.tokenId}`} item={item} />
+            ))}
+          </div>
         ))}
       </div>
       {hasNextPage && (
@@ -129,6 +119,17 @@ export function ArtistGallery({
       )}
     </div>
   )
+}
+
+// Tailwind's lg breakpoint, matching the old lg:columns-4.
+const WIDE = "(min-width: 1024px)"
+function subscribeWide(onChange: () => void) {
+  const query = window.matchMedia(WIDE)
+  query.addEventListener("change", onChange)
+  return () => query.removeEventListener("change", onChange)
+}
+function isWide() {
+  return window.matchMedia(WIDE).matches
 }
 
 function GalleryCard({ item }: { item: GalleryItem }) {
@@ -187,10 +188,10 @@ function GalleryCard({ item }: { item: GalleryItem }) {
             src={imgSrc}
             alt=""
             className="block w-full h-auto"
-            // No loading="lazy": WebKit (iOS Safari) never loads lazy images
-            // inside a CSS multi-column (`columns-*`) container, so this
-            // masonry gallery renders blank on mobile Safari while working on
-            // desktop Chromium. Grid-based tiles elsewhere are unaffected.
+            // No loading="lazy": WebKit (iOS Safari) never loaded lazy images
+            // in this gallery's old CSS multi-column layout. ponytail: the
+            // columns are flex now, so lazy loading could come back once
+            // checked on iOS Safari.
             decoding="async"
             onError={onImgError}
             onLoad={(e) => {

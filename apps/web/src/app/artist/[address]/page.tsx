@@ -6,12 +6,8 @@ import { notFound, redirect } from "next/navigation"
 import { isAddress, type Address } from "viem"
 import { resolveArtistParam } from "@/lib/artist-param"
 import { getArtistOverview } from "@/lib/artist-queries"
-import { getArtistFndAuctionMap, getArtistSovereignAuctionMap } from "@/lib/auctions"
-import { tokenKey } from "@/lib/artist-page"
-import { formatEther } from "viem"
-import Link from "next/link"
+import { getArtistSovereignAuctionMap } from "@/lib/auctions"
 import { getSovereignHouseOf } from "@/lib/sovereign-house"
-import { getCachedTokenRefs } from "@/lib/artist-cache"
 import { isCrawler } from "@/lib/crawler"
 import { ArtistHeader } from "@/components/artist/ArtistHeader"
 import { ArtistGallery } from "@/components/artist/ArtistGallery"
@@ -79,14 +75,17 @@ async function ArtistPageBody({ address }: { address: string }) {
   // Link previews need metadata only. Avoid loading the artist's full inventory for bots.
   if (await isCrawler()) return <ArtistCrawlerShell />
 
-  const { identity, firstPage } = await getArtistOverview(address)
+  const [{ identity, firstPage }, house] = await Promise.all([
+    getArtistOverview(address),
+    // Look up the house only for artists with a lot in it.
+    getArtistSovereignAuctionMap(address)
+      .then((lots) => (Object.keys(lots).length ? getSovereignHouseOf(address) : null))
+      .catch(() => null),
+  ])
 
   return (
     <section className="pnd-records">
-      <ArtistHeader identity={identity} totalWorks={firstPage.total} />
-      <Suspense fallback={null}>
-        <ArtistAuctions address={address} />
-      </Suspense>
+      <ArtistHeader identity={identity} totalWorks={firstPage.total} house={house} />
       <div className="mt-10">
         <ArtistGallery artistAddress={address} initialPage={firstPage} />
       </div>
@@ -95,61 +94,6 @@ async function ArtistPageBody({ address }: { address: string }) {
           <CatalogSection address={address as Address} />
         </Suspense>
       </div>
-    </section>
-  )
-}
-
-// The auction maps cover everything for sale by this wallet. Intersect with
-// the artist's full index so collected pieces aren't presented as their work.
-async function ArtistAuctions({ address }: { address: string }) {
-  const [refs, sovereign, foundation] = await Promise.all([
-    getCachedTokenRefs(address).catch(() => null),
-    getArtistSovereignAuctionMap(address).catch(() => null),
-    getArtistFndAuctionMap(address).catch(() => null),
-  ])
-  if (!refs) return <p className="mt-10 text-sm" role="status">Current auctions did not load.</p>
-  const lots = refs.flatMap((ref) => {
-    const id = tokenKey(ref)
-    const auction = sovereign?.[id] ?? foundation?.[id]
-    if (!auction || auction.bucket === "ending") return []
-    return [{ ...ref, id, auction }]
-  })
-  if (!lots.length && sovereign && foundation) return null
-
-  // Fetch names only. Returning full media for every listing can dwarf the
-  // first page of works, especially for artists who publish onchain programs.
-  const house = sovereign && Object.keys(sovereign).length ? await getSovereignHouseOf(address).catch(() => null) : null
-  const names = sql && lots.length ? await sql<{ contract: string; token_id: string; name: string }[]>`
-    SELECT contract, token_id, name FROM token_metadata
-    WHERE (contract, token_id) IN (
-      SELECT * FROM unnest(${lots.map(lot => lot.contract.toLowerCase())}::text[], ${lots.map(lot => lot.tokenId)}::text[])
-    )
-  `.catch(() => []) : []
-  const titles = new Map(names.map(row => [row.contract + ":" + row.token_id, row.name]))
-  const rows = lots.map(({ contract, tokenId, collectionName, id, auction }) => {
-    const reserve = auction.bucket === "listed"
-    return (
-      <Link key={id} href={`/${contract}/${tokenId}`} prefetch={false}
-        className="flex flex-wrap items-baseline justify-between gap-2 py-3 border-b border-[var(--rule)]">
-        <span className="break-words min-w-0">{titles.get(id) || `${collectionName || shortAddress(contract)} #${tokenId}`}</span>
-        <span>{reserve ? "Reserve" : "Top bid"} {formatEther(BigInt(reserve ? auction.reservePrice : auction.amount))} ETH ↗</span>
-      </Link>
-    )
-  })
-  return (
-    <section className="mt-10">
-      <div className="flex items-baseline gap-4">
-        <h2 className="text-2xl">Current auctions</h2>
-        {house && <a className="text-sm" href={`https://evm.now/address/${house}`} target="_blank" rel="noreferrer">Auction house ↗</a>}
-      </div>
-      {(!sovereign || !foundation) && <p className="text-sm">Some auctions could not load.</p>}
-      {rows.slice(0, 5)}
-      {rows.length > 5 && (
-        <details className="mt-4">
-          <summary>Show {rows.length - 5} more</summary>
-          {rows.slice(5)}
-        </details>
-      )}
     </section>
   )
 }
