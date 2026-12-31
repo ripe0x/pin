@@ -344,8 +344,7 @@ export function AuctionTermsForm({
             </p>
           ) : (
             <p className="text-xs text-gray-400">
-              The whole lot sells to one winner. The winner must bid from a
-              regular wallet address, not a smart contract wallet.
+              The whole lot sells to one winner.
             </p>
           )}
         </div>
