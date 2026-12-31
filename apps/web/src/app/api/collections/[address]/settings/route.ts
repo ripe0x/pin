@@ -3,7 +3,7 @@
  * Collection Settings tool to prefill. GET returns protocolVersion, the
  * renderer, the five lock/seal flags, the supply cap, royalty, cover, and
  * the attribution roster (bigints as strings) via buildCollectionSettings.
- * Read-only and cached via getCollection/getAttribution; every change is a
+ * Read-only via getCollection/getAttribution; every change is a
  * wallet tx the tool sends to the collection's owner-or-admin setters,
  * chosen by protocolVersion at the panel.
  */

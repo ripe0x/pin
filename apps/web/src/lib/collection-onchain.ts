@@ -1,4 +1,6 @@
 import "server-only"
+import { cache } from "react"
+import { cachedSurfaceRead } from "./surface-cache"
 import {
   createPublicClient,
   decodeFunctionResult,
@@ -277,7 +279,7 @@ export type RenderRouterBatch = {
  * batches" step), so a 5-minute TTL is generous, not tight.
  */
 export async function getRouterBatches(renderer: Address): Promise<RenderRouterBatch[]> {
-  return pgCache(`sc-batches:${lc(renderer)}`, 300, async () => {
+  return cachedSurfaceRead(`sc-batches:${lc(renderer)}`, 300, async () => {
     const client = getClient()
     const base = { address: renderer, abi: iBatchRenderRouterAbi } as const
     try {
@@ -693,14 +695,19 @@ async function readCollectionV2(
   }
 }
 
-export async function getCollection(address: Address): Promise<Collection | null> {
+// Only opt into shared snapshots for display. Minting and Studio always
+// read current state. React shares repeated calls within the same render.
+export const getCollection = cache(async function getCollection(
+  address: Address,
+  freshness: "display" | "fresh" = "fresh",
+): Promise<Collection | null> {
   // Membership gate first (indexed set, RPC fallback, see
   // isFactoryCollection): an arbitrary pasted address that merely
   // implements the Surface read surface must not render as a collection
   // page, and a non-member costs one SELECT instead of a speculative
   // multicall against an unknown contract.
   if (!(await isFactoryCollection(address))) return null
-  return pgCache(`sc-collection-v2:${lc(address)}`, 20, async () => {
+  const read = async () => {
     const client = getClient()
     try {
       // Indexer-primary path on the canonical mainnet instance. Fork/sepolia
@@ -725,8 +732,9 @@ export async function getCollection(address: Address): Promise<Collection | null
     } catch {
       return null
     }
-  })
-}
+  }
+  return freshness === "fresh" ? read() : cachedSurfaceRead(`sc-collection-v2:${lc(address)}`, 20, read)
+})
 
 export type CollectionTokenView = {
   tokenId: bigint
@@ -749,11 +757,14 @@ export type CollectionTokenView = {
 }
 
 /** Everything a token page needs: owner, seed, Mint Mark, art, tokenURI. */
-export async function getCollectionToken(
+export const getCollectionToken = cache(async function getCollectionToken(
   address: Address,
   tokenId: bigint,
 ): Promise<CollectionTokenView | null> {
-  return pgCache(`sc-token:${lc(address)}:${tokenId.toString()}`, 60, async () => {
+  // A failed renderer or metadata gateway can still leave a usable fallback.
+  // Serve that fallback once and retry on the next request.
+  let complete = false
+  return cachedSurfaceRead(`sc-token:${lc(address)}:${tokenId.toString()}`, 60, async () => {
     const client = getClient()
     const base = { address, abi: surfaceAbi } as const
     try {
@@ -767,7 +778,7 @@ export async function getCollectionToken(
       })
       // The seed is the was-ever-minted sentinel (tokenSeed reverts otherwise).
       if (seedRes.status !== "success") return null // never minted
-      const collection = await getCollection(address)
+      const collection = await getCollection(address, "display")
       const mintOrder =
         collection?.primitiveV2 || (modeRes.status === "success" && Number(modeRes.result) === IdMode.Sequential)
           ? Number(tokenId)
@@ -795,6 +806,7 @@ export async function getCollectionToken(
       if (collection && (await isEscapeRenderer(collection.renderer))) {
         const art = await buildEscapeArtwork(collection.renderer, tokenId)
         if (art) {
+          complete = ownerRes.status === "success"
           return {
             tokenId,
             owner: ownerRes.status === "success" ? (ownerRes.result as Address) : null,
@@ -849,6 +861,7 @@ export async function getCollectionToken(
         if (meta?.image) image = meta.image
         if (meta?.animation_url) animationUrl = meta.animation_url
         if (meta?.name) name = meta.name
+        complete = !!collection && !!meta && ownerRes.status === "success"
       }
 
       return {
@@ -865,8 +878,8 @@ export async function getCollectionToken(
     } catch {
       return null
     }
-  })
-}
+  }, () => complete)
+})
 
 export type CollectionMintHistoryEntry = {
   holder: Address
@@ -906,7 +919,7 @@ export async function getCollectionMintHistory(
     return { unsupported: "pooled", entries: [] }
   }
   if (minted === 0n) return { unsupported: false, entries: [] }
-  return pgCache(`sc-history:${lc(address)}:${minted.toString()}`, 30, async () => {
+  return cachedSurfaceRead(`sc-history:${lc(address)}:${minted.toString()}:${limit}`, 30, async () => {
     try {
       const client = getClient()
       const latest = await client.getBlockNumber()
@@ -975,12 +988,12 @@ export async function getRecentCollections(factory: Address, limit = 8): Promise
     const indexed = await getCollectionAddressesFromIndexer(limit)
     if (indexed !== null) {
       const collections = await Promise.all(
-        indexed.map((a) => getCollection(a as Address)),
+        indexed.map((a) => getCollection(a as Address, "display")),
       )
       return collections.filter((c): c is Collection => c !== null)
     }
   }
-  return pgCache(`sc-recent:${lc(factory)}:${limit}`, 60, async () => {
+  return cachedSurfaceRead(`sc-recent:${lc(factory)}:${limit}`, 60, async () => {
     const client = getClient()
     try {
       const total = (await client.readContract({
@@ -1004,7 +1017,7 @@ export async function getRecentCollections(factory: Address, limit = 8): Promise
       const addrs = addrResults
         .filter((r) => r.status === "success")
         .map((r) => r.result as Address)
-      const collections = await Promise.all(addrs.map((a) => getCollection(a)))
+      const collections = await Promise.all(addrs.map((a) => getCollection(a, "display")))
       return collections.filter((c): c is Collection => c !== null)
     } catch {
       return []
@@ -1020,34 +1033,27 @@ export async function getRecentCollections(factory: Address, limit = 8): Promise
  * cost right now"). `to` is the prospective recipient (gates evaluate it,
  * though priceOf itself doesn't check gates or the window).
  *
- * Short 5s TTL rather than the longer TTLs used elsewhere in this file:
- * dynamic price strategies (e.g. basefee-driven) can change every block, and
- * showing a stale price risks a mint transaction reverting on
- * Underpayment/WrongPayment. 5s still collapses a traffic burst across
- * Netlify sandboxes into one upstream read per window, per the repo's
- * pgCache L2 pattern, without holding a quote long enough to go visibly
- * stale against a fast-moving strategy.
+ * Only share the quote within this render. A dynamic strategy can change
+ * every block, and persisting a quote could make the next mint underpay.
  */
-export async function getCurrentPrice(
+export const getCurrentPrice = cache(async function getCurrentPrice(
   minter: Address,
   to: Address,
   qty: bigint,
 ): Promise<bigint | null> {
-  return pgCache(`sc-price:${lc(minter)}:${lc(to)}:${qty.toString()}`, 5, async () => {
-    const client = getClient()
-    try {
-      const price = await client.readContract({
-        address: minter,
-        abi: fixedPriceMinterAbi,
-        functionName: "priceOf",
-        args: [to, qty],
-      })
-      return price as bigint
-    } catch {
-      return null
-    }
-  })
-}
+  const client = getClient()
+  try {
+    const price = await client.readContract({
+      address: minter,
+      abi: fixedPriceMinterAbi,
+      functionName: "priceOf",
+      args: [to, qty],
+    })
+    return price as bigint
+  } catch {
+    return null
+  }
+})
 
 /**
  * The live allowlist + wallet-cap gate for a collection's primary minter.

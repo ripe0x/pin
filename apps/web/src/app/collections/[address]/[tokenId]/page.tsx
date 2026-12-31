@@ -25,7 +25,7 @@ export async function generateMetadata({ params }: { params: Params }): Promise<
   if (!isAddress(address)) return { title: "Token" }
   if (!/^\d+$/.test(tokenId)) return { title: "Token" }
   const [c, t] = await Promise.all([
-    getCollection(address as Address),
+    getCollection(address as Address, "display"),
     getCollectionToken(address as Address, BigInt(tokenId)),
   ])
   const title = c ? tokenTitle(c, t, tokenId) : `Token #${tokenId}`
@@ -55,7 +55,7 @@ export default async function CollectionTokenPage({ params }: { params: Params }
     notFound()
   }
 
-  const [t, c] = await Promise.all([getCollectionToken(addr, tokenId!), getCollection(addr)])
+  const [t, c] = await Promise.all([getCollectionToken(addr, tokenId!), getCollection(addr, "display")])
   if (!t || !c) notFound()
 
   const id = tokenId!
