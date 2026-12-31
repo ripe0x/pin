@@ -32,12 +32,12 @@ export async function Footer() {
         </p>
         <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-sm text-gray-400">
           <a
-            href="https://pnd.ripe.wtf"
+            href="https://pnd.fyi"
             target="_blank"
             rel="noopener noreferrer"
             className="hover:text-fg transition-colors"
           >
-            pnd.ripe.wtf
+            pnd.fyi
           </a>
           <span>
             Created by{" "}

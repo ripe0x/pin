@@ -120,7 +120,7 @@ function EmptyState() {
   return (
     <div className="border border-dashed border-gray-200 p-12 text-center">
       <p className="text-sm text-fg-muted">
-        No auctions yet — they&rsquo;ll appear here once they&rsquo;re created on-chain.
+        No auctions yet — they&rsquo;ll appear here once they&rsquo;re created onchain.
       </p>
     </div>
   )
