@@ -65,7 +65,7 @@ test("buildReviewSummary: renders every field with sensible fallbacks", () => {
   assert.equal(byLabel["Royalty"], "10%")
   assert.equal(byLabel["Payout"], "You (connected wallet)")
   assert.equal(byLabel["Collaborators"], "None")
-  assert.equal(byLabel["Cover image"], "None")
+  assert.equal(byLabel["Cover image"], undefined)
 })
 
 test("buildReviewSummary: a priced, capped collection with collaborators and a cover", () => {

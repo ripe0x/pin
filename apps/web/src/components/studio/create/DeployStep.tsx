@@ -98,7 +98,7 @@ export function DeployStep({
     hash: coverWrite.data,
   })
 
-  const needsCover = state.artworkURI.trim().length > 0
+  const needsCover = !!renderAssets && state.artworkURI.trim().length > 0
   const coverSettled = !needsCover || coverReceipt.data?.status === "success"
   const coverFailed = !!coverWrite.error || coverReceipt.data?.status === "reverted"
 
@@ -209,7 +209,7 @@ export function DeployStep({
             View collection ↗
           </a>
         </p>
-        {renderAssets && coverFailed && (
+        {coverFailed && renderAssets && (
           <button
             className={BTN}
             disabled={coverReceipt.isLoading || coverWrite.isPending}
@@ -226,8 +226,7 @@ export function DeployStep({
           </button>
         )}
         <p role="status" className="text-sm">
-          {!renderAssets ? "Cover publishing is unavailable on this network."
-            : coverWrite.isPending ? "Confirm the cover in your wallet."
+          {coverWrite.isPending ? "Confirm the cover in your wallet."
             : coverFailed ? "The cover wasn’t published."
             : coverReceipt.isError ? "Couldn’t confirm the cover transaction. Check your wallet."
             : "Publishing cover…"}
@@ -245,9 +244,7 @@ export function DeployStep({
         <h3 className="text-sm font-medium">Review and deploy</h3>
         <p className="text-xs text-gray-500 leading-relaxed">
           The collection contract cannot be upgraded.
-          {needsCover && (renderAssets
-            ? " Publishing the cover requires a second transaction."
-            : " Cover publishing is unavailable on this network. The collection will deploy without a cover.")}
+          {needsCover && " Publishing the cover requires a second transaction."}
         </p>
       </header>
 
