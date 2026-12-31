@@ -11,6 +11,7 @@ import {
 } from "@/lib/tbd-draft"
 import { Amount } from "./Amount"
 import { tokenPreview } from "./token-preview"
+import gallery from "../discovery/pages.module.css"
 import styles from "./tbd.module.css"
 
 const days = (value: string) => value + (value === "1" ? " day" : " days")
@@ -233,82 +234,84 @@ export function ProjectEditor({ address, displayName, guest, reviewing, setPrevi
 
   const token = <>
     <Card title={d.title} artist={displayName} seed={d.mountSeed} />
-    <button type="button" className={styles.shuffle} onClick={() => update("mountSeed", newSeed(d.mountSeed))}>New layout</button>
+    <button type="button" className={styles.shuffle} disabled={!!incoming} onClick={() => update("mountSeed", newSeed(d.mountSeed))}>New layout</button>
   </>
 
-  return <div className={styles.editor} data-editing={!preview} ref={panel}>
-    {preview ? <CampaignLaunch fields={d} artist={displayName} back={togglePreview} /> : (
-      <div className={styles.toolbar}>
-        <h1>Create</h1>
-        <WalletButton className={styles.connect} />
-      </div>
-    )}
-    {status && status !== savedMessage && <p className={styles.error} role="alert">{status}</p>}
-    {incoming && <div className={styles.prompt}>
-      <p>{incoming.kind === "guest"
-        ? "This wallet has a saved draft. Replace it with the form you just edited?"
-        : "Update your saved draft with this idea?"}</p>
-      <button onClick={() => {
-        setDraft(incoming.draft)
-        setIncoming(null)
-      }}>{incoming.kind === "guest" ? "Replace saved draft" : "Use new idea"}</button>
-      <button onClick={() => setIncoming(null)}>Keep saved draft</button>
-    </div>}
-    {preview ? <CollectorView draft={draft} artist={displayName} address={address} /> : <>
-      <fieldset disabled={!!incoming} className={styles.draft}>
-        <div className={styles.heading}>
-          <div className={styles.titleLabel}>
-            <label htmlFor="tbd-title">Project title</label>
-            <button type="button" className={styles.showToken} onClick={() => tokenDialog.current?.showModal()}>View token</button>
+  return <div className={preview ? styles.review : `${gallery.split} ${styles.workspace}`}>
+    {!preview && <aside className={`${gallery.showpiece} ${styles.token}`} aria-label="Token preview">{token}</aside>}
+    <div className={styles.editor} ref={panel}>
+      {preview ? <CampaignLaunch fields={d} artist={displayName} back={togglePreview} /> : (
+        <header className={styles.toolbar}>
+          <h1>Create</h1>
+          <WalletButton className={styles.connect} />
+        </header>
+      )}
+      {status && status !== savedMessage && <p className={styles.error} role="alert">{status}</p>}
+      {incoming && <div className={styles.prompt}>
+        <p>{incoming.kind === "guest"
+          ? "This wallet has a saved draft. Replace it with the form you just edited?"
+          : "Update your saved draft with this idea?"}</p>
+        <button onClick={() => {
+          setDraft(incoming.draft)
+          setIncoming(null)
+        }}>{incoming.kind === "guest" ? "Replace saved draft" : "Use new idea"}</button>
+        <button onClick={() => setIncoming(null)}>Keep saved draft</button>
+      </div>}
+      {preview ? <CollectorView draft={draft} artist={displayName} address={address} /> : <>
+        <fieldset disabled={!!incoming} className={styles.draft}>
+          <div className={styles.heading}>
+            <div className={styles.titleLabel}>
+              <label htmlFor="tbd-title">Project title</label>
+              <button type="button" className={styles.showToken} onClick={() => tokenDialog.current?.showModal()}>View token</button>
+            </div>
+            <textarea id="tbd-title" className={styles.title} aria-label="Project title" placeholder="Untitled" rows={1}
+              maxLength={100} value={d.title} onChange={e => update("title", e.target.value.replace(/\n/g, " "))} />
           </div>
-          <textarea id="tbd-title" className={styles.title} aria-label="Project title" placeholder="Untitled" rows={1}
-            maxLength={100} value={d.title} onChange={e => update("title", e.target.value.replace(/\n/g, " "))} />
-        </div>
-        <aside className={styles.token} aria-label="Token preview">{token}</aside>
-        <dialog ref={tokenDialog} className={styles.tokenDialog} aria-label="Token preview">
-          <button type="button" className={styles.close} onClick={() => tokenDialog.current?.close()}>Close</button>
-          {token}
-        </dialog>
-        <div className={styles.story}>
-          <label className={styles.text}>What are you making?
-            <textarea rows={1} maxLength={180} value={d.work} onChange={e => update("work", e.target.value)} />
-          </label>
-          <label className={styles.text}>What would this make possible?
-            <textarea rows={1} maxLength={180} value={d.purpose} onChange={e => update("purpose", e.target.value)} />
-          </label>
-          <label className={styles.text}>Additional details <small>Optional</small>
-            <textarea rows={1} maxLength={4000} value={d.notes} onChange={e => update("notes", e.target.value)} />
-          </label>
-        </div>
-        <section className={styles.terms} aria-label="Funding">
-          <h2>Funding goal</h2>
-          <div className={styles.amount}><Amount wei={total} /></div>
-          {number("minimum", "Minimum sales")}
-          {number("price", "Price per token", "ETH")}
-          {number("duration", "Sale length", d.duration === "1" ? "day" : "days")}
-          <details>
-            <summary>Payout {errors.advance || errors.stream ? "settings" : `· ${d.advance}% advance, balance over ${days(d.stream)}`}</summary>
-            {number("advance", "Advance", "%")}
-            {number("stream", "Release the rest over", d.stream === "1" ? "day" : "days")}
-            <p>Marking the work complete can shorten the payout period.</p>
-            <Payout fields={d} />
-          </details>
-          <details>
-            <summary>Supply and later sales</summary>
-            {number("limit", "Early sale limit", "", "No limit")}
-            {number("reserve", "Additional tokens for later", "", "0")}
-            {number("floor", "Minimum later price", "ETH", d.price)}
-            {!errors.limit && !errors.reserve && <p>{supply(d)} Unused slots and tokens given up by holders can be offered again.</p>}
-            {number("wallet", "Wallet limit across sales", "", "No limit")}
-            {number("royalty", "Resale royalty", "%", "0")}
-            <p>Marketplaces decide whether to honor it.</p>
-          </details>
-        </section>
-        <div className={styles.finish}>
-          <button type="button" className={styles.primary} onClick={togglePreview}>Review &amp; create <span aria-hidden>→</span></button>
-        </div>
-      </fieldset>
-      <small className={styles.saved} role="status">{status === savedMessage ? status : ""}</small>
-    </>}
+          <dialog ref={tokenDialog} className={styles.tokenDialog} aria-label="Token preview">
+            <button type="button" className={styles.close} onClick={() => tokenDialog.current?.close()}>Close</button>
+            {token}
+          </dialog>
+          <div className={styles.story}>
+            <label className={styles.text}>What are you making?
+              <textarea rows={1} maxLength={180} value={d.work} onChange={e => update("work", e.target.value)} />
+            </label>
+            <label className={styles.text}>What would this make possible?
+              <textarea rows={1} maxLength={180} value={d.purpose} onChange={e => update("purpose", e.target.value)} />
+            </label>
+            <label className={styles.text}>Additional details <small>Optional</small>
+              <textarea rows={1} maxLength={4000} value={d.notes} onChange={e => update("notes", e.target.value)} />
+            </label>
+          </div>
+          <section className={styles.terms} aria-label="Funding">
+            <h2>Funding goal</h2>
+            <div className={styles.amount}><Amount wei={total} /></div>
+            {number("minimum", "Minimum sales")}
+            {number("price", "Price per token", "ETH")}
+            {number("duration", "Sale length", d.duration === "1" ? "day" : "days")}
+            <details>
+              <summary>Payout {errors.advance || errors.stream ? "settings" : `· ${d.advance}% advance, balance over ${days(d.stream)}`}</summary>
+              {number("advance", "Advance", "%")}
+              {number("stream", "Release the rest over", d.stream === "1" ? "day" : "days")}
+              <p>Marking the work complete can shorten the payout period.</p>
+              <Payout fields={d} />
+            </details>
+            <details>
+              <summary>Supply and later sales</summary>
+              {number("limit", "Early sale limit", "", "No limit")}
+              {number("reserve", "Additional tokens for later", "", "0")}
+              {number("floor", "Minimum later price", "ETH", d.price)}
+              {!errors.limit && !errors.reserve && <p>{supply(d)} Unused slots and tokens given up by holders can be offered again.</p>}
+              {number("wallet", "Wallet limit across sales", "", "No limit")}
+              {number("royalty", "Resale royalty", "%", "0")}
+              <p>Marketplaces decide whether to honor it.</p>
+            </details>
+          </section>
+          <div className={styles.finish}>
+            <button type="button" className={styles.primary} onClick={togglePreview}>Review &amp; create <span aria-hidden>→</span></button>
+          </div>
+        </fieldset>
+        <small className={styles.saved} role="status">{status === savedMessage ? status : ""}</small>
+      </>}
+    </div>
   </div>
 }
