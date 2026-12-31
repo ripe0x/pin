@@ -50,7 +50,7 @@ const PLATFORM_LABELS: Record<PlatformId, string> = {
   transient: "Transient",
   manifold: "Manifold",
   mint: "Mint",
-  sovereign: "Sovereign Auction House",
+  sovereign: "Your auction house",
 }
 
 // In dev/fork mode (NEXT_PUBLIC_USE_LOCAL_RPC=1), the preferred
@@ -157,7 +157,7 @@ export function MigratePanel({ artistAddress }: { artistAddress: string }) {
     return (
       <Section>
         <Heading
-          title="Migrate to your Sovereign auction house"
+          title="Move listings to your auction house"
           subtitle="Connect the artist wallet to load your active listings."
         />
         <ConnectButton.Custom>
@@ -178,7 +178,7 @@ export function MigratePanel({ artistAddress }: { artistAddress: string }) {
     return (
       <Section>
         <Heading
-          title="Migrate to your Sovereign auction house"
+          title="Move listings to your auction house"
           subtitle={`This page can only be used by ${shortAddr(artistAddress)}. You are connected as ${shortAddr(connected!)}.`}
         />
         <Link
@@ -509,7 +509,7 @@ function Inner({
     return (
       <Section>
         <Heading
-          title="Migrate to your Sovereign auction house"
+          title="Move listings to your auction house"
           subtitle="Loading your active listings…"
         />
       </Section>
@@ -520,7 +520,7 @@ function Inner({
     return (
       <Section>
         <Heading
-          title="Migrate to your Sovereign auction house"
+          title="Move listings to your auction house"
           subtitle={load.message}
         />
         <button
@@ -592,15 +592,15 @@ function Inner({
       <Heading
         title={
           allDone
-            ? "Migration complete"
-            : "Migrate to your Sovereign auction house"
+            ? "Listings moved"
+            : "Move listings to your auction house"
         }
         subtitle={
           allDone
-            ? `All ${doneCount} ${doneCount === 1 ? "listing" : "listings"} are now live on your Sovereign auction house.`
+            ? `All ${doneCount} ${doneCount === 1 ? "listing" : "listings"} are on your auction house.`
             : houseAddress
-              ? `${pendingRows.length} active ${pendingRows.length === 1 ? "listing" : "listings"} found across third-party marketplaces. Each row will be cancelled at its source and re-listed on your Sovereign auction house with the reserve and duration shown.`
-              : `${pendingRows.length} active ${pendingRows.length === 1 ? "listing" : "listings"} found across third-party marketplaces. Your first migration will also deploy your Sovereign auction house (one extra signature, one-time only).`
+              ? "Each listing is canceled where it is, then listed on your auction house at the reserve and duration shown."
+              : "Your first move also sets up your auction house. Each listing is canceled where it is, then listed there at the reserve and duration shown."
         }
       />
 
@@ -609,7 +609,7 @@ function Inner({
           <p className="text-xs text-amber-900 leading-relaxed">
             Your wallet is on a different network. Switch to{" "}
             <span className="font-medium">{PREFERRED_CHAIN_LABEL}</span> to
-            sign migration transactions.
+            continue.
             {FORK_MODE && (
               <>
                 {" "}If your wallet has never seen this network, accept the
@@ -662,8 +662,8 @@ function Inner({
             className="pnd-tool-action"
           >
             {running
-              ? "Migrating…"
-              : `Migrate ${selectedCount || ""} ${selectedCount === 1 ? "listing" : "listings"}`.replace(/\s+/g, " ").trim()}
+              ? "Moving…"
+              : `Move ${selectedCount || ""} ${selectedCount === 1 ? "listing" : "listings"}`.replace(/\s+/g, " ").trim()}
           </button>
         </div>
       )}
@@ -713,7 +713,7 @@ function Inner({
         <div className="mt-4 space-y-2">
           <p className="text-xs text-gray-500">
             You sign twice per listing: cancel, then list.
-            {!houseAddress && " The first move also sets up your auction house."}
+            {!houseAddress && " Setup is one more signature."}
           </p>
           <ApprovalNotice multiple />
         </div>
@@ -831,7 +831,7 @@ function MigrateRow({
                 disabled={disabled || !canMigrate}
                 className="pnd-tool-action"
               >
-                Migrate →
+                Move →
               </button>
             )}
           </div>
@@ -865,7 +865,7 @@ function MigrateRow({
             <>
               {sourceFeeBps > 0 ? (
                 /* This → That comparison — only meaningful when the
-                   source charges a fee the Sovereign house doesn't.
+                   source charges a fee your auction house doesn't.
                    Foundation removed its protocol fee, so FND rows fall
                    through to the plain terms line below. */
                 <div className="mt-3 grid grid-cols-[1fr_auto_1fr] items-center gap-3">
@@ -883,7 +883,7 @@ function MigrateRow({
                     →
                   </span>
                   <SideCard
-                    label="Your Sovereign auction house"
+                    label="Your auction house"
                     reserveEth={row.reserveInput}
                     duration={durationLabel(row.durationSec)}
                     feeBps={0}
@@ -897,7 +897,7 @@ function MigrateRow({
                     →
                   </span>
                   <span className="min-w-0">
-                    Relisting on your Sovereign auction house ·{" "}
+                    Relisting on your auction house ·{" "}
                     {row.reserveInput} ETH reserve ·{" "}
                     {durationLabel(row.durationSec)}
                   </span>
@@ -1052,8 +1052,8 @@ function RowStatus({
     cancelling: cancelLabelFor(platform),
     deploying: "Deploying house…",
     approving: "Approving collection…",
-    listing: "Listing on Sovereign…",
-    done: "Migrated ✓",
+    listing: "Listing…",
+    done: "Moved",
     failed: state.canceled ? "Not listed" : "Failed",
   }
   const cls =
