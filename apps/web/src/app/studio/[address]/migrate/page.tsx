@@ -1,4 +1,5 @@
 import type { Metadata } from "next"
+import { PendingRelists } from "@/components/migrate/PendingRelists"
 import { notFound } from "next/navigation"
 import { MigratePanel } from "@/components/migrate/MigratePanel"
 import { HouseUpgradePanel } from "@/components/migrate/HouseUpgradePanel"
@@ -29,6 +30,7 @@ export default async function StudioMigratePage({
 
   return (
     <div className="space-y-6">
+      <PendingRelists artistAddress={address} />
       <HouseUpgradePanel artistAddress={address} />
       <MigratePanel artistAddress={address} />
     </div>

@@ -396,26 +396,10 @@ function TxStatusPanel({
       className={`mt-1 rounded-md border ${palette} px-4 py-3 flex items-center justify-between gap-3`}
     >
       <div className="text-xs leading-relaxed min-w-0">
-        {isPending && <>Waiting for wallet signature…</>}
-        {isMining && (
-          <>
-            <span className="font-medium">Mining…</span> The transaction has
-            been broadcast and is waiting to be included in a block.
-          </>
-        )}
-        {isSuccess && (
-          <>
-            <span className="font-medium">Confirmed.</span> Your catalog has
-            been updated. The list below will refresh in a moment.
-          </>
-        )}
-        {isReverted && (
-          <>
-            <span className="font-medium">Reverted on chain.</span> The
-            transaction was mined but the contract rejected it (likely a
-            duplicate or unauthorized operation).
-          </>
-        )}
+        {isPending && <>Confirm in wallet…</>}
+        {isMining && <>Adding…</>}
+        {isSuccess && <>Added.</>}
+        {isReverted && <>The transaction failed. Nothing was added.</>}
         {txHash && (
           <a
             href={`https://evm.now/tx/${txHash}`}

@@ -4,6 +4,7 @@ import Link from "next/link"
 import { useAccount } from "wagmi"
 import { WalletButton } from "@/components/WalletButton"
 import { useDeployHouse } from "./useDeployHouse"
+import { formatWriteError } from "@/components/tx/tx-ui"
 import { AddressLink, TxLink } from "./tx"
 
 /**
@@ -109,9 +110,7 @@ export function DeployHouseCTA({ artistAddress }: { artistAddress: string }) {
       )}
       {error && (
         <p className="text-xs text-red-500 break-words">
-          {error.message.includes("User rejected")
-            ? "Transaction rejected"
-            : error.message.split("\n")[0]}
+          {formatWriteError(error, "Setup")}
         </p>
       )}
     </div>

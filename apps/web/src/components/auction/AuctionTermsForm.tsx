@@ -16,7 +16,8 @@ import {
 } from "@pin/abi"
 import { useEthAmountInput } from "@/lib/useEthAmountInput"
 import { parseListingExpiry } from "@/lib/listing-expiry"
-import { useChainNowSec } from "@/components/tx/tx-ui"
+import { formatWriteError, useChainNowSec } from "@/components/tx/tx-ui"
+import { ApprovalNotice } from "./ApprovalNotice"
 import { TxLink } from "./tx"
 
 const DURATION_OPTIONS = [
@@ -424,9 +425,7 @@ export function AuctionTermsForm({
 
       {needsApproval ? (
         <div className="space-y-2">
-          <p className="text-xs text-gray-500">
-            Your auction house can transfer any token you own in this collection until you revoke approval.
-          </p>
+          <ApprovalNotice />
           <button
             onClick={handleApprove}
             disabled={approveBusy}
@@ -451,9 +450,7 @@ export function AuctionTermsForm({
           )}
           {approveError && (
             <p className="text-xs text-red-500 break-words">
-              {approveError.message.includes("User rejected")
-                ? "Transaction rejected"
-                : approveError.message.split("\n")[0]}
+              {formatWriteError(approveError, "Approval")}
             </p>
           )}
         </div>
@@ -494,9 +491,7 @@ export function AuctionTermsForm({
           )}
           {createError && (
             <p className="text-xs text-red-500 break-words">
-              {createError.message.includes("User rejected")
-                ? "Transaction rejected"
-                : createError.message.split("\n")[0]}
+              {formatWriteError(createError, "Listing")}
             </p>
           )}
         </div>

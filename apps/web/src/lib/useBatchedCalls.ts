@@ -19,6 +19,9 @@
  *     calls in the same run (deploy-then-list, cancel-then-relist). The
  *     eth_estimateGas preflight runs against current chain state, so it
  *     would falsely condemn them.
+ *   - `required`: setup the rest of the run depends on. If it fails, the
+ *     run stops and later calls are never sent. Put it before anything the
+ *     user can't take back, such as canceling a listing.
  */
 "use client"
 
@@ -29,10 +32,10 @@ import {
   sendCalls,
   sendTransaction,
   waitForCallsStatus,
-  waitForTransactionReceipt,
   writeContract,
 } from "@wagmi/core"
 import type { Abi, Address } from "viem"
+import { txOutcome } from "./house-writes"
 
 export type CallMode = "loading" | "batched" | "sequential"
 
@@ -57,6 +60,7 @@ export type PreparedCall = {
     value?: bigint
   }
   skipPreflight?: boolean
+  required?: boolean
   skipReason?: string
 }
 
@@ -65,7 +69,8 @@ export type ItemStatus =
   | { state: "confirming" }
   | { state: "mining"; txHash?: `0x${string}` }
   | { state: "done"; txHash?: `0x${string}` }
-  | { state: "failed"; error: string }
+  /** `submitted`: sent, but its result is unknown. It may still land. */
+  | { state: "failed"; error: string; submitted?: boolean }
   | { state: "skipped"; reason: string }
 
 export type RunStatus = "idle" | "running" | "done"
@@ -112,6 +117,11 @@ function isRevertError(err: unknown): boolean {
   }
   return false
 }
+
+const SETUP_FAILED = "This step can't go through, so nothing after it was sent"
+
+/** A setup step that would revert is fine only when it's known to be done. */
+const blocksRun = (item: PreparedCall) => !!item.required && !item.skipReason
 
 const DEFAULT_SKIP_REASON = "Already resolved onchain — nothing to send"
 
@@ -207,6 +217,10 @@ export function useBatchedCalls() {
         // Stale rows get skipped before the wallet popup instead of
         // making the user sign a transaction that's doomed to revert.
         if ((await preflight(item)) === "stale") {
+          if (blocksRun(item)) {
+            updateItem(item.id, { state: "failed", error: SETUP_FAILED })
+            break
+          }
           updateItem(item.id, {
             state: "skipped",
             reason: item.skipReason ?? DEFAULT_SKIP_REASON,
@@ -230,11 +244,20 @@ export function useBatchedCalls() {
               })
 
           updateItem(item.id, { state: "mining", txHash })
-          await waitForTransactionReceipt(config, { hash: txHash })
-          updateItem(item.id, { state: "done", txHash })
+          const outcome = await txOutcome(config, txHash)
+          if (outcome === "success") {
+            updateItem(item.id, { state: "done", txHash })
+            continue
+          }
+          updateItem(item.id, {
+            state: "failed",
+            error: outcome === "reverted" ? "Reverted onchain" : "Submitted. Refresh to see status",
+            submitted: outcome === "unknown",
+          })
+          if (item.skipPreflight || item.required) break
         } catch (err) {
           updateItem(item.id, { state: "failed", error: friendlyError(err) })
-          if (item.skipPreflight) {
+          if (item.skipPreflight || item.required) {
             // Later calls depend on this one (deploy-then-list,
             // cancel-then-relist). Continuing would sign transactions
             // that are doomed to revert.
@@ -249,7 +272,7 @@ export function useBatchedCalls() {
 
   const runBatched = useCallback(
     async (items: PreparedCall[], record: (id: string, next: ItemStatus) => void) => {
-      const updateItem = record
+      const required = new Set(items.filter((i) => i.required).map((i) => i.id))
       // For N > BATCH_CHUNK_SIZE we chunk into multiple signed bundles —
       // the user signs ⌈N/10⌉ times instead of the wallet rejecting the
       // oversized bundle outright. Order is preserved across chunks.
@@ -260,10 +283,20 @@ export function useBatchedCalls() {
 
       // Initial state: everything in "confirming" so the user knows the whole
       // run is queued. We'll narrow per-chunk as we go.
-      for (const item of items) updateItem(item.id, { state: "confirming" })
+      for (const item of items) record(item.id, { state: "confirming" })
+
+      let blocked = false
+      const updateItem = (id: string, next: ItemStatus) => {
+        record(id, next)
+        if (next.state === "failed" && required.has(id)) blocked = true
+      }
 
       for (const rawChunk of chunks) {
         if (stopRef.current) break
+        if (blocked) {
+          for (const item of rawChunk) updateItem(item.id, { state: "idle" })
+          continue
+        }
 
         // Pre-flight the chunk at sign time. These bundles are atomic on
         // smart wallets: one stale call reverts the whole chunk, so every
@@ -272,7 +305,9 @@ export function useBatchedCalls() {
         const checks = await Promise.all(rawChunk.map(preflight))
         const chunk: PreparedCall[] = []
         rawChunk.forEach((item, i) => {
-          if (checks[i] === "stale") {
+          if (checks[i] === "stale" && blocksRun(item)) {
+            updateItem(item.id, { state: "failed", error: SETUP_FAILED })
+          } else if (checks[i] === "stale") {
             updateItem(item.id, {
               state: "skipped",
               reason: item.skipReason ?? DEFAULT_SKIP_REASON,
@@ -281,6 +316,10 @@ export function useBatchedCalls() {
             chunk.push(item)
           }
         })
+        if (blocked) {
+          for (const item of chunk) updateItem(item.id, { state: "idle" })
+          continue
+        }
         // Whole chunk already dead — nothing to sign.
         if (chunk.length === 0) continue
 
@@ -341,12 +380,15 @@ export function useBatchedCalls() {
             for (const item of chunk) {
               updateItem(item.id, {
                 state: "failed",
-                error: "Submitted — refresh to see status",
+                error: "Submitted. Refresh to see status",
+                submitted: true,
               })
             }
           } else {
             const reason = friendlyError(err)
-            for (const item of chunk) updateItem(item.id, { state: "failed", error: reason })
+            for (const item of chunk) {
+              updateItem(item.id, { state: "failed", error: reason, submitted: true })
+            }
           }
         }
       }
@@ -360,7 +402,10 @@ export function useBatchedCalls() {
    * branch on results without racing React state.
    */
   const run = useCallback(
-    async (items: PreparedCall[]): Promise<Map<string, ItemStatus>> => {
+    async (
+      items: PreparedCall[],
+      onStatus?: (id: string, next: ItemStatus) => void,
+    ): Promise<Map<string, ItemStatus>> => {
       const outcomes = new Map<string, ItemStatus>(
         items.map((i) => [i.id, { state: "idle" } as ItemStatus]),
       )
@@ -372,6 +417,7 @@ export function useBatchedCalls() {
       const record = (id: string, next: ItemStatus) => {
         outcomes.set(id, next)
         updateItem(id, next)
+        onStatus?.(id, next)
       }
 
       if (mode === "batched") {
