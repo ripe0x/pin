@@ -173,7 +173,6 @@ const ENTRIES: LogEntry[] = [
     title: "Mint through MURI on Manifold",
     summary:
       "Artists can mint new work through MURI on an existing Manifold contract, recording fallback artwork links and an integrity hash onchain. PND adds preservation indicators for indexed MURI work on gallery tiles and token pages.",
-    link: { href: "/muri", label: "Mint with MURI" },
   },
   {
     date: "June 3, 2026",

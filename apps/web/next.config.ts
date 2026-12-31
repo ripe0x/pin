@@ -62,6 +62,7 @@ const nextConfig: NextConfig = {
   // from its own server-side code. `WORKER_URL` is set in the Railway environment.
   async redirects() {
     return [
+      { source: "/muri", destination: "/preserve", permanent: true },
       { source: "/guides/delist", destination: "/delist", permanent: true },
       { source: "/backups", destination: "/preserve", permanent: true },
       { source: "/studio/plan/auction", destination: "/auction/new", permanent: true },

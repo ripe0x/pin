@@ -195,7 +195,7 @@ export const ABOUT: {h: string | null; blocks: Block[]}[] = [
       },
       {
         t: "p",
-        node: "Each Homage mint buys $111 through its official market. Trading fees from that market feed the Permanent Collection live bid. At launch, a portion of each Homage mint and redemption fee will also contribute to the bid.",
+        node: "Each Homage mint buys $111 through its official market. Trading fees from that market feed the Permanent Collection live bid. 25% of each Homage mint and redemption fee also goes to the bid.",
       },
       {t: "p", node: "Homage maps all 10,000 Punk IDs."},
       {t: "p", node: "Permanent Collection builds toward one Punk for each of the 111 traits."},
