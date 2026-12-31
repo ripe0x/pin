@@ -16,6 +16,9 @@
 // from the `build` script, never `dev`.
 //
 // Usage: node scripts/check-indexer-schema.mjs
+import { readdir } from "node:fs/promises"
+import { dirname, join } from "node:path"
+import { fileURLToPath } from "node:url"
 import postgres from "postgres"
 
 const DEFAULT_INDEXER_SCHEMA = "ponder_v5"
@@ -48,7 +51,22 @@ async function fail(message) {
   process.exit(1)
 }
 
+// The worker applies db/migrations when it starts, so a release deploys it
+// before the web app. The pages tolerate a missing migration, but slower and
+// with metadata repair switched off, which nobody would notice.
+async function checkMigrations() {
+  const dir = join(dirname(fileURLToPath(import.meta.url)), "..", "db", "migrations")
+  const files = (await readdir(dir)).filter((name) => name.endsWith(".sql"))
+  const applied = new Set((await sql`SELECT filename FROM _migrations`).map((row) => row.filename))
+  const missing = files.filter((name) => !applied.has(name))
+  if (!missing.length) return
+  const message = `migrations not applied yet: ${missing.join(", ")}. Deploy the worker first.`
+  if (process.env.CONTEXT === "production") await fail(message)
+  else console.warn(`[check-indexer-schema] WARN: ${message}`)
+}
+
 async function main() {
+  await checkMigrations()
   const [{ exists }] = await sql`
     SELECT EXISTS (
       SELECT 1 FROM information_schema.schemata WHERE schema_name = ${schema}
