@@ -1,7 +1,8 @@
 "use client"
 
-import { useEffect, useState } from "react"
-import { decodeEventLog, isAddress } from "viem"
+import Link from "next/link"
+import { useEffect, useRef, useState } from "react"
+import { decodeEventLog, isAddress, zeroAddress } from "viem"
 import {
   useAccount,
   useReadContract,
@@ -77,7 +78,8 @@ export function AuctionTermsForm({
   const listingExpiry = parseListingExpiry(listingExpiryInput, nowSec)
   const [fundsRecipientInput, setFundsRecipientInput] = useState("")
   const trimmedRecipient = fundsRecipientInput.trim()
-  const fundsRecipientValid = trimmedRecipient === "" || isAddress(trimmedRecipient)
+  const wantsRecipient = houseVersion === 2 && trimmedRecipient !== ""
+  const fundsRecipientValid = !wantsRecipient || (isAddress(trimmedRecipient) && trimmedRecipient !== zeroAddress)
 
   const { data: isApprovedForAll, refetch: refetchApproval } = useReadContract({
     address: nftContract,
@@ -115,10 +117,6 @@ export function AuctionTermsForm({
     data: createReceipt,
   } = useWaitForTransactionReceipt({ hash: createHash })
   const createReverted = createReceipt?.status === "reverted"
-  useEffect(() => {
-    if (isCreateSuccess && createHash && onSuccess) onSuccess(createHash)
-  }, [isCreateSuccess, createHash, onSuccess])
-
   // If a non-default funds recipient was entered, fire it as a follow-up
   // setAuctionFundsRecipient call once the create tx confirms, neither
   // createAuction nor create1155Auction takes a recipient argument. The
@@ -130,12 +128,24 @@ export function AuctionTermsForm({
     isPending: isRecipientPending,
     error: recipientError,
   } = useWriteContract()
-  const { isLoading: isRecipientMining, isSuccess: isRecipientSuccess } =
-    useWaitForTransactionReceipt({ hash: recipientHash })
+  const recipientReceipt = useWaitForTransactionReceipt({ hash: recipientHash })
+  const recipientDone = recipientReceipt.data?.status === "success"
+  const created = isCreateSuccess && createReceipt?.status === "success"
+  const submittedFor = useRef<string | null>(null)
+  const notified = useRef<string | null>(null)
+
+  // Both callers navigate away or unmount this form on success.
   useEffect(() => {
-    if (!isCreateSuccess || !createReceipt || trimmedRecipient === "" || recipientHash) return
-    if (!isAddress(trimmedRecipient)) return
+    if (!created || !createHash || !onSuccess || notified.current === createHash) return
+    if (wantsRecipient && !recipientDone) return
+    notified.current = createHash
+    onSuccess(createHash)
+  }, [created, createHash, onSuccess, wantsRecipient, recipientDone])
+
+  function createdAuctionId() {
+    if (!created || !createReceipt || !wantsRecipient) return
     const log = createReceipt.logs
+      .filter(l => l.address.toLowerCase() === houseAddress.toLowerCase())
       .map((l) => {
         try {
           return decodeEventLog({
@@ -148,16 +158,25 @@ export function AuctionTermsForm({
         }
       })
       .find((e) => e?.eventName === "AuctionCreated" || e?.eventName === "Auction1155Created")
-    const auctionId = (log?.args as { auctionId?: bigint } | undefined)?.auctionId
-    if (auctionId === undefined) return
+    return (log?.args as { auctionId?: bigint } | undefined)?.auctionId
+  }
+  const auctionId = createdAuctionId()
+  function setRecipient() {
+    if (auctionId === undefined || !fundsRecipientValid || !wantsRecipient) return
     writeRecipient({
       address: houseAddress,
       abi: sovereignAuctionHouseV2Abi,
       functionName: "setAuctionFundsRecipient",
       args: [auctionId, trimmedRecipient as `0x${string}`],
     })
+  }
+  useEffect(() => {
+    if (auctionId === undefined || !createHash || submittedFor.current === createHash) return
+    submittedFor.current = createHash
+    setRecipient()
+    // Only prompt once per confirmed auction. Retries require a click.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isCreateSuccess, createReceipt, recipientHash])
+  }, [auctionId, createHash])
 
   const reserveValid = reserve.isValid && reserve.wei !== null
   const isNoReserve = reserve.wei === 0n
@@ -229,14 +248,14 @@ export function AuctionTermsForm({
   if (is1155 && houseVersion !== 2) {
     return (
       <p className="text-sm text-gray-600">
-        ERC-1155 lots need a V2 auction house. Upgrade your house from the
-        studio migrate page, then list this token.
+        ERC-1155 editions require a V2 auction house.{" "}
+        {address && <Link className="underline" href={`/studio/${address}/migrate`}>Upgrade auction house</Link>}
       </p>
     )
   }
 
-  if (isCreateSuccess && createHash) {
-    const wantsRecipient = trimmedRecipient !== "" && isAddress(trimmedRecipient)
+  if (created && createHash) {
+    const failed = !!recipientError || recipientReceipt.data?.status === "reverted"
     return (
       <div className="space-y-4">
         <div className="rounded border border-emerald-200 bg-emerald-50 p-3 space-y-2">
@@ -246,24 +265,19 @@ export function AuctionTermsForm({
           <TxLink hash={createHash} label="Create tx:" />
         </div>
         {wantsRecipient && (
-          <div className="rounded border border-gray-200 bg-surface p-3 space-y-1">
-            <p className="text-xs text-gray-600">
-              {isRecipientSuccess
-                ? "Funds recipient set ✓"
-                : isRecipientPending
-                  ? "Confirm the funds recipient in your wallet…"
-                  : isRecipientMining
-                    ? "Setting funds recipient…"
-                    : "Setting funds recipient…"}
-            </p>
+          <div className="space-y-2 text-sm" role="status">
+            {recipientDone ? <p>Funds recipient set.</p> : auctionId === undefined ? (
+              <p>Couldn’t identify the auction. Check the payout address before the first bid.</p>
+            ) : isRecipientPending ? <p>Confirm the payout address in your wallet.</p> : failed ? (
+              <>
+                <p>Funds recipient unchanged. You can retry before the first bid.</p>
+                <button type="button" className="underline" onClick={setRecipient}>Retry payout change</button>
+              </>
+            ) : recipientReceipt.isError ? (
+              <p>Couldn’t confirm the payout change. Check the transaction before continuing.</p>
+            ) : <p>Setting funds recipient…</p>}
             {recipientHash && <TxLink hash={recipientHash} label="Recipient tx:" />}
-            {recipientError && (
-              <p className="text-xs text-red-500 break-words">
-                {recipientError.message.includes("User rejected")
-                  ? "Transaction rejected"
-                  : recipientError.message.split("\n")[0]}
-              </p>
-            )}
+            <Link className="block underline" href={`/${nftContract}/${tokenId}`}>View auction</Link>
           </div>
         )}
       </div>
@@ -399,21 +413,19 @@ export function AuctionTermsForm({
             />
           </label>
           {!fundsRecipientValid ? (
-            <p className="text-xs text-red-500">Enter a valid address.</p>
-          ) : (
+            <p className="text-xs text-red-500">Enter a valid, nonzero address.</p>
+          ) : wantsRecipient ? (
             <p className="text-xs text-gray-400">
-              Where sale proceeds land. Defaults to you. Set as a follow-up
-              transaction right after the auction is created.
+              Changing the payout requires a separate transaction before the first bid.
             </p>
-          )}
+          ) : null}
         </div>
       )}
 
       {needsApproval ? (
         <div className="space-y-2">
           <p className="text-xs text-gray-500">
-            Step 1 of 2: approve your auction house to escrow this NFT
-            during the auction. One-time per collection.
+            Your auction house can transfer any token you own in this collection until you revoke approval.
           </p>
           <button
             onClick={handleApprove}

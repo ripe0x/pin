@@ -28,8 +28,7 @@ export default async function StudioListingsPage({
           Listings on other platforms
         </h2>
         <p className="text-sm text-gray-500 leading-relaxed">
-          Your active listings on Foundation and SuperRare. Cancel them
-          here — gas only, nothing routes through this site.
+          Cancel Foundation and SuperRare listings here. You pay gas.
         </p>
       </header>
 

@@ -434,7 +434,7 @@ export default async function CollectionPage({
         description={
           description ? <p className="whitespace-pre-line">{description}</p> : undefined
         }
-        history={<CollectionMintHistory history={history} chainId={PND_CHAIN_ID} />}
+        history={<CollectionMintHistory collection={addr} history={history} chainId={PND_CHAIN_ID} />}
         about={
           batches.length > 0 ? (
             <p>
@@ -511,7 +511,7 @@ export default async function CollectionPage({
         description={
           description ? <p className="whitespace-pre-line">{description}</p> : undefined
         }
-        history={<CollectionMintHistory history={history} chainId={PND_CHAIN_ID} />}
+        history={<CollectionMintHistory collection={addr} history={history} chainId={PND_CHAIN_ID} />}
         about={
           <div className="space-y-4">
             <RendererPermanenceNote permanent={permanent} />
@@ -907,7 +907,7 @@ export default async function CollectionPage({
               <WithdrawPanel minter={c.primaryMinter} />
             </div>
             <div>
-              <CollectionMintHistory history={history} chainId={PND_CHAIN_ID} />
+              <CollectionMintHistory collection={addr} history={history} chainId={PND_CHAIN_ID} />
             </div>
             <div className="py-5 space-y-2 text-[11px] font-mono">
               <Fact label="Owner" value={shortAddress(c.owner)} />

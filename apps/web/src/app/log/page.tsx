@@ -479,18 +479,7 @@ const ENTRIES: LogEntry[] = [
 export default function LogPage() {
   return (
     <ToolPage>
-      <ToolHeader title="Build log">
-        <p>
-          PND grew one tool at a time, in response to what artists kept
-          running into. This page is the log of what shipped, in the
-          order it shipped.
-        </p>
-        <p className="text-base text-fg-muted leading-relaxed">
-          It is not a roadmap. Nothing here is a promise about what
-          comes next. It is a record of what is already done.
-        </p>
-      </ToolHeader>
-
+      <ToolHeader title="Build log" />
       <Timeline entries={ENTRIES} />
     </ToolPage>
   )

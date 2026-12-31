@@ -301,6 +301,8 @@ test("chunkOps splits at OPS_PER_TX boundary", () => {
       works: [],
     }),
   )
+  assert.deepEqual(chunkOps(ops.slice(0, 50)).map(c => c.length), [50])
+  assert.deepEqual(chunkOps(ops.slice(0, 51)).map(c => c.length), [50, 1])
   const chunks = chunkOps(ops)
   assert.equal(chunks.length, 3)
   assert.equal(chunks[0].length, OPS_PER_TX)

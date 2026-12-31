@@ -94,12 +94,13 @@ export function DeployStep({
   // cover image goes to RenderAssets, its own tx, authorized by the
   // collection owner (the connected artist).
   const coverWrite = useWriteContract()
-  const { isLoading: coverMining, isSuccess: coverDone } = useWaitForTransactionReceipt({
+  const coverReceipt = useWaitForTransactionReceipt({
     hash: coverWrite.data,
   })
 
   const needsCover = state.artworkURI.trim().length > 0
-  const coverSettled = !needsCover || coverDone
+  const coverSettled = !needsCover || coverReceipt.data?.status === "success"
+  const coverFailed = !!coverWrite.error || coverReceipt.data?.status === "reverted"
 
   // Fires the cover write as soon as the collection exists, rather than
   // waiting for a manual click, so an artist can't leave the deploy step
@@ -202,14 +203,16 @@ export function DeployStep({
   if (deployedAddress) {
     return (
       <div className="space-y-4">
-        <p className="text-[11px] font-mono text-gray-500">
-          Collection deployed at {deployedAddress}. Publishing its cover image
-          to RenderAssets (stored in renderer-land, owned by you):
+        <p>
+          Collection deployed.{" "}
+          <a className="underline" href={`/collections/${deployedAddress}`} target="_blank" rel="noopener noreferrer">
+            View collection ↗
+          </a>
         </p>
-        {needsCover && !coverDone && renderAssets && coverWrite.error && (
+        {renderAssets && coverFailed && (
           <button
             className={BTN}
-            disabled={coverMining || coverWrite.isPending}
+            disabled={coverReceipt.isLoading || coverWrite.isPending}
             onClick={() =>
               coverWrite.writeContract({
                 address: renderAssets,
@@ -219,25 +222,16 @@ export function DeployStep({
               })
             }
           >
-            Set cover image
+            Retry cover
           </button>
         )}
-        {needsCover && !coverDone && renderAssets && !coverWrite.error && (
-          <p className="text-[11px] font-mono text-gray-500">
-            {coverWrite.isPending
-              ? "Confirm the cover image transaction in your wallet…"
-              : "Setting cover image…"}
-          </p>
-        )}
-        {needsCover && !coverDone && !renderAssets && (
-          <p className="text-[11px] font-mono text-gray-500">
-            Cover image publishing isn&rsquo;t live yet. You can set it later once
-            RenderAssets deploys.
-          </p>
-        )}
-        {coverWrite.error && (
-          <p className={ERROR}>{formatWriteError(coverWrite.error, "Publish")}</p>
-        )}
+        <p role="status" className="text-sm">
+          {!renderAssets ? "Cover publishing is unavailable on this network."
+            : coverWrite.isPending ? "Confirm the cover in your wallet."
+            : coverFailed ? "The cover wasn’t published."
+            : coverReceipt.isError ? "Couldn’t confirm the cover transaction. Check your wallet."
+            : "Publishing cover…"}
+        </p>
       </div>
     )
   }
@@ -250,8 +244,10 @@ export function DeployStep({
       <header className="space-y-1.5">
         <h3 className="text-sm font-medium">Review and deploy</h3>
         <p className="text-xs text-gray-500 leading-relaxed">
-          One transaction deploys an immutable contract configured with everything
-          below: no proxy admin, no upgrade path.
+          The collection contract cannot be upgraded.
+          {needsCover && (renderAssets
+            ? " Publishing the cover requires a second transaction."
+            : " Cover publishing is unavailable on this network. The collection will deploy without a cover.")}
         </p>
       </header>
 

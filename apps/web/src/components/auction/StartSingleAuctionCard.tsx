@@ -17,39 +17,11 @@ export function StartSingleAuctionCard({
 }: {
   artistAddress: string
 }) {
-  const { houseAddress, isLoading } = useResolvedArtistHouse(artistAddress)
-  const active = !!houseAddress
-
+  const { houseAddress } = useResolvedArtistHouse(artistAddress)
+  if (!houseAddress) return null
   return (
-    <div className="border border-gray-200 rounded-md p-4 flex flex-wrap items-center justify-between gap-4">
-      <div className="space-y-0.5">
-        <p className={`text-sm font-medium ${active ? "" : "text-gray-400"}`}>
-          List a single work
-        </p>
-        <p className="text-xs text-gray-500">
-          {active
-            ? "Paste any ERC-721 or ERC-1155 you own, or pick from your indexed works."
-            : "Available once your auction house is deployed."}
-        </p>
-      </div>
-      {active ? (
-        <Link
-          prefetch={false}
-          href="/auction/new"
-          className="pnd-tool-action"
-        >
-          Start an auction →
-        </Link>
-      ) : (
-        <span
-          aria-disabled="true"
-          className={`px-4 py-3 rounded-md border border-gray-200 text-gray-500 cursor-not-allowed select-none ${
-            isLoading ? "animate-pulse" : ""
-          }`}
-        >
-          Start an auction →
-        </span>
-      )}
-    </div>
+    <Link prefetch={false} href="/auction/new" className="pnd-tool-action">
+      List a single work →
+    </Link>
   )
 }

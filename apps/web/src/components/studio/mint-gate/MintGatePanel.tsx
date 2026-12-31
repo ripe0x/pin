@@ -34,7 +34,7 @@ function GateStatusCard({ loading, derived }: { loading: boolean; derived: Deriv
         <dd>{derived.root === ZERO_ROOT ? "None" : `${derived.root.slice(0, 10)}…${derived.root.slice(-6)}`}</dd>
         <dt className="text-gray-400">Per-wallet cap</dt>
         <dd>{derived.cap === "0" ? "No limit" : derived.cap}</dd>
-        <dt className="text-gray-400">Published list</dt>
+        <dt className="text-gray-400">Active list</dt>
         <dd>{derived.count === null ? "None" : `${derived.count} address${derived.count === 1 ? "" : "es"}`}</dd>
       </dl>
     </div>
@@ -47,10 +47,16 @@ export function MintGatePanel({ collection }: { collection: `0x${string}` }) {
   const [legacyCollection, setLegacyCollection] = useState<string | null>(null)
   const [publishedRoot, setPublishedRoot] = useState<`0x${string}` | null>(null)
 
+  const [previous, setPrevious] = useState<DerivedGate | null>(null)
+  const refreshing = previous !== null
   const refetch = useCallback(() => {
     setState(undefined)
     void fetchGateState(collection).then((next) => {
       if (next && next !== "primitiveV2") setLegacyCollection(collection)
+      if (next && next !== "primitiveV2") {
+        const current = deriveGate(next)
+        setPrevious(old => old && old.root === current?.root && old.cap === current.cap ? old : null)
+      }
       setState(next)
     })
   }, [collection])
@@ -58,6 +64,16 @@ export function MintGatePanel({ collection }: { collection: `0x${string}` }) {
   useEffect(() => {
     refetch()
   }, [refetch])
+
+  // A confirmed transaction can precede the cached gate read.
+  useEffect(() => {
+    if (!refreshing) return
+    const timer = setTimeout(() => {
+      refetch()
+      setPrevious(null)
+    }, 20_000)
+    return () => clearTimeout(timer)
+  }, [refreshing, refetch])
 
   if (state === "primitiveV2") {
     return <p className="text-sm text-gray-500">This mint gate tool does not support Surface V2.</p>
@@ -70,18 +86,11 @@ export function MintGatePanel({ collection }: { collection: `0x${string}` }) {
     <div className="space-y-6">
       <GateStatusCard loading={loading} derived={derived} />
 
-      <AllowlistEditor collection={collection} onPublished={(root) => setPublishedRoot(root)} />
+      <AllowlistEditor collection={collection} onEdit={() => setPublishedRoot(null)} onPublished={setPublishedRoot} />
 
-      <ActivationQueue derived={derived} publishedRoot={publishedRoot} onConfirmed={refetch} />
-
-      <p className="text-[11px] font-mono text-gray-400 leading-relaxed border-t border-gray-100 pt-4">
-        Publishing a list only stores it. Nothing is granted until you set
-        it as the active root onchain. The mint page only ever serves
-        proofs for the root that is active right now, so an old published
-        list stays inert unless you reactivate it. The state above is
-        cached for a short window and can take up to twenty seconds to
-        reflect a transaction you just confirmed.
-      </p>
+      {refreshing && <p role="status">Confirmed. Settings can take 20 seconds to update.</p>}
+      <ActivationQueue derived={derived} publishedRoot={publishedRoot} refreshing={refreshing}
+        onConfirmed={() => { setPrevious(derived); refetch() }} />
     </div>
   )
 }
