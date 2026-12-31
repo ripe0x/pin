@@ -12,7 +12,7 @@
 // between the site and the database (default 100 ms, Ohio to Amsterdam).
 import assert from "node:assert/strict"
 import { spawn } from "node:child_process"
-import { mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs"
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import net from "node:net"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
@@ -86,8 +86,12 @@ async function stop() {
   site.kill("SIGKILL")
   await gone
 }
-/** A new process with nothing in memory, sharing only the stored copies. */
-const coldStart = async (env) => { await stop(); await start(env) }
+/** What a deploy leaves: no memory, no Next data cache, only the stored copies. */
+const coldStart = async (env) => {
+  await stop()
+  rmSync(".next/cache/fetch-cache", { recursive: true, force: true })
+  await start(env)
+}
 
 /** Make every stored copy look `ms` old. */
 function age(ms) {
@@ -112,6 +116,7 @@ async function visit(path, { wantArt = true, settle = 0 } = {}) {
       m.tagName === "VIDEO" ? m.poster || m.readyState > 0 : m.complete && m.naturalWidth > 1 && !m.src.includes("placehold"))
   }, root, { timeout: 20_000, polling: 25 }).then(() => Math.round(performance.now() - began), () => null) : undefined
   if (settle) await page.waitForTimeout(settle)
+  await page.waitForFunction(() => document.body)
   const text = await page.evaluate(() => document.body.innerText)
   const title = await page.evaluate(() => document.querySelector("h1")?.innerText ?? "")
   return { status: response.status(), art, text, title, page, close: () => context.close() }
@@ -151,7 +156,7 @@ const [lot] = await db.unsafe(`SELECT a.house, a.auction_id::text, m.name FROM $
   WHERE a.status = 'active' AND m.name <> '' AND d.status = 'ready' AND d.thumbnail_url IS NOT NULL ORDER BY a.id LIMIT 1`)
 const auctionPath = `/auction/${lot.house}/${lot.auction_id}`
 // A price beside its label. A work may be titled "0.03 ETH".
-const price = /(Reserve|bid|settlement)[\s·]*[\d.,]+ ETH/i
+const price = /(Reserve|bid|settlement)[\s·]*[\d.,]+ ETH|[\d.,]+ ETH\s*(Reserve|Current bid|Awaiting)/i
 const actions = /Place bid|Settle auction|Start auction/i
 
 try {
@@ -216,7 +221,7 @@ try {
       const [unseen] = await db`SELECT contract, token_id FROM works_directory WHERE preview AND platform = ${mode === "down" ? "foundation" : "manifold"} ORDER BY md5(token_id) LIMIT 1`
       const began = performance.now()
       const v = await visit(pathOf(unseen), { wantArt: false })
-      const said = await v.page.waitForFunction(() => /Could not load this token/.test(document.body.innerText), null, { timeout: 15_000 }).then(() => true, () => false)
+      const said = await v.page.waitForFunction(() => /Couldn.t load this work/.test(document.body.innerText), null, { timeout: 15_000 }).then(() => true, () => false)
       const took = Math.round(performance.now() - began)
       const text = await v.page.evaluate(() => document.body.innerText)
       await v.close()
@@ -289,7 +294,7 @@ try {
     await v.close()
     setDatabase("down")
     const broken = await visit(pathOf(work), { wantArt: false, settle: 1_500 })
-    assert.match(broken.text, /Could not load this token/)
+    assert.match(broken.text, /Couldn.t load this work/)
     await broken.close()
     const home = await visit("/", { wantArt: false })
     const began = performance.now()
