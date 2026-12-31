@@ -474,10 +474,7 @@ function BulkListSection({
             <p className="mt-1 text-[11px] text-red-500">{listingExpiry.error}</p>
           ) : (
             <p className="mt-1 text-[11px] text-gray-400">
-              Applies to the whole batch. No bids by this time and a listing
-              can be expired by anyone. Leave blank for no expiry. Funds
-              recipient defaults to you for every auction in this batch , 
-              edit it per auction from its detail page afterward.
+              Unsold listings can be closed by anyone after this.
             </p>
           )}
         </div>
@@ -503,6 +500,12 @@ function BulkListSection({
             : `List ${selected.size || ""} ${selected.size === 1 ? "token" : "tokens"} for auction`.replace(/\s+/g, " ").trim()}
         </button>
       </footer>
+
+      {houseVersion === 2 && selected.size > 0 && !isRunning && (
+        <p className="mt-2 text-xs text-gray-500">
+          Proceeds go to your wallet. Change it per auction before the first bid.
+        </p>
+      )}
 
       {selected.size > 0 && !isRunning && (
         <div className="mt-3">

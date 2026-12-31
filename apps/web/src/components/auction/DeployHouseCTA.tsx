@@ -43,12 +43,8 @@ export function DeployHouseCTA({ artistAddress }: { artistAddress: string }) {
       <div className="rounded-lg border border-emerald-200 bg-emerald-50 p-5 space-y-3">
         <div>
           <h3 className="text-base font-semibold tracking-tight text-emerald-900">
-            Sovereign auction house deployed ✓
+            Auction house ready
           </h3>
-          <p className="text-sm text-emerald-800/80 mt-1">
-            Your contract is live. You can now run ETH reserve auctions on any
-            ERC721 you own.
-          </p>
         </div>
         <div className="flex flex-col gap-1">
           <AddressLink address={houseAddress} label="Contract:" />
@@ -58,7 +54,7 @@ export function DeployHouseCTA({ artistAddress }: { artistAddress: string }) {
           href="/auction/new"
           className="pnd-tool-action w-full"
         >
-          Start your first auction →
+          List a work →
         </Link>
       </div>
     )
@@ -87,11 +83,11 @@ export function DeployHouseCTA({ artistAddress }: { artistAddress: string }) {
     <div className="rounded-lg border border-gray-200 bg-surface p-5 space-y-4">
       <div>
         <h3 className="text-base font-semibold tracking-tight">
-          Sovereign auction house
+          Set up your auction house
         </h3>
         <p className="text-sm text-gray-500 mt-1">
-          Deploy your own auction contract and list ETH reserve auctions on
-          any ERC721 you hold. Immutable and zero platform fees.
+          Your own auction contract. No PND fee. It can’t be upgraded or
+          transferred.
         </p>
       </div>
       <button

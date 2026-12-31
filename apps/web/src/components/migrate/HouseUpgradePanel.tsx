@@ -381,12 +381,8 @@ function Panel({ artistAddress }: Props) {
       {!upgraded && (
         <>
           <p className="text-sm text-gray-600 mb-4">
-            If delivery fails, V2 lets the winner try another wallet.
-          </p>
-          <p className="text-sm text-gray-600 mb-4">
-            The upgrade cancels listings without bids on V1 and recreates them
-            on V2 with the same reserve price and duration. Listings with bids
-            stay on V1 until they settle.
+            Moves listings without bids to V2 at the same reserve and duration.
+            V2 can also sell editions.
           </p>
         </>
       )}
@@ -412,7 +408,7 @@ function Panel({ artistAddress }: Props) {
         <ul className="space-y-1">
           {!v2.houseAddress && (
             <li className="text-xs text-gray-700 flex items-center gap-2">
-              Deploy V2 house
+              Set up V2 auction house
               <StatusChip status={phase1.perItemStatus.get("deploy")} />
             </li>
           )}
@@ -423,7 +419,7 @@ function Panel({ artistAddress }: Props) {
                 key={`a${c}`}
                 className="text-xs text-gray-700 flex items-center gap-2"
               >
-                Approve {c.slice(0, 8)}… for the V2 house
+                Approve {c.slice(0, 8)}… for V2
                 <StatusChip status={phase1.perItemStatus.get(`approve-${c}`)} />
               </li>
             ))}
@@ -467,8 +463,7 @@ function Panel({ artistAddress }: Props) {
             Staying on V1 (live bids)
           </h3>
           <p className="text-xs text-gray-500 mb-1">
-            These auctions have bids and settle on your V1 house under V1
-            rules. Once settled or ended, relist new work on V2.
+            These have bids, so they finish on V1.
           </p>
           <ul className="space-y-0.5">
             {inFlight.map((l) => (
@@ -483,8 +478,7 @@ function Panel({ artistAddress }: Props) {
 
       {movable.length === 0 && !v2.houseAddress ? (
         <p className="text-xs text-gray-500 mb-4">
-          No open listings to move. Running the upgrade just deploys your V2
-          house.
+          No listings to move.
         </p>
       ) : null}
 
@@ -495,7 +489,7 @@ function Panel({ artistAddress }: Props) {
             href={studioToolHref(artistAddress, "auctions")}
             className="inline-block underline"
           >
-            List work on your V2 house →
+            List a work →
           </Link>
         </div>
       ) : null}
