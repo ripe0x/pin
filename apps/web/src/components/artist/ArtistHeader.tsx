@@ -2,9 +2,10 @@ import type { getArtistProfile } from "@/lib/artist-queries"
 import { ArtistAvatar } from "@/components/ArtistAvatar"
 import { CopyAddressButton } from "@/components/CopyAddressButton"
 
-export function ArtistHeader({ identity, totalWorks }: {
+export function ArtistHeader({ identity, totalWorks, house }: {
   identity: Awaited<ReturnType<typeof getArtistProfile>>
   totalWorks: number
+  house?: string | null
 }) {
   const { address, ensName, displayName, avatarUrl, bio, website } = identity
   return (
@@ -25,6 +26,9 @@ export function ArtistHeader({ identity, totalWorks }: {
             </a>
             <CopyAddressButton address={address} />
           </span>
+          {house && (
+            <a href={`https://evm.now/address/${house}`} target="_blank" rel="noreferrer">Auction house ↗</a>
+          )}
           <span>{totalWorks.toLocaleString("en-US")} indexed {totalWorks === 1 ? "work" : "works"}</span>
         </div>
       </div>
