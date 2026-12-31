@@ -1,7 +1,6 @@
 import { formatEther, parseEther } from "viem"
 
-// Editable proposal only. Launch assumptions mirror contracts/script/env/tbd.env.
-// A future transaction flow must read the factory terms before asking for a signature.
+// The launch flow checks these assumptions against the factory. See contracts/script/env/tbd.env.
 export const FEE_BPS = 300n
 export const EXIT_GRACE_DAYS = 3
 export const emptyDraft = {
@@ -62,7 +61,7 @@ function price(s: string) {
 }
 
 const whole = (v: string) => /^[1-9]\d{0,6}$/.test(v)
-function basisPoints(v: string) {
+export function basisPoints(v: string) {
   if (!/^(?:\d{1,2}|\d{0,2}\.\d{1,2})$/.test(v)) return null
   const [n, fraction = ""] = v.split(".")
   return BigInt(n || 0) * 100n + BigInt(fraction.padEnd(2, "0"))

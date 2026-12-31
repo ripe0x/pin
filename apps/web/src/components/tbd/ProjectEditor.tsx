@@ -2,6 +2,7 @@
 
 import { WalletButton } from "@/components/WalletButton"
 import { type RefObject, useEffect, useMemo, useRef, useState } from "react"
+import { CampaignLaunch } from "./CampaignLaunch"
 import { PreviousWork } from "./PreviousWork"
 import { numberKeys } from "./numberKeys"
 import {
@@ -23,12 +24,12 @@ function newSeed(previous: string) {
 
 function Card({ title, artist, seed }: { title: string; artist: string; seed: string }) {
   const src = useMemo(() => {
-    const svg = tokenPreview(title.trim() || "Untitled", artist, "1", Number(seed))
+    const svg = tokenPreview(title.trim() || "Untitled", artist, "0", Number(seed))
     return "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg)
   }, [title, artist, seed])
 
   return <figure className={styles.card}>
-    <img width={400} height={520} alt={`${title || "Untitled"} by ${artist}, token #1`} src={src} />
+    <img width={400} height={520} alt={`${title || "Untitled"} by ${artist}`} src={src} />
   </figure>
 }
 
@@ -99,17 +100,20 @@ function Payout({ fields: d }: { fields: Fields }) {
   </div>
 }
 
-export function ProjectEditor({ address, displayName, guest }: {
+export function ProjectEditor({ address, displayName, guest, reviewing, setPreview }: {
+  reviewing: boolean
+  setPreview: (value: boolean) => void
   address: string
   displayName: string
   guest: RefObject<Draft | null>
 }) {
   const [draft, setDraft] = useState<Draft | null>(null)
   const [incoming, setIncoming] = useState<{ kind: "guest" | "idea"; draft: Draft } | null>(null)
-  const [preview, setPreview] = useState(false)
+  const preview = reviewing && !incoming
   const [status, setStatus] = useState("")
   const [allowSave, setAllowSave] = useState(true)
   const edited = useRef(false)
+  const tokenDialog = useRef<HTMLDialogElement>(null)
   const panel = useRef<HTMLDivElement>(null)
   const key = draftKey(address)
 
@@ -216,7 +220,7 @@ export function ProjectEditor({ address, displayName, guest }: {
   }
 
   function togglePreview() {
-    if (invalid.length) {
+    if (!preview && invalid.length) {
       const input = document.getElementById("tbd-" + invalid[0])
       const group = input?.closest("details")
       if (group) group.open = true
@@ -227,13 +231,18 @@ export function ProjectEditor({ address, displayName, guest }: {
     window.scrollTo(0, 0)
   }
 
+  const token = <>
+    <Card title={d.title} artist={displayName} seed={d.mountSeed} />
+    <button type="button" className={styles.shuffle} onClick={() => update("mountSeed", newSeed(d.mountSeed))}>New layout</button>
+  </>
+
   return <div className={styles.editor} data-editing={!preview} ref={panel}>
-    <div className={styles.toolbar}>
-      {preview
-        ? <button type="button" onClick={togglePreview}>← Back to editing</button>
-        : <h1>Create</h1>}
-      <WalletButton className={styles.connect} />
-    </div>
+    {preview ? <CampaignLaunch fields={d} artist={displayName} back={togglePreview} /> : (
+      <div className={styles.toolbar}>
+        <h1>Create</h1>
+        <WalletButton className={styles.connect} />
+      </div>
+    )}
     {status && status !== savedMessage && <p className={styles.error} role="alert">{status}</p>}
     {incoming && <div className={styles.prompt}>
       <p>{incoming.kind === "guest"
@@ -248,17 +257,19 @@ export function ProjectEditor({ address, displayName, guest }: {
     {preview ? <CollectorView draft={draft} artist={displayName} address={address} /> : <>
       <fieldset disabled={!!incoming} className={styles.draft}>
         <div className={styles.heading}>
-          <div className={styles.titleRow}>
-            <div className={styles.titleField}>
-              <label htmlFor="tbd-title">Project title</label>
-              <textarea id="tbd-title" className={styles.title} aria-label="Project title" placeholder="Untitled" rows={1}
-                maxLength={100} value={d.title} onChange={e => update("title", e.target.value.replace(/\n/g, " "))} />
-            </div>
-            <div className={styles.token}>
-              <Card title={d.title} artist={displayName} seed={d.mountSeed} />
-              <button type="button" className={styles.shuffle} onClick={() => update("mountSeed", newSeed(d.mountSeed))}>New layout</button>
-            </div>
+          <div className={styles.titleLabel}>
+            <label htmlFor="tbd-title">Project title</label>
+            <button type="button" className={styles.showToken} onClick={() => tokenDialog.current?.showModal()}>View token</button>
           </div>
+          <textarea id="tbd-title" className={styles.title} aria-label="Project title" placeholder="Untitled" rows={1}
+            maxLength={100} value={d.title} onChange={e => update("title", e.target.value.replace(/\n/g, " "))} />
+        </div>
+        <aside className={styles.token} aria-label="Token preview">{token}</aside>
+        <dialog ref={tokenDialog} className={styles.tokenDialog} aria-label="Token preview">
+          <button type="button" className={styles.close} onClick={() => tokenDialog.current?.close()}>Close</button>
+          {token}
+        </dialog>
+        <div className={styles.story}>
           <label className={styles.text}>What are you making?
             <textarea rows={1} maxLength={180} value={d.work} onChange={e => update("work", e.target.value)} />
           </label>
@@ -294,7 +305,7 @@ export function ProjectEditor({ address, displayName, guest }: {
           </details>
         </section>
         <div className={styles.finish}>
-          <button type="button" className={styles.primary} onClick={togglePreview}>Review collector page <span aria-hidden>→</span></button>
+          <button type="button" className={styles.primary} onClick={togglePreview}>Review &amp; create <span aria-hidden>→</span></button>
         </div>
       </fieldset>
       <small className={styles.saved} role="status">{status === savedMessage ? status : ""}</small>
