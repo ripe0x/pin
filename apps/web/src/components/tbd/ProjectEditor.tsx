@@ -2,7 +2,7 @@
 
 import Link from "next/link"
 import { WalletButton } from "@/components/WalletButton"
-import { HowItWorks } from "./HowItWorks"
+import { Logo } from "@/components/Logo"
 import { type RefObject, useEffect, useMemo, useRef, useState } from "react"
 import { PreviousWork } from "./PreviousWork"
 import { numberKeys } from "./numberKeys"
@@ -23,29 +23,14 @@ function newSeed(previous: string) {
   return String(String(seed) === previous ? (seed + 1) >>> 0 : seed)
 }
 
-function Card({ title, artist, limit, seed, shuffle }: {
-  title: string; artist: string; limit: string; seed: string; shuffle?: () => void
-}) {
-  const [index, setIndex] = useState(1)
-  const cap = /^[1-9]\d{0,6}$/.test(limit) ? Number(limit) : 9999999
-  const id = Math.min(index, cap)
+function Card({ title, artist, seed }: { title: string; artist: string; seed: string }) {
   const src = useMemo(() => {
-    const svg = tokenPreview(title.trim() || "Untitled", artist, String(id), Number(seed))
+    const svg = tokenPreview(title.trim() || "Untitled", artist, "1", Number(seed))
     return "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg)
-  }, [title, artist, id, seed])
+  }, [title, artist, seed])
 
   return <figure className={styles.card}>
-    <img width={400} height={520} alt={`${title || "Untitled"} by ${artist}, token #${id}`} src={src} />
-    {shuffle && <figcaption>
-      <div className={styles.line}>
-        <button className={styles.shuffle} type="button" onClick={shuffle}>New layout</button>
-        <div className={styles.paging}>
-          <button type="button" disabled={id <= 1} aria-label="Previous token" onClick={() => setIndex(id - 1)}>←</button>
-          <span>#{id}</span>
-          <button type="button" disabled={id >= cap} aria-label="Next token" onClick={() => setIndex(id + 1)}>→</button>
-        </div>
-      </div>
-    </figcaption>}
+    <img width={400} height={520} alt={`${title || "Untitled"} by ${artist}, token #1`} src={src} />
   </figure>
 }
 
@@ -65,16 +50,16 @@ function CollectorView({ draft, artist, address }: { draft: Draft; artist: strin
         <p className={styles.by}>by {artist}</p>
         {d.work && <p className={styles.lede}>{d.work}</p>}
       </div>
-      <Card title={d.title} artist={artist} limit={d.limit} seed={d.mountSeed} />
+      <Card title={d.title} artist={artist} seed={d.mountSeed} />
     </header>
     <dl className={styles.facts}>
       <div><dt>Funding goal</dt><dd><Amount wei={total} /></dd></div>
-      <div><dt>Price per token</dt><dd>{eth(unit)}</dd></div>
+      <div><dt>Price per copy</dt><dd>{eth(unit)}</dd></div>
       <div><dt>Minimum sales</dt><dd>{d.minimum}</dd></div>
       <div><dt>Sale length</dt><dd>{days(d.duration)}</dd></div>
     </dl>
     <section className={styles.sale}>
-      {d.purpose && <><h3>What the funding covers</h3><p>{d.purpose}</p></>}
+      {d.purpose && <><h3>What this makes possible</h3><p>{d.purpose}</p></>}
       {d.notes && <p>{d.notes}</p>}
       <details open><summary>What do I get?</summary>
         <p>You get a numbered token now. The finished work appears on it when the artist publishes. Delivery isn’t guaranteed.</p>
@@ -126,6 +111,7 @@ export function ProjectEditor({ address, displayName, guest }: {
   const [preview, setPreview] = useState(false)
   const [status, setStatus] = useState("")
   const [allowSave, setAllowSave] = useState(true)
+  const edited = useRef(false)
   const panel = useRef<HTMLDivElement>(null)
   const key = draftKey(address)
 
@@ -172,7 +158,7 @@ export function ProjectEditor({ address, displayName, guest }: {
     const serialized = JSON.stringify(draft)
     try {
       localStorage.setItem(key, serialized)
-      setStatus(savedMessage)
+      setStatus("")
     } catch {
       setStatus("Browser storage unavailable. Edits only last in this tab.")
       return
@@ -185,13 +171,31 @@ export function ProjectEditor({ address, displayName, guest }: {
       sessionStorage.removeItem(ideaKey("landing"))
       sessionStorage.removeItem(ideaKey(address))
     } catch { /* Already saved locally. */ }
+    if (!edited.current) return
+    const show = window.setTimeout(() => setStatus(savedMessage), 450)
+    const hide = window.setTimeout(() => setStatus(""), 2400)
+    return () => { window.clearTimeout(show); window.clearTimeout(hide) }
   }, [draft, key, allowSave, address, guest, incoming])
+
+  // Older browsers lack field-sizing. Keep the entire title and prose visible.
+  useEffect(() => {
+    const root = panel.current
+    if (!root || preview || CSS.supports("field-sizing", "content")) return
+    const resize = () => root.querySelectorAll("textarea").forEach(field => {
+      field.style.height = "auto"
+      field.style.height = (field.scrollHeight + 1) + "px"
+    })
+    resize()
+    window.addEventListener("resize", resize)
+    return () => window.removeEventListener("resize", resize)
+  }, [draft, preview])
 
   if (!draft) return <p role="status">Opening your draft…</p>
   const d = draft.fields
   const { errors, total } = calculate(d)
   const invalid = Object.keys(errors) as Field[]
   function update(field: Field, value: string) {
+    edited.current = true
     setDraft(prev => prev && { ...prev, fields: { ...prev.fields, [field]: value } })
   }
 
@@ -226,20 +230,11 @@ export function ProjectEditor({ address, displayName, guest }: {
   }
 
   return <div className={styles.editor} ref={panel}>
-    <div className={styles.toolbar}>
-      <div className={styles.identity}>
-        <Link href="/tbd">TBD</Link>
-        <span>{preview ? "Collector preview" : "Create"}</span>
-      </div>
-      <HowItWorks />
-      <small role="status" className={incoming || !status || status === savedMessage ? styles.quietStatus : undefined}>
-        {incoming ? "Choose a draft" : status}
-      </small>
-      <button type="button" className={styles.switchView} onClick={togglePreview} disabled={!!incoming}>
-        {preview ? "← Back to editing" : "Collector preview →"}
-      </button>
-      <div className={styles.wallet}><WalletButton className={styles.connect} /></div>
-    </div>
+    <header className={styles.toolbar}>
+      <Link href="/" aria-label="PND home"><Logo width={80} height={26} /></Link>
+      <WalletButton className={styles.connect} />
+    </header>
+    {status && status !== savedMessage && <p role="alert" className={styles.error}>{status}</p>}
     {incoming && <div className={styles.prompt}>
       <p>{incoming.kind === "guest"
         ? "This wallet has a saved draft. Replace it with the form you just edited?"
@@ -250,25 +245,33 @@ export function ProjectEditor({ address, displayName, guest }: {
       }}>{incoming.kind === "guest" ? "Replace saved draft" : "Use new idea"}</button>
       <button onClick={() => setIncoming(null)}>Keep saved draft</button>
     </div>}
-    {preview ? <CollectorView draft={draft} artist={displayName} address={address} /> : <>
+    {preview ? <>
+      <button type="button" className={styles.back} onClick={togglePreview}>← Back to editing</button>
+      <CollectorView draft={draft} artist={displayName} address={address} />
+    </> : (
       <fieldset disabled={!!incoming} className={styles.draft}>
-        <div className={styles.heading}>
+        <section className={styles.story} aria-label="Project">
           <label htmlFor="tbd-title">Project title</label>
           <textarea id="tbd-title" className={styles.title} aria-label="Project title" placeholder="Untitled" rows={1}
             maxLength={100} value={d.title} onChange={e => update("title", e.target.value.replace(/\n/g, " "))} />
-        </div>
-        <div className={styles.author}>
-          <Card title={d.title} artist={displayName} limit={d.limit} seed={d.mountSeed}
-            shuffle={incoming ? undefined : () => update("mountSeed", newSeed(d.mountSeed))} />
-        </div>
+          <label className={styles.text}>What are you making?
+            <textarea rows={1} maxLength={180} value={d.work} onChange={e => update("work", e.target.value)} />
+          </label>
+          <label className={styles.text}>What would this make possible?
+            <textarea rows={1} maxLength={180} value={d.purpose} onChange={e => update("purpose", e.target.value)} />
+          </label>
+          <label className={styles.text}>Additional details <small>Optional</small>
+            <textarea rows={1} maxLength={4000} value={d.notes} onChange={e => update("notes", e.target.value)} />
+          </label>
+        </section>
         <section className={styles.terms} aria-label="Funding">
           <h2>Funding goal</h2>
           <div className={styles.amount}><Amount wei={total} /></div>
-          {number("minimum", "Minimum early sales")}
-          {number("price", "Price per token", "ETH")}
+          {number("minimum", "Minimum sales")}
+          {number("price", "Price per copy", "ETH")}
           {number("duration", "Sale length", d.duration === "1" ? "day" : "days")}
           <details>
-            <summary>Payout {errors.advance || errors.stream ? "settings" : `· ${d.advance}% advance, balance over ${days(d.stream)}`}</summary>
+            <summary>Payout {errors.advance || errors.stream ? "settings" : `· ${d.advance}% upfront, balance over ${days(d.stream)}`}</summary>
             {number("advance", "Advance", "%")}
             {number("stream", "Release the rest over", d.stream === "1" ? "day" : "days")}
             <p>Marking the work complete can shorten the payout period.</p>
@@ -285,18 +288,13 @@ export function ProjectEditor({ address, displayName, guest }: {
             <p>Marketplaces decide whether to honor it.</p>
           </details>
         </section>
-        <div className={styles.description}>
-          <label className={styles.text}>What are you making?
-            <textarea rows={2} maxLength={180} value={d.work} onChange={e => update("work", e.target.value)} />
-          </label>
-          <label className={styles.text}>What will the funding cover?
-            <textarea rows={2} maxLength={180} placeholder="Time, equipment, travel, or production costs" value={d.purpose} onChange={e => update("purpose", e.target.value)} />
-          </label>
-          <label className={styles.text}>Additional details <small>Optional</small>
-            <textarea rows={2} maxLength={4000} value={d.notes} onChange={e => update("notes", e.target.value)} />
-          </label>
+        <div className={styles.finish}>
+          <Card title={d.title} artist={displayName} seed={d.mountSeed} />
+          <button type="button" className={styles.shuffle} onClick={() => update("mountSeed", newSeed(d.mountSeed))}>New layout</button>
+          <small role="status">{status === savedMessage ? status : ""}</small>
+          <button type="button" className={styles.primary} onClick={togglePreview}>Preview <span aria-hidden>→</span></button>
         </div>
       </fieldset>
-    </>}
+    )}
   </div>
 }
