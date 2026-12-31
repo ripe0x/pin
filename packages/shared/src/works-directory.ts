@@ -108,7 +108,14 @@ export function worksDirectorySql({ schema, foundation }: DirectorySources) {
   return { sources, live, hasPreview, works }
 }
 
-/** Every column stored in `works_directory`, in table order. */
+const displayName = (alias: string) => `CASE WHEN ${alias}.artist = 'anton-dubrovin'
+      THEN '${solitudeArtist.name}' ELSE e.ens_name END`
+
+/** Newest works first, then a stable tiebreak. Shared by every work listing. */
+export const workTies = 'contract COLLATE "C", length(token_id), token_id COLLATE "C"'
+export const newestWorks = "block DESC NULLS LAST, position DESC, " + workTies
+
+/** Every column of `works_directory` except its ranks, in table order. */
 export function worksDirectorySnapshot(from: DirectorySources) {
   const { sources, works } = worksDirectorySql(from)
   return `${sources}${works}
@@ -118,6 +125,105 @@ export function worksDirectorySnapshot(from: DirectorySources) {
            lower(concat_ws(E'\\n', d.title, n.display_name, d.artist, d.contract)) AS search
     FROM directory d
     LEFT JOIN ens_identities e ON e.address = d.artist
-    CROSS JOIN LATERAL (SELECT CASE WHEN d.artist = 'anton-dubrovin'
-      THEN '${solitudeArtist.name}' ELSE e.ens_name END AS display_name) n`
+    CROSS JOIN LATERAL (SELECT ${displayName("d")} AS display_name) n`
 }
+
+/** Who a work is grouped under. Without an artist, its contract. Never the seller. */
+const maker = (alias: string) => `coalesce(${alias}.artist, ${alias}.contract)`
+
+/**
+ * Set the ranks behind "Recent by artist". `changed` names a table of works
+ * whose makers need ranking again; without it, everyone is ranked.
+ */
+export function rankWorksSql(changed?: string) {
+  const order = `preview DESC, ${newestWorks}`
+  return `
+    UPDATE works_directory w SET artist_turn = r.artist_turn, platform_turn = r.platform_turn
+    FROM (
+      SELECT contract, token_id,
+             row_number() OVER (PARTITION BY maker ORDER BY ${order})::int AS artist_turn,
+             row_number() OVER (PARTITION BY maker, platform ORDER BY ${order})::int AS platform_turn
+      FROM (SELECT contract, token_id, platform, preview, block, position,
+                   ${maker("d")} COLLATE "C" AS maker FROM works_directory d) d
+      ${changed ? `WHERE maker IN (SELECT old_maker FROM ${changed} UNION SELECT new_maker FROM ${changed})` : ""}
+    ) r
+    WHERE (r.contract, r.token_id) = (w.contract, w.token_id)
+      AND (w.artist_turn, w.platform_turn) IS DISTINCT FROM (r.artist_turn, r.platform_turn)`
+}
+
+/**
+ * SQL for the /artists directory. `filter` is a SQL expression for the platform
+ * filter of a candidate row aliased `s`.
+ *
+ * Only artist-side PND actions qualify. The worker's known_artists view also
+ * includes manual seeds and deployments on unrelated platforms. House owners
+ * create listings, even when selling an approved owner's work. Anyone can name
+ * a Surface owner, so require indexed owner confirmation. A collection
+ * deployment alone and a listing of another artist's work give no credit, so
+ * each artist needs a live work, which also becomes the cover.
+ */
+export function artistsDirectorySql(from: DirectorySources, filters: string) {
+  const { schema } = from
+  const { live, hasPreview } = worksDirectorySql(from)
+  return `
+    , activity(artist, block) AS (
+      SELECT h.owner, greatest(h.created_at_block, a.created_at_block)
+      FROM ${schema}.pnd_houses h LEFT JOIN ${schema}.pnd_auctions a USING (house)
+      UNION ALL SELECT artist, block_number FROM ${schema}.catalog_contracts
+      UNION ALL SELECT artist, block_number FROM ${schema}.catalog_tokens
+      UNION ALL SELECT artist, block_number FROM ${schema}.catalog_ranges
+      UNION ALL SELECT artist, created_at_block FROM surface WHERE owner_confirmed IS TRUE
+    ), participants AS (
+      SELECT artist, max(block) AS last_action FROM activity
+      WHERE artist IS NOT NULL AND artist <> '${zeroAddress}'
+      GROUP BY artist
+    )
+    ${artistCandidatesSql}, directory AS (
+      SELECT DISTINCT ON (f.filter, artist) f.filter, artist, p.last_action,
+             max(s.block) OVER (PARTITION BY f.filter, artist) AS latest,
+             contract, token_id, platform,
+             coalesce(nullif(m.name, ''), c.name || ' #' || token_id) AS title
+      FROM candidates s JOIN participants p USING (artist)
+      CROSS JOIN LATERAL (${filters}) f(filter)
+      LEFT JOIN token_metadata m USING (contract, token_id)
+      LEFT JOIN ${schema}.collections c ON c.collection = s.contract
+      WHERE ${live}
+      ORDER BY f.filter, artist, ${hasPreview} DESC, s.block DESC NULLS LAST, contract, token_id
+    )`
+}
+
+/**
+ * Works per participant. Wallet pages and directory covers must agree even when
+ * all we have is historical mint data or stored media from an artist's
+ * collection.
+ */
+export const artistCandidatesSql = `
+  , candidates AS (
+    SELECT s.* FROM sources s JOIN participants r ON r.artist = s.artist
+    UNION ALL
+    SELECT m.contract, m.token_id, f.creator, f.platform, NULL, NULL, 4
+    FROM participants r JOIN factories f ON f.creator = r.artist
+    JOIN token_metadata m ON m.contract = f.collection
+    WHERE m.token_id ~ '^(0|[1-9][0-9]{0,77})$'
+      AND (m.image_url IS NOT NULL OR m.animation_url IS NOT NULL)
+  )`
+
+/** Every column stored in `artists_directory`, in table order. */
+export function artistsDirectorySnapshot(from: DirectorySources) {
+  const { sources } = worksDirectorySql(from)
+  return `${sources}${artistsDirectorySql(from, "SELECT 'all' UNION ALL SELECT s.platform")}
+    SELECT d.filter, d.artist, ${displayName("d")} AS display_name,
+           d.last_action::bigint AS last_action, d.latest::bigint AS latest,
+           d.contract, d.token_id, d.platform, d.title
+    FROM directory d LEFT JOIN ens_identities e ON e.address = d.artist`
+}
+
+/** Tables whose changes can change either directory. */
+export const directorySourceTables = (schema: string) => [
+  ...["artist_tokens", "token_metadata", "token_owners", "ens_identities",
+    "fnd_collections_seed", "fnd_shared_mints_seed"].map((table) => `public.${table}`),
+  ...["fnd_collections", "mint_creators", "tl_creators", "collections", "collection_tokens",
+    "fnd_artist_tokens", "srv2_artist_tokens", "token_ownership", "pnd_houses", "pnd_auctions",
+    "fnd_auctions", "fnd_buy_nows", "fnd_sales", "catalog_contracts", "catalog_tokens",
+    "catalog_ranges"].map((table) => `${schema}.${table}`),
+]

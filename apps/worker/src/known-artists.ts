@@ -8,6 +8,10 @@ import { INDEXER_SCHEMA } from "./indexer-schema.ts"
  * new artists stopped joining after the v3/v4 cutovers. Rebuilding it from
  * INDEXER_SCHEMA at every boot makes it follow each cutover, which already
  * redeploys the worker with the new INDEXER_SCHEMA.
+ *
+ * Migration 011 also lists Transient Labs deployers, but only those already
+ * admitted by another source, so that branch never adds anyone. It cost a
+ * second per read, and every scanner reads this view.
  */
 export function knownArtistsViewSql(schema: string): string {
   const s = schema
@@ -16,15 +20,6 @@ SELECT DISTINCT lower(owner) AS address FROM ${s}.pnd_houses
 UNION SELECT DISTINCT lower(creator) FROM ${s}.fnd_collections
 UNION SELECT DISTINCT lower(address) FROM public.artist_seeds
 UNION SELECT DISTINCT lower(address) FROM ${s}.mint_creators
-UNION SELECT DISTINCT lower(t.sender) FROM ${s}.tl_creators t
-  WHERE t.c_type LIKE 'ERC721%' AND EXISTS (
-    SELECT 1 FROM ${s}.pnd_houses WHERE lower(owner) = lower(t.sender)
-    UNION SELECT 1 FROM ${s}.fnd_collections WHERE lower(creator) = lower(t.sender)
-    UNION SELECT 1 FROM ${s}.mint_creators WHERE lower(address) = lower(t.sender)
-    UNION SELECT 1 FROM ${s}.catalog_contracts WHERE lower(artist) = lower(t.sender)
-    UNION SELECT 1 FROM ${s}.catalog_tokens WHERE lower(artist) = lower(t.sender)
-    UNION SELECT 1 FROM ${s}.catalog_ranges WHERE lower(artist) = lower(t.sender)
-    UNION SELECT 1 FROM public.artist_seeds WHERE lower(address) = lower(t.sender))
 UNION SELECT DISTINCT lower(artist) FROM ${s}.catalog_contracts
 UNION SELECT DISTINCT lower(artist) FROM ${s}.catalog_tokens
 UNION SELECT DISTINCT lower(artist) FROM ${s}.catalog_ranges`

@@ -1,52 +1,58 @@
 import "server-only"
-import { unstable_cache } from "next/cache"
 import { formatEther } from "viem"
 import { finishDatabaseWork, sql } from "./db"
 import { INDEXER_SCHEMA } from "./indexer-schema"
 import { pageSize, type BrowseQuery, type Directory } from "./browse"
 import { browseStatement, directoryStatement, listedArtistsStatement, type BrowseRow } from "./browse-query"
+import { display } from "./display-store"
 import { preview, profile, type GalleryWork } from "./discovery"
 import { chooseDisplayMedia } from "./display-media"
 import { getMediaDeliveries } from "./media-delivery"
 import { images, solitudeArtist, solitudeToken } from "./solitude-gallery"
 
-// The worker rebuilds works_directory every few minutes. If it is missing
-// (migration not applied), stale, or built from another indexer schema, use
-// the live query instead. The answer is reused briefly per instance.
-const maxDirectoryAge = 30 * 60
-let directoryCheck: { fresh: Promise<boolean>; expires: number } | undefined
+// Use the stored directories whenever the worker has filled them from the
+// schema this deploy reads, however old they are: a directory that is an hour
+// behind is better than rebuilding it for every visitor when the database is
+// already struggling. The live query is only for the gap around a migration or
+// a schema cutover. The answer is reused briefly per instance.
+let directoryCheck: { stored: Promise<boolean>; expires: number } | undefined
 
-function directoryIsFresh() {
+function hasStoredDirectory(): Promise<boolean> {
   if (!directoryCheck || directoryCheck.expires < Date.now()) {
-    directoryCheck = { fresh: checkDirectory(), expires: Date.now() + 60_000 }
+    const check = { stored: checkDirectory(), expires: Date.now() + 60_000 }
+    // A failed check says nothing, so the next visitor asks again.
+    check.stored.catch(() => { if (directoryCheck === check) directoryCheck = undefined })
+    directoryCheck = check
   }
-  return directoryCheck.fresh
+  return directoryCheck.stored
 }
 
-async function checkDirectory() {
+async function checkDirectory(): Promise<boolean> {
   if (!sql) return false
   try {
-    const rows = await sql<{ fresh: boolean }[]>`
-      SELECT indexer_schema = ${INDEXER_SCHEMA}
-        AND refreshed_at > now() - make_interval(secs => ${maxDirectoryAge}) AS fresh
-      FROM works_directory_state`
-    return rows[0]?.fresh === true
-  } catch {
-    return false
+    const rows = await sql<{ stored: boolean }[]>`
+      SELECT indexer_schema = ${INDEXER_SCHEMA} AND totals IS NOT NULL AS stored FROM works_directory_state`
+    return rows[0]?.stored === true
+  } catch (error) {
+    // The table or column is not there yet. Anything else is an outage.
+    if (["42P01", "42703"].includes((error as { code?: string }).code ?? "")) return false
+    throw error
   }
 }
 
 /** Every artist in the /artists directory, for the sitemap. */
 export async function listedArtists(): Promise<string[]> {
   if (!sql || process.env.INDEXER_DISABLED === "1") return []
-  const rows = await sql.unsafe<{ artist: string }[]>(listedArtistsStatement.text, listedArtistsStatement.values)
+  const rows = await hasStoredDirectory()
+    ? await sql<{ artist: string }[]>`SELECT artist FROM artists_directory WHERE filter = 'all' ORDER BY artist`
+    : await sql.unsafe<{ artist: string }[]>(listedArtistsStatement.text, listedArtistsStatement.values)
   return rows.map((row) => row.artist)
 }
 
 async function loadPage(kind: Directory, query: BrowseQuery) {
   if (!sql || process.env.INDEXER_DISABLED === "1") throw Error("Index unavailable")
-  const { text, values } = kind === "works" && await directoryIsFresh()
-    ? directoryStatement(query)
+  const { text, values } = await hasStoredDirectory()
+    ? directoryStatement(kind, query)
     : browseStatement(kind, query)
   const rows = await sql.unsafe<BrowseRow[]>(text, values)
   const deliveries = await getMediaDeliveries(rows.flatMap(({ contract, token_id }) =>
@@ -79,17 +85,18 @@ async function loadPage(kind: Directory, query: BrowseQuery) {
   return { works, total, hasMore: query.page * pageSize < total, unavailable: false }
 }
 
-// Cache frequently shared pages, never arbitrary searches, failed queries, or every deep link.
-const firstPages = unstable_cache(
-  (kind: Directory, query: BrowseQuery) => finishDatabaseWork(loadPage(kind, query)),
-  ["browse-v6", INDEXER_SCHEMA],
-  { revalidate: 30 },
-)
+// Keep frequently shared pages, never arbitrary searches or every deep link.
+// Auction terms on a card are dropped once a page is older than five minutes.
+const LIVE_MS = 5 * 60_000
+const policy = { freshMs: 30_000, staleMs: 10 * 60_000, waitMs: 2_500 }
 
 export async function browse(kind: Directory, query: BrowseQuery) {
   try {
-    const load = !query.q && query.page <= 5 ? firstPages : loadPage
-    return await load(kind, query)
+    if (query.q || query.page > 5) return await loadPage(kind, query)
+    const name = `browse:${kind}:${query.platform}:${query.sort}:${query.page}`
+    const { value, at } = await display(name, () => finishDatabaseWork(loadPage(kind, query)), policy)
+    if (Date.now() - at < LIVE_MS) return value
+    return { ...value, works: value.works.map((work) => ({ ...work, auction: undefined })) }
   } catch (error) {
     console.error("Directory unavailable", kind, {
       name: error instanceof Error ? error.name : "unknown",

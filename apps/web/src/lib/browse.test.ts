@@ -51,11 +51,11 @@ test("invalid or repeated controls cannot select an arbitrary order or offset", 
 
 test("stored directory search binds user text and keeps LIKE wildcards literal", () => {
   const query = parseBrowse("works", { q: "50%_A\\b", platform: "mint", page: "3" })
-  const { text, values } = directoryStatement(query)
+  const { text, values } = directoryStatement("works", query)
   assert.equal(text.includes(query.q), false)
   assert.deepEqual(values, [pageSize, 2 * pageSize, "mint", "%50\\%\\_a\\\\b%", "50%_A\\b"])
-  assert.equal(directoryStatement(parseBrowse("works", { q: "#12" })).values.at(-1), "12")
-  assert.doesNotMatch(directoryStatement(parseBrowse("works", {})).text, /WHERE (?!token_contract)/)
+  assert.equal(directoryStatement("works", parseBrowse("works", { q: "#12" })).values.at(-1), "12")
+  assert.doesNotMatch(directoryStatement("works", parseBrowse("works", {})).text, /WHERE (?!token_contract)/)
 })
 
 // Opt in with a populated index. Read one snapshot so new mints cannot move the boundary.
