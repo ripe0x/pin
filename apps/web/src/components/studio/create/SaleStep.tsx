@@ -5,6 +5,8 @@
  *  primary artwork source; the cover is a fallback for marketplace cards). */
 
 import { isAddress } from "viem"
+import { renderAssetsAddress } from "@/lib/collection"
+import { PREFERRED_CHAIN } from "@/components/tx/tx-ui"
 import type { UseEthAmountInputResult } from "@/lib/useEthAmountInput"
 import { isValidArtworkURI } from "@/lib/create-collection"
 import type { WizardState } from "./types"
@@ -45,7 +47,9 @@ export function SaleStep({
 
       <PriceSupplyWindowFields state={state} set={set} price={price} disabled={false} />
       <RoyaltyPayoutFields state={state} set={set} disabled={false} />
-      <ArtworkField state={state} set={set} disabled={false} />
+      {renderAssetsAddress(PREFERRED_CHAIN.id) && (
+        <ArtworkField state={state} set={set} disabled={false} />
+      )}
 
       <div className="flex gap-3">
         <button onClick={onBack} className={BTN_SECONDARY}>

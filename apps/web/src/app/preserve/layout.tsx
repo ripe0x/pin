@@ -1,7 +1,7 @@
 import { pageMetadata } from "@/lib/page-metadata"
 
 const description =
-  "Pin your collected and created NFTs to IPFS so the artwork stays available even if the original gateway disappears."
+  "Find an artist’s Foundation files and pin a copy."
 
 export const metadata = pageMetadata({
   title: "Preserve",

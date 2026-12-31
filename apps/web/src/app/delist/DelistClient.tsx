@@ -93,7 +93,7 @@ function Hero() {
   return (
     <ToolHeader title="Marketplace listings">
       <p>Look up a wallet or ENS name to see its Foundation and SuperRare listings. Connect the listing wallet to cancel any you choose.</p>
-      <a className="underline" href="/guides/delist">How cancellations work</a>
+      <p>You pay gas. Auctions with bids can’t be canceled.</p>
     </ToolHeader>
   )
 }
@@ -132,7 +132,7 @@ function AddressInputForm({
       {error && <p className="text-sm text-red-500">{error}</p>}
       {invalidEns && (
         <p className="text-sm text-red-500">
-          Could not resolve that name. Try a full 0x address.
+          No address found for {input}. Check the spelling or paste a 0x address.
         </p>
       )}
       <div className="flex items-center gap-3 text-sm text-gray-500">

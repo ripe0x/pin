@@ -25,7 +25,7 @@ export async function generateMetadata({ params }: { params: Params }): Promise<
   if (!isAddress(address)) return { title: "Token" }
   if (!/^\d+$/.test(tokenId)) return { title: "Token" }
   const [c, t] = await Promise.all([
-    getCollection(address as Address),
+    getCollection(address as Address, "display"),
     getCollectionToken(address as Address, BigInt(tokenId)),
   ])
   const title = c ? tokenTitle(c, t, tokenId) : `Token #${tokenId}`
@@ -55,7 +55,7 @@ export default async function CollectionTokenPage({ params }: { params: Params }
     notFound()
   }
 
-  const [t, c] = await Promise.all([getCollectionToken(addr, tokenId!), getCollection(addr)])
+  const [t, c] = await Promise.all([getCollectionToken(addr, tokenId!), getCollection(addr, "display")])
   if (!t || !c) notFound()
 
   const id = tokenId!
@@ -214,15 +214,6 @@ export default async function CollectionTokenPage({ params }: { params: Params }
             View contract ↗
           </a>
         </div>
-        <p className="pt-2 text-sm text-gray-500 leading-relaxed">
-          The token stores its seed onchain. The collection’s renderer determines how it looks.
-        </p>
-        {hasWork && (
-          <p className="pt-1 text-sm text-gray-500 leading-relaxed">
-            Rendered live from the onchain seed. The static image is a
-            refreshable capture, not the artwork.
-          </p>
-        )}
       </section>
     </CollectionDetail>
   )

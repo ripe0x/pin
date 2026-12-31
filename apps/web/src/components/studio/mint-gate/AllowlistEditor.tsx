@@ -10,7 +10,7 @@
 
 import { useMemo, useState } from "react"
 import { isAddress } from "viem"
-import { BTN, ERROR, HELP, LABEL, TEXTAREA } from "@/components/studio/create/wizard-ui"
+import { BTN, ERROR, LABEL, TEXTAREA } from "@/components/studio/create/wizard-ui"
 import { publishList } from "./gate-api"
 
 function parseAddresses(raw: string): string[] {
@@ -23,8 +23,10 @@ function parseAddresses(raw: string): string[] {
 export function AllowlistEditor({
   collection,
   onPublished,
+  onEdit,
 }: {
   collection: `0x${string}`
+  onEdit: () => void
   onPublished: (root: `0x${string}`, count: number) => void
 }) {
   const [raw, setRaw] = useState("")
@@ -59,9 +61,7 @@ export function AllowlistEditor({
       <header className="space-y-1.5">
         <h3 className="text-sm font-medium">Allowlist</h3>
         <p className="text-xs text-gray-500 leading-relaxed">
-          One address per line. Publishing stores the list and returns a
-          root. It grants nothing on its own until you set that root as
-          active in the activation queue below.
+          One address per line.
         </p>
       </header>
 
@@ -72,6 +72,7 @@ export function AllowlistEditor({
           onChange={(e) => {
             setRaw(e.target.value)
             setPublished(null)
+            onEdit()
             setError(null)
           }}
           placeholder={"0xabc…\n0xdef…\n0x123…"}
@@ -104,12 +105,10 @@ export function AllowlistEditor({
 
       {published && (
         <div className="rounded border border-gray-200 bg-surface-muted/40 px-3 py-2.5 space-y-1">
-          <p className="text-[11px] font-mono uppercase tracking-wider text-gray-400">Published</p>
           <p className="text-[11px] font-mono text-gray-600">
-            Root {published.root.slice(0, 10)}…{published.root.slice(-6)} · {published.count} address
+            Published root {published.root.slice(0, 10)}…{published.root.slice(-6)} · {published.count} address
             {published.count === 1 ? "" : "es"}
           </p>
-          <p className={HELP}>Set this as the active root below to make it grant anything.</p>
         </div>
       )}
     </div>

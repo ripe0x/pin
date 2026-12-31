@@ -1,6 +1,14 @@
 import type { NextConfig } from "next"
 
 const nextConfig: NextConfig = {
+  // Loading every route on a cold Netlify function can block the event loop
+  // through the homepage's database handshake. Load routes on demand there.
+  experimental: { preloadEntriesOnStart: !process.env.NETLIFY },
+  // The runtime and old previews share Postgres. Label connections with
+  // the build context and public deploy ID even when runtime env differs.
+  env: {
+    PND_DB_CLIENT: `pnd-web/${process.env.CONTEXT || "local"}/${process.env.DEPLOY_ID || "dev"}`.slice(0, 63),
+  },
   transpilePackages: ["@pin/abi", "@pin/addresses", "@pin/shared", "@pin/token-metadata"],
   // @networked-art/punks-sdk (the Homage gallery's local punk renderer) has a
   // node:fs directory-loader in its main entry that the browser path never
@@ -54,6 +62,8 @@ const nextConfig: NextConfig = {
   // from its own server-side code. `WORKER_URL` is set in the Railway environment.
   async redirects() {
     return [
+      { source: "/muri", destination: "/preserve", permanent: true },
+      { source: "/guides/delist", destination: "/delist", permanent: true },
       { source: "/backups", destination: "/preserve", permanent: true },
       { source: "/studio/plan/auction", destination: "/auction/new", permanent: true },
       { source: "/studio/plan/collection", destination: "/studio/create", permanent: true },

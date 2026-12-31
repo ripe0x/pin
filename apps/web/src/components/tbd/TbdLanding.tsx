@@ -84,6 +84,7 @@ export function TbdLanding() {
       </div>
       <div className={styles.bottom}>
         <div>{idea.minimum || "…"} {idea.minimum === "1" ? "collector" : "collectors"} × {input("price", "Price per token in ETH")} ETH = <Amount wei={total} /></div>
+        <small>Launching isn’t open yet. You can draft now.</small>
         <button className={styles.primary}>Draft my project →</button>
       </div>
       {error && <p role="alert">{error}</p>}

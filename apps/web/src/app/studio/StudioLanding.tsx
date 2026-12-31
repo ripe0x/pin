@@ -20,18 +20,12 @@ export function StudioLanding({ tool }: { tool?: "collections" | "create" | "auc
   return (
     <ToolPage>
       <ToolHeader title={sales ? "Sales" : tool === "collections" ? "Collections" : tool ? "Create a collection" : "Artist studio"}>
-        <p>
-          {sales ? "Connect your wallet to manage auctions and marketplace listings."
-            : tool === "collections" ? "Connect your wallet to manage your collections, prices and mint access."
-            : tool ? "Connect your wallet to start. You’ll need a deployed renderer contract."
-            : "Connect your wallet to manage your work, sales and collections."}
-        </p>
+        {tool === "create" && <p>You’ll need a deployed renderer contract.</p>}
         <WalletButton className="pnd-tool-action" />
       </ToolHeader>
       {!tool && (
         <section className="studio-find pnd-tool-section space-y-5">
           <h2 className="pnd-tool-heading">Look up an artist</h2>
-          <p>Explore the work and its sources without connecting a wallet.</p>
           <DependencyScanForm studio />
         </section>
       )}

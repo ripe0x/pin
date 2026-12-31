@@ -98,7 +98,7 @@ test("public tools, records, reading pages and owner workspaces share gallery na
   for (const path of [
     collection, collection + "/7", collection + "/batch/0",
     "/catalog", "/catalog/12", "/dependency", "/dependency/artist.eth", "/auction/new",
-    "/preserve", "/muri", "/delist", "/guides/delist", "/about", "/log", "/archive/singularity",
+    "/preserve", "/delist", "/about", "/log", "/archive/singularity",
     ...["", "/auctions", "/catalog", "/catalog/import", "/collections", "/create", "/listings",
       "/migrate", "/mint-gate", "/sale", "/site"].map((suffix) => "/studio/0xabc" + suffix),
   ]) {

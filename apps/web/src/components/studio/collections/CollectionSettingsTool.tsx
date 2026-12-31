@@ -10,6 +10,7 @@
  */
 
 import Link from "next/link"
+import { useRouter } from "next/navigation"
 import { MintGatePanel } from "../mint-gate/MintGatePanel"
 import { SaleSettingsPanel } from "../sale/SaleSettingsPanel"
 import { useState } from "react"
@@ -17,7 +18,8 @@ import { isAddress } from "viem"
 import type { IndexedCollectionRow } from "@/lib/indexer-queries"
 import { shortAddress } from "@/lib/collection"
 import { BTN, ERROR, HELP, INPUT, LABEL } from "@/components/studio/create/wizard-ui"
-import { CollectionSettingsPanel } from "./CollectionSettingsPanel"
+import { useQuery } from "@tanstack/react-query"
+import { CollectionSettingsPanel, fetchSettings } from "./CollectionSettingsPanel"
 
 export function CollectionSettingsTool({
   initialSection = "Contract",
@@ -27,14 +29,23 @@ export function CollectionSettingsTool({
 }: {
   initialSection?: "Contract" | "Sale" | "Mint access"
   createHref?: string
-  owned?: IndexedCollectionRow[]
+  /** Null when the lookup failed, which is not the same as owning none. */
+  owned: IndexedCollectionRow[] | null
   /** Preselects a collection (e.g. `?collection=0x...` from the create
    *  wizard's done screen) instead of showing the picker. */
   initialCollection?: `0x${string}` | null
 }) {
+  const router = useRouter()
   const [section, setSection] = useState(initialSection)
   const [input, setInput] = useState("")
   const [collection, setCollection] = useState<`0x${string}` | null>(initialCollection)
+
+  const settings = useQuery({
+    queryKey: ["studio-collection-settings", collection?.toLowerCase()],
+    enabled: !!collection,
+    queryFn: () => fetchSettings(collection!),
+    refetchOnWindowFocus: false,
+  })
 
   const trimmed = input.trim()
   const valid = isAddress(trimmed)
@@ -42,13 +53,17 @@ export function CollectionSettingsTool({
   return (
     <div className="space-y-6">
       <header className="flex flex-wrap items-baseline justify-between gap-3">
-        <h2 className="pnd-tool-heading">{collection ? owned.find(c => c.collection.toLowerCase() === collection.toLowerCase())?.name || "Collection" : "Collections"}</h2>
+        <h2 className="pnd-tool-heading">{collection ? owned?.find(c => c.collection.toLowerCase() === collection.toLowerCase())?.name || "Collection" : "Collections"}</h2>
         {!collection && createHref && <Link href={createHref} className="underline">Create with a deployed renderer →</Link>}
       </header>
 
       {!collection ? (
         <div className="space-y-5">
-          {owned.length > 0 && (
+          {!owned ? (
+            <p>Couldn’t load your collections. <button type="button" className="underline" onClick={() => router.refresh()}>Try again</button></p>
+          ) : owned.length === 0 ? (
+            <p>No collections found for this wallet.</p>
+          ) : (
             <div className="space-y-2">
               <p className={LABEL}>Your collections</p>
               <ul className="divide-y divide-gray-200 rounded-md border border-gray-200">
@@ -78,7 +93,7 @@ export function CollectionSettingsTool({
           )}
           <div className="space-y-2">
             <label className="block">
-              <span className={LABEL}>Collection address</span>
+              <span className={LABEL}>Open by contract address</span>
               <input
                 type="text"
                 value={input}
@@ -89,14 +104,13 @@ export function CollectionSettingsTool({
               />
             </label>
             {trimmed.length > 0 && !valid && <p className={ERROR}>Not a valid address.</p>}
-            <p className={HELP}>Paste the address of a Surface you own or administer.</p>
             <button
               type="button"
               onClick={() => valid && setCollection(trimmed as `0x${string}`)}
               disabled={!valid}
               className={BTN}
             >
-              Load collection
+              Open
             </button>
           </div>
         </div>
@@ -122,22 +136,36 @@ export function CollectionSettingsTool({
               </button>
             </div>
           </div>
-          <div className="flex flex-wrap gap-5" role="group" aria-label="Manage collection">
-            {(["Contract", "Sale", "Mint access"] as const).map(label => (
-              <button key={label} type="button" aria-pressed={section === label}
-                className="py-2 aria-pressed:underline underline-offset-8" onClick={() => setSection(label)}>
-                {label}
-              </button>
-            ))}
-          </div>
-          {section === "Contract" && (
+          {settings.isPending || settings.isFetching ? (
+            <p role="status">Loading settings…</p>
+          ) : settings.data === "primitiveV2" ? (
+            <p className={HELP}>
+              Studio settings are unavailable for Surface V2.{" "}
+              <Link href="/docs/surface/guides/surface-v2" className="underline">Surface V2 guide</Link>
+            </p>
+          ) : !settings.data ? (
+            <p className={ERROR}>
+              Couldn’t load collection settings.{" "}
+              <button type="button" className="underline" onClick={() => void settings.refetch()}>Try again</button>
+            </p>
+          ) : (
             <>
-              <p className={HELP}>Locks are permanent. Review the settings before you sign.</p>
-              <CollectionSettingsPanel key={collection} collection={collection} />
+              <div className="flex flex-wrap gap-5" role="group" aria-label="Manage collection">
+                {(["Contract", "Sale", "Mint access"] as const).map(label => (
+                  <button key={label} type="button" aria-pressed={section === label}
+                    className="py-2 aria-pressed:underline underline-offset-8" onClick={() => setSection(label)}>
+                    {label}
+                  </button>
+                ))}
+              </div>
+              {section === "Contract" && (
+                <CollectionSettingsPanel key={collection} collection={collection}
+                  s={settings.data} refetch={() => void settings.refetch()} />
+              )}
+              {section === "Sale" && <SaleSettingsPanel key={collection} collection={collection} />}
+              {section === "Mint access" && <MintGatePanel key={collection} collection={collection} />}
             </>
           )}
-          {section === "Sale" && <SaleSettingsPanel key={collection} collection={collection} />}
-          {section === "Mint access" && <MintGatePanel key={collection} collection={collection} />}
         </div>
       )}
     </div>

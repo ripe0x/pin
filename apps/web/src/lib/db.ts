@@ -55,7 +55,11 @@ function makeClient(): ReturnType<typeof postgres> | null {
     connect_timeout: IS_SERVERLESS ? 4 : 10,
     prepare: false,
     connection: {
+      application_name: process.env.PND_DB_CLIENT || "pnd-web/local",
       statement_timeout: IS_SERVERLESS ? 4000 : 10000,
+      // Compiling the Artists directory alone took ~1.8s of the 4s budget.
+      // Skip JIT for short web requests, leaving worker and indexer settings alone.
+      ...(IS_SERVERLESS ? { jit: "off" } : {}),
     },
   })
 

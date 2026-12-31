@@ -85,6 +85,7 @@ function Empty({ kind, query, unavailable }: Directory & { unavailable: boolean 
           {kind === "works"
             ? <Link href={browseHref("artists", { q: query.q, platform: "all", sort: artistSorts[0][0], page: 1 })} prefetch={false}>search artists instead</Link>
             : <Link href={browseHref("works", { q: query.q, platform: "all", sort: workSorts[0][0], page: 1 })} prefetch={false}>search works instead</Link>}.
+          {kind === "artists" && " Paste a wallet address to open any profile."}
         </span>
       ) : query.platform !== "all" ? `No ${kind} on this platform yet.` : `No ${kind} yet.`}
     </p>
@@ -104,7 +105,6 @@ export function Artists({ works, query, total, hasMore, unavailable }: Results) 
           <h1>Artists</h1>
           {!unavailable && total > 0 && <span role="status">{total.toLocaleString("en-US")} {total === 1 ? "artist" : "artists"}</span>}
         </header>
-        <p className={s.scope}>Artists with indexed work who use PND auction houses, Catalog or Surface.</p>
         <Filters kind="artists" query={query} />
         {direct && !works.some(work => work.artist?.address === term || work.artist?.name.toLowerCase() === term) && (
           <Link href={`/artist/${encodeURIComponent(term)}`} prefetch={false} className={s.searchHint}>

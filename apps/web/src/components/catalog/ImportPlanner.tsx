@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useMemo, useState } from "react"
+import { useMemo, useState } from "react"
 import { useAccount } from "wagmi"
 import type { Address } from "viem"
 import type {
@@ -9,7 +9,15 @@ import type {
   RawWork,
   SkippedWork,
 } from "@/lib/import-sources/types"
-import { chunkOps, OPS_PER_TX } from "@/lib/import-sources/normalize"
+import { chunkOps } from "@/lib/import-sources/normalize"
+import {
+  contractMode,
+  entryKey,
+  groupOps,
+  selectedOps,
+  type ContractMode,
+  type EntryKey,
+} from "@/lib/import-sources/selection"
 import {
   isSharedContract,
   sharedContractInfo,
@@ -44,19 +52,6 @@ type Props = {
    * on `/catalog/[address]` to avoid duplicate titles.
    */
   embedded?: boolean
-}
-
-type EntryKey = string
-type ContractMode = "specific" | "whole"
-
-function entryKey(op: CatalogOp): EntryKey {
-  if (op.kind === "addToken") {
-    return `t:${op.contract}:${op.tokenId.toString()}`
-  }
-  if (op.kind === "addTokenRange") {
-    return `r:${op.contract}:${op.start.toString()}-${op.end.toString()}`
-  }
-  return `c:${op.contract}`
 }
 
 function tokenCount(op: CatalogOp): number {
@@ -99,82 +94,38 @@ export function ImportPlanner({
       if (prev.some((p) => entryKey(p) === k)) return prev
       return [...prev, op]
     })
+    if (op.kind === "addContract") {
+      setMode(op.contract, "whole")
+    } else {
+      // Keep a full contract that is already ticked. It includes this token.
+      if (selectedContracts.has(op.contract)) setMode(op.contract, "whole")
+      setSelected((prev) => new Set(prev).add(entryKey(op)))
+    }
   }
-  const removeExtraOp = (k: EntryKey) => {
-    setExtraOps((prev) => prev.filter((p) => entryKey(p) !== k))
-  }
 
-  // Default all entries selected (pre-fill + extras). The artist
-  // explicitly unchecks ones they want to skip — matches the "land +
-  // click" expectation in the brief better than "land + check every
-  // box".
-  const allKeys = useMemo(
-    () => [...plan.ops, ...extraOps].map(entryKey),
-    [plan.ops, extraOps],
-  )
-  const [selected, setSelected] = useState<Set<EntryKey>>(
-    () => new Set(allKeys),
-  )
-
-  useEffect(() => {
-    setSelected((prev) => {
-      const next = new Set(prev)
-      for (const k of allKeys) next.add(k)
-      return next
-    })
-  }, [allKeys])
-
-  // Per-contract mode: "specific" (default, safe — emits the per-entry
-  // ops) or "whole" (consolidates into one `addContract(c)`). The
-  // toggle is suppressed for known shared-platform contracts (see
-  // shared-contracts.ts) so an artist can't accidentally claim other
-  // people's tokens. Mode survives re-renders but resets when the plan
-  // identity changes.
-  const groupedOps = useMemo(
-    () => groupByContract([...plan.ops, ...extraOps]),
-    [plan.ops, extraOps],
-  )
-  const [contractMode, setContractMode] = useState<
-    Record<Address, ContractMode>
-  >({})
-  // In "whole" mode, the entire contract becomes a single addContract
-  // op. Track per-contract selection so the artist can opt OUT of a
-  // whole contract without flipping back to specific mode + unchecking
-  // every token. Defaults to all whole-mode contracts selected.
+  // Nothing starts ticked: each entry is a public claim the artist makes.
+  // Entries they add by hand are ticked as they are added.
+  const [selected, setSelected] = useState<Set<EntryKey>>(() => new Set())
   const [selectedContracts, setSelectedContracts] = useState<Set<Address>>(
     () => new Set(),
   )
-  // Default per-contract mode: "whole" when EVERY underlying work for
-  // that contract carries `claimWholeContract: true` (signaled by the
-  // adapter when the artist owns the contract). Shared-platform
-  // contracts and any contract with mixed signals stay in "specific"
-  // mode. Re-evaluated whenever the plan identity changes.
-  useEffect(() => {
-    const nextMode: Record<Address, ContractMode> = {}
-    const nextSelected = new Set<Address>()
-    for (const { contract, ops } of groupedOps) {
-      if (isSharedContract(contract)) continue
-      const allWorks = ops.flatMap((op) => op.works)
-      if (allWorks.length === 0) continue
-      const allClaim = allWorks.every((w) => w.claimWholeContract === true)
-      if (allClaim) {
-        nextMode[contract] = "whole"
-        nextSelected.add(contract)
-      }
-    }
-    setContractMode(nextMode)
-    setSelectedContracts(nextSelected)
-  }, [groupedOps])
+  const [chosenModes, setChosenModes] = useState<Record<Address, ContractMode>>({})
+  // Confirmed in this session. The Catalog reverts on an entry it already
+  // holds, so these must leave the list before a retry or the next import.
+  const [added, setAdded] = useState<Set<EntryKey>>(() => new Set())
+  const markAdded = (ops: CatalogOp[]) =>
+    setAdded((prev) => new Set([...prev, ...ops.map(entryKey)]))
+
+  const groupedOps = useMemo(
+    () => groupOps([...plan.ops, ...extraOps], added),
+    [plan.ops, extraOps, added],
+  )
 
   const setMode = (contract: Address, mode: ContractMode) => {
-    setContractMode((prev) => ({ ...prev, [contract]: mode }))
-    // When flipping INTO whole mode, opt the contract in by default.
+    setChosenModes((prev) => ({ ...prev, [contract]: mode }))
+    // Choosing the full contract is choosing to add it.
     if (mode === "whole") {
-      setSelectedContracts((prev) => {
-        const next = new Set(prev)
-        next.add(contract)
-        return next
-      })
+      setSelectedContracts((prev) => new Set(prev).add(contract))
     }
   }
 
@@ -196,42 +147,12 @@ export function ImportPlanner({
     })
   }
 
-  /**
-   * Walk each contract group and emit the effective ops based on the
-   * current mode. Specific mode: filter by checkbox state. Whole mode:
-   * one `addContract` op carrying the source `works` along for the
-   * UI. Order preserved per contract group → stable chunk layout.
-   */
-  const effectiveOps = useMemo<CatalogOp[]>(() => {
-    const out: CatalogOp[] = []
-    for (const { contract, ops } of groupedOps) {
-      const mode = contractMode[contract] ?? "specific"
-      if (mode === "whole" && !isSharedContract(contract)) {
-        // Whole-mode contracts are gated by the contract-level checkbox.
-        // Unchecked = skip this contract entirely.
-        if (!selectedContracts.has(contract)) continue
-        const allWorks = ops.flatMap((op) => op.works)
-        out.push({ kind: "addContract", contract, works: allWorks })
-      } else {
-        for (const op of ops) {
-          if (selected.has(entryKey(op))) out.push(op)
-        }
-      }
-    }
-    return out
-  }, [groupedOps, contractMode, selected])
-
-  const selectedTokenCount = effectiveOps.reduce(
-    (n, op) => n + tokenCount(op),
-    0,
+  const effectiveOps = useMemo(
+    () => selectedOps(groupedOps, chosenModes, selectedContracts, selected),
+    [groupedOps, chosenModes, selectedContracts, selected],
   )
+
   const chunks = useMemo(() => chunkOps(effectiveOps), [effectiveOps])
-
-  const wholeContractCount = useMemo(
-    () =>
-      Object.values(contractMode).filter((m) => m === "whole").length,
-    [contractMode],
-  )
 
   // `pb-32` reserves space for the fixed-position SubmitBar so the last
   // row isn't hidden behind it. Standalone page needs it because the
@@ -245,11 +166,8 @@ export function ImportPlanner({
     <div className={containerClass}>
       {!embedded && (
         <header className="mb-8">
-          <p className="pnd-tool-label">
-            Catalog import
-          </p>
           <h2 className="pnd-tool-heading">
-            Import {sourceName}&rsquo;s registry to Catalog
+            Add works from {sourceName} to your Catalog
           </h2>
           <p className="text-gray-600 mt-3 text-sm leading-relaxed">
             Source:{" "}
@@ -261,29 +179,15 @@ export function ImportPlanner({
             >
               {sourceUrl}
             </a>
-            . Reviewed against the onchain Catalog for{" "}
-            <span className="font-mono text-xs">{artistAddress}</span>. Anything
-            already declared onchain is skipped automatically.
           </p>
         </header>
       )}
 
       {fetchError && (
         <div className="mb-6 border border-amber-200 bg-amber-50 text-amber-900 px-4 py-3 rounded-md text-sm">
-          Could not fetch the source registry: {fetchError}
+          Couldn&rsquo;t load the source: {fetchError}
         </div>
       )}
-
-      <SummaryChips
-        entries={effectiveOps.length}
-        selectedTokenCount={selectedTokenCount}
-        chunks={chunks.length}
-        alreadyIndexed={plan.alreadyIndexed.length}
-        nonMainnet={plan.nonMainnet.length}
-        unparseable={plan.unparseable.length}
-        offChain={plan.offChain.length}
-        wholeContracts={wholeContractCount}
-      />
 
       {plan.ops.length === 0 ? (
         <NothingToDo
@@ -343,7 +247,7 @@ export function ImportPlanner({
                   ops={ops}
                   selected={selected}
                   onToggle={toggle}
-                  mode={contractMode[contract] ?? "specific"}
+                  mode={contractMode({ contract, ops }, chosenModes[contract])}
                   onModeChange={(m) => setMode(contract, m)}
                   wholeContractSelected={selectedContracts.has(contract)}
                   onToggleWholeContract={() => toggleContract(contract)}
@@ -368,65 +272,8 @@ export function ImportPlanner({
           walletMatches={walletMatches}
           selectedOps={effectiveOps}
           chunks={chunks}
+          onConfirmed={markAdded}
         />
-      )}
-    </div>
-  )
-}
-
-function SummaryChips({
-  entries,
-  selectedTokenCount,
-  chunks,
-  alreadyIndexed,
-  nonMainnet,
-  unparseable,
-  offChain,
-  wholeContracts,
-}: {
-  entries: number
-  selectedTokenCount: number
-  chunks: number
-  alreadyIndexed: number
-  nonMainnet: number
-  unparseable: number
-  offChain: number
-  wholeContracts: number
-}) {
-  return (
-    <div className="flex flex-wrap gap-2 text-xs">
-      <Chip
-        label={`${entries} new ${pluralize("entry", "entries", entries)}`}
-        tone="primary"
-      />
-      <Chip
-        label={`${selectedTokenCount}+ ${pluralize("token", "tokens", selectedTokenCount)} selected`}
-        tone="primary"
-      />
-      <Chip
-        label={`${chunks} ${pluralize("transaction", "transactions", chunks)} (≤${OPS_PER_TX} entries each)`}
-        tone="muted"
-      />
-      {wholeContracts > 0 && (
-        <Chip
-          label={`${wholeContracts} whole-contract ${pluralize("claim", "claims", wholeContracts)}`}
-          tone="primary"
-        />
-      )}
-      {alreadyIndexed > 0 && (
-        <Chip label={`${alreadyIndexed} already in catalog`} tone="muted" />
-      )}
-      {nonMainnet > 0 && (
-        <Chip label={`${nonMainnet} skipped (non-mainnet)`} tone="muted" />
-      )}
-      {offChain > 0 && (
-        <Chip
-          label={`${offChain} ${pluralize("off-chain work", "off-chain works", offChain)}`}
-          tone="muted"
-        />
-      )}
-      {unparseable > 0 && (
-        <Chip label={`${unparseable} skipped (no tokenId)`} tone="muted" />
       )}
     </div>
   )
@@ -436,54 +283,13 @@ function pluralize(singular: string, plural: string, n: number) {
   return n === 1 ? singular : plural
 }
 
-function Chip({ label, tone }: { label: string; tone: "primary" | "muted" }) {
-  const cls =
-    tone === "primary"
-      ? "border-emerald-300 bg-emerald-50 text-emerald-900"
-      : "border-gray-300 bg-gray-50 text-gray-600"
-  return (
-    <span
-      className={`inline-flex items-center border px-2 py-1 rounded-md ${cls}`}
-    >
-      {label}
-    </span>
-  )
-}
-
-/**
- * Top-of-page callout for the artist's off-chain works (physical
- * prints, Tezos/Flow/Bitcoin entries, anything without an EVM
- * contract+tokenId). Catalog.sol only indexes EVM pointers, so these
- * can't be represented on-chain — but the artist should know we
- * recognized them and intentionally excluded them rather than missed
- * them.
- */
 function OffChainNotice({ offChain }: { offChain: SkippedWork[] }) {
   if (offChain.length === 0) return null
-  const counts: Record<SkippedWork["reason"], number> = {
-    "physical": 0,
-    "off-chain": 0,
-    "non-evm-chain": 0,
-  }
-  for (const w of offChain) counts[w.reason]++
-  const parts: string[] = []
-  if (counts["physical"] > 0)
-    parts.push(`${counts["physical"]} physical / print`)
-  if (counts["non-evm-chain"] > 0)
-    parts.push(`${counts["non-evm-chain"]} on non-EVM chains`)
-  if (counts["off-chain"] > 0)
-    parts.push(`${counts["off-chain"]} other off-chain`)
   return (
-    <div className="mt-8 border border-amber-200 bg-amber-50 text-amber-900 px-4 py-3 rounded-md text-xs leading-relaxed">
-      <span className="font-semibold">
-        {offChain.length} {pluralize("work", "works", offChain.length)}{" "}
-        won&rsquo;t be imported:
-      </span>{" "}
-      {parts.join(", ")}. Catalog.sol only indexes EVM-chain (contract,
-      tokenId) pointers, so works without one — physical editions, Tezos /
-      Flow / Bitcoin mints — stay only in the source registry. Expand
-      &ldquo;Show skipped&rdquo; below to see the full list.
-    </div>
+    <p className="mt-8 text-xs text-gray-500">
+      {offChain.length} {pluralize("work isn’t", "works aren’t", offChain.length)} on
+      Ethereum and can&rsquo;t be added.
+    </p>
   )
 }
 
@@ -510,16 +316,14 @@ function NothingToDo({
         )}
         {nonMainnet > 0 && (
           <>
-            {nonMainnet} non-mainnet{" "}
-            {pluralize("work", "works", nonMainnet)} can&rsquo;t be imported
-            (Catalog is only deployed on Ethereum mainnet).{" "}
+            {nonMainnet} {pluralize("work is", "works are", nonMainnet)} on other
+            chains and can&rsquo;t be added.{" "}
           </>
         )}
         {offChain > 0 && (
           <>
             {offChain} off-chain{" "}
-            {pluralize("work", "works", offChain)} (physical / non-EVM) aren&rsquo;t
-            representable as (contract, tokenId) pointers.{" "}
+            {pluralize("work", "works", offChain)} can&rsquo;t be added.{" "}
           </>
         )}
         {unparseable > 0 && (
@@ -531,17 +335,6 @@ function NothingToDo({
       </p>
     </div>
   )
-}
-
-function groupByContract(
-  ops: CatalogOp[],
-): Array<{ contract: Address; ops: CatalogOp[] }> {
-  const map = new Map<Address, CatalogOp[]>()
-  for (const op of ops) {
-    if (!map.has(op.contract)) map.set(op.contract, [])
-    map.get(op.contract)!.push(op)
-  }
-  return Array.from(map.entries()).map(([contract, ops]) => ({ contract, ops }))
 }
 
 /**
@@ -806,9 +599,7 @@ function WholeContractsList({
           </div>
         </div>
         <p className="text-xs text-gray-500 mt-1">
-          One <code className="font-mono">addContract</code> call per row —
-          claims the entire contract, every existing token and every
-          future mint.
+          Each collection includes every current and future token.
         </p>
       </header>
       <ul className="divide-y divide-gray-100">
@@ -964,8 +755,7 @@ function SharedTokensList({
           </div>
         </div>
         <p className="text-xs text-gray-500 mt-1">
-          Per-token claims — these contracts are shared across many artists,
-          so only the specific tokens you minted are added.
+          Only the tokens you select are added.
         </p>
       </header>
       <div className="divide-y divide-gray-100">
@@ -1199,7 +989,7 @@ function ModeRadio({
     return (
       <span
         className="shrink-0 text-[11px] uppercase font-mono tracking-wider px-2 py-1 rounded border border-gray-200 bg-fg text-bg"
-        title="You own this contract. addContract is the correct claim — the whole collection, every existing and future token."
+        title="Includes every current and future token."
       >
         Full contract
       </span>
@@ -1226,7 +1016,7 @@ function ModeRadio({
             ? "bg-fg text-bg"
             : "bg-surface text-gray-600 hover:bg-gray-100"
         }`}
-        title="Register the full contract: cheaper gas, claims all current AND future tokens minted on it. Only safe if YOU own this contract."
+        title="Includes every current and future token. Choose this only if every work in the contract is yours."
       >
         Full contract
       </button>
@@ -1265,9 +1055,7 @@ function WholeContractRow({
         )}
       </div>
       <p className="min-w-0 flex-1 text-xs text-gray-500">
-        Claims the entire contract — every existing token (whoever holds
-        it) and every future mint, in one{" "}
-        <code className="font-mono">addContract</code> call.
+        Includes every current and future token.
       </p>
       <span className="shrink-0 text-[11px] uppercase font-mono tracking-wider px-2 py-0.5 rounded bg-gray-50 text-gray-600 border border-gray-200">
         contract
@@ -1496,33 +1284,34 @@ function SubmitBar({
   walletMatches,
   selectedOps,
   chunks,
+  onConfirmed,
 }: {
   artistAddress: Address
   isConnected: boolean
   walletMatches: boolean
   selectedOps: CatalogOp[]
   chunks: CatalogOp[][]
+  onConfirmed: (ops: CatalogOp[]) => void
 }) {
   const { runBatch, reset, phase, hashes, isRunning } = useCatalogMulticall()
 
   const onStart = () => {
-    void runBatch(chunks)
+    void runBatch(chunks, onConfirmed)
   }
 
   const buttonLabel = (() => {
     if (!isConnected) return "Connect a wallet"
     if (!walletMatches) return "Connect as artist wallet"
     if (phase.kind === "signing")
-      return `Signing tx ${phase.index + 1} of ${phase.total}…`
+      return "Confirm in wallet…"
     if (phase.kind === "mining")
-      return `Mining tx ${phase.index + 1} of ${phase.total}…`
+      return "Adding…"
     if (phase.kind === "chunk-done")
-      return `Confirmed ${phase.index + 1} of ${phase.total}, continuing…`
-    if (phase.kind === "done") return "Import another batch"
-    if (phase.kind === "error") return "Retry"
+      return "Adding…"
+    if (selectedOps.length === 0) return "Add to Catalog"
     return chunks.length === 1
-      ? `Add ${selectedOps.length} ${pluralize("entry", "entries", selectedOps.length)} (1 tx)`
-      : `Add ${selectedOps.length} entries in ${chunks.length} txs`
+      ? `Add ${selectedOps.length} to Catalog`
+      : `Add ${selectedOps.length} to Catalog (${chunks.length} transactions)`
   })()
 
   const disabled = !walletMatches || isRunning || selectedOps.length === 0
@@ -1543,39 +1332,32 @@ function SubmitBar({
               <span className="font-mono">{artistAddress}</span>.
             </span>
           )}
-          {walletMatches && phase.kind === "idle" && (
-            <span>
-              Ready to sign. Each transaction adds up to {OPS_PER_TX} pointers
-              to your onchain Catalog.
-            </span>
-          )}
           {phase.kind === "signing" && (
             <span>
-              Waiting for wallet signature — tx {phase.index + 1} of{" "}
+              Confirm transaction {phase.index + 1} of{" "}
               {phase.total}.
             </span>
           )}
           {phase.kind === "mining" && (
             <span>
-              Broadcast — mining tx {phase.index + 1} of {phase.total}.
+              Confirming transaction {phase.index + 1} of {phase.total}.
             </span>
           )}
           {phase.kind === "chunk-done" && (
             <span className="text-emerald-700">
-              Tx {phase.index + 1} of {phase.total} confirmed. Preparing
-              next…
+              Transaction {phase.index + 1} of {phase.total} confirmed.
             </span>
           )}
           {phase.kind === "done" && (
             <span className="text-emerald-700">
-              All {phase.total}{" "}
-              {pluralize("transaction", "transactions", phase.total)} confirmed.
-              Catalog refreshing.
+              Added to your Catalog.
             </span>
           )}
           {phase.kind === "error" && (
             <span className="text-rose-700 block">
-              Tx {phase.index + 1} of {phase.total} failed: {phase.message}
+              {phase.total > 1 && `Transaction ${phase.index + 1} of ${phase.total}: `}
+              {phase.message}
+              {phase.index > 0 && <span className="block">The earlier transactions went through.</span>}
             </span>
           )}
           {hashes.length > 0 && (

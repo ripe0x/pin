@@ -64,7 +64,8 @@ test("directory pagination and lookup on the real index", {
 }, async () => {
   assert.ok(process.env.DATABASE_URL)
   const sql = postgres(process.env.DATABASE_URL, {
-    prepare: false, max: 1, connection: { default_transaction_read_only: true, statement_timeout: 4000 },
+    // Match the serverless query budget and planner settings in db.ts.
+    prepare: false, max: 1, connection: { default_transaction_read_only: true, statement_timeout: 4000, jit: "off" },
   })
   try {
     await sql.begin("isolation level repeatable read read only", async tx => {
@@ -163,6 +164,11 @@ test("directory pagination and lookup on the real index", {
       const matchesWallet = await read("artists", { q: wallet })
       assert.equal(matchesWallet.length, Number(participants.has(wallet)))
       const [cover] = await read("works", { q: wallet })
+      // This artist has only a few shared mints. A full history scan here
+      // means the single-wallet predicate no longer reaches the source tables.
+      const plan = await tx.unsafe("EXPLAIN " + storedArtistTokensSql, [wallet])
+      assert.doesNotMatch(plan.map(row => row["QUERY PLAN"]).join("\n"),
+        /Seq Scan on (?:fnd_shared_mints_seed|srv2_artist_tokens|token_metadata)\b/)
       const refs = await tx.unsafe(storedArtistTokensSql, [wallet])
       const ids = new Set(refs.map(r => r.contract + ":" + r.token_id))
       assert.equal(ids.size, refs.length)

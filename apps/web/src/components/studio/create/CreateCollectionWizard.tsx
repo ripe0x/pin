@@ -122,11 +122,6 @@ export function CreateCollectionWizard({
     <div className="space-y-6">
       <header className="space-y-1.5">
         <h2 className="pnd-tool-heading">Launch a collection</h2>
-        <p className="text-sm text-gray-500 leading-relaxed">
-          Deploys your own immutable contract that renders through the renderer
-          you already deployed. No protocol fee. Only your wallet has admin
-          access.
-        </p>
       </header>
 
       <Stepper steps={WIZARD_STEPS} current={step} />

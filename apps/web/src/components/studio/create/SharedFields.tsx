@@ -117,10 +117,10 @@ export function PriceSupplyWindowFields({
           disabled={disabled}
         />
         <p className={HELP}>
-          0 = gas only (never called free). The artist always keeps at least{" "}
-          {formatBps(10_000 - REFERRAL_SHARE_BPS)} of a paid mint; the fixed{" "}
-          {formatBps(REFERRAL_SHARE_BPS)} referral share goes to PND when minted here, and
-          you keep 100% by minting on your own site.
+          {price.wei === 0n ? "Collectors pay gas only." : price.wei !== null && (
+            <>You keep {formatBps(10_000 - REFERRAL_SHARE_BPS)} on PND and 100% on your own site.
+              PND receives a {formatBps(REFERRAL_SHARE_BPS)} referral fee on mints here.</>
+          )}
         </p>
         {price.error && <p className={ERROR}>{price.error}</p>}
       </div>
@@ -219,7 +219,7 @@ export function RoyaltyPayoutFields({
           onChange={(e) => set("royaltyPct", e.target.value.replace(/[^0-9.]/g, ""))}
           disabled={disabled}
         />
-        <p className={HELP}>EIP-2981, honored by marketplaces. Max 50%.</p>
+        <p className={HELP}>Marketplaces decide whether to pay it. Up to 50%.</p>
       </div>
       <div>
         <label className={LABEL} htmlFor="cc-payout">
@@ -312,9 +312,7 @@ export function CollaboratorFields({
           + Add collaborator
         </button>
         <p className={HELP}>
-          Adds each address to this collection&rsquo;s onchain attribution roster.
-          Each collaborator completes the handshake by claiming the collection in
-          their own Catalog.
+          Shown as unconfirmed until they add this collection to their Catalog.
         </p>
         {check.error && <p className={ERROR}>{check.error}</p>}
       </div>

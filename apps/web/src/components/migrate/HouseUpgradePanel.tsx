@@ -12,17 +12,28 @@ import {
 } from "@pin/abi"
 import { useArtistHouse } from "@/components/auction/useArtistHouse"
 import { useArtistHouseV2 } from "@/components/auction/useArtistHouseV2"
+import { ApprovalNotice } from "@/components/auction/ApprovalNotice"
 import { StatusChip } from "@/components/auction/tx"
+import {
+  announceMoves,
+  clearMoves,
+  groupMoves,
+  saveMove,
+  type PendingMove,
+} from "@/lib/pending-moves"
 import { useBatchedCalls, type PreparedCall } from "@/lib/useBatchedCalls"
 import type { HouseUpgradeListing } from "@/lib/indexer-queries"
 import { studioToolHref } from "@/lib/studio-tools"
+import { useUnlistedMoves } from "./useUnlistedMoves"
 
 /**
  * V1 to V2 house upgrade, two phases:
  *
  *   Phase 1: createAuctionHouse() on the V2 factory (skipped when already
- *            deployed), cancelAuction() on the V1 house per bidless
- *            listing, setApprovalForAll(v2House) per collection.
+ *            deployed), setApprovalForAll(v2House) per collection, then
+ *            cancelAuction() on the V1 house per bidless listing. Setup is
+ *            `required`, so nothing is canceled unless the works can be
+ *            relisted afterwards.
  *   Phase 2: bulkCreateAuctions() per (collection, reserve, duration) group,
  *            replaying reserve and duration for exactly the listings whose
  *            cancel completed in phase 1. bulkCreateAuctions applies one
@@ -38,7 +49,9 @@ import { studioToolHref } from "@/lib/studio-tools"
  * address is deterministic (predictHouseAddress), so approvals can
  * target the house before the deploy mines and phase 1 stays a single
  * EIP-5792 bundle on smart wallets, with a sequential per-tx fallback.
- * Listings that already have a bid cannot move: they settle on the V1
+ * Each cancel is saved as a pending move until its relist confirms, so
+ * PendingRelists can finish the job if phase 2 is rejected or the page
+ * closes. Listings that already have a bid cannot move: they settle on the V1
  * house under V1 rules.
  */
 
@@ -53,36 +66,15 @@ type VerifiedListing = {
   hasBid: boolean
 }
 
-// bulkCreateAuctions(tokenContract, tokenIds[], reservePrice, duration,
-// listingExpiry) applies ONE terms set to every id in the call. Group
-// listings so each group shares (contract, reserve, duration) exactly , 
-// listingExpiry is always 0 here, there is no UI for it yet.
-type RelistGroup = {
-  key: string
-  contract: Address
-  reservePrice: bigint
-  duration: bigint
-  tokenIds: string[]
-}
-
-function groupForRelist(listings: VerifiedListing[]): RelistGroup[] {
-  const groups = new Map<string, RelistGroup>()
-  for (const l of listings) {
-    const key = `${l.tokenContract}-${l.reservePrice}-${l.duration}`
-    const g = groups.get(key)
-    if (g) {
-      g.tokenIds.push(l.tokenId)
-    } else {
-      groups.set(key, {
-        key,
-        contract: l.tokenContract as Address,
-        reservePrice: l.reservePrice,
-        duration: l.duration,
-        tokenIds: [l.tokenId],
-      })
-    }
+/** The terms a listing carries from V1 to V2. */
+function toMove(l: VerifiedListing, v1House: Address): PendingMove {
+  return {
+    contract: l.tokenContract as Address,
+    tokenId: l.tokenId,
+    reserveWei: l.reservePrice.toString(),
+    durationSec: Number(l.duration),
+    canceledBy: { kind: "house", house: v1House, auctionId: l.auctionId },
   }
-  return [...groups.values()]
 }
 
 export function HouseUpgradePanel({ artistAddress }: Props) {
@@ -98,6 +90,7 @@ function Panel({ artistAddress }: Props) {
   const publicClient = usePublicClient()
   const v1 = useArtistHouse(artistAddress)
   const v2 = useArtistHouseV2(artistAddress)
+  const unlisted = useUnlistedMoves(artistAddress)
   const phase1 = useBatchedCalls()
   const phase2 = useBatchedCalls()
 
@@ -181,7 +174,10 @@ function Panel({ artistAddress }: Props) {
     () => [...new Set(movable.map((l) => l.tokenContract))],
     [movable],
   )
-  const relistGroups = useMemo(() => groupForRelist(movable), [movable])
+  const relistGroups = useMemo(
+    () => (v1.houseAddress ? groupMoves(movable.map((l) => toMove(l, v1.houseAddress!))) : []),
+    [movable, v1.houseAddress],
+  )
 
   // One multicall for the per-collection approval state against the
   // target house, so already-approved collections skip their step.
@@ -234,7 +230,28 @@ function Panel({ artistAddress }: Props) {
           functionName: "createAuctionHouse",
           args: [],
         },
+        required: true,
         skipReason: "House already deployed",
+      })
+    }
+
+    for (const contract of collections) {
+      if (approvedContracts.has(contract)) continue
+      out.push({
+        id: `approve-${contract}`,
+        to: contract as Address,
+        data: encodeFunctionData({
+          abi: erc721Abi,
+          functionName: "setApprovalForAll",
+          args: [targetHouse, true],
+        }),
+        write: {
+          address: contract as Address,
+          abi: erc721Abi,
+          functionName: "setApprovalForAll",
+          args: [targetHouse, true],
+        },
+        required: true,
       })
     }
 
@@ -257,25 +274,6 @@ function Panel({ artistAddress }: Props) {
       })
     }
 
-    for (const contract of collections) {
-      if (approvedContracts.has(contract)) continue
-      out.push({
-        id: `approve-${contract}`,
-        to: contract as Address,
-        data: encodeFunctionData({
-          abi: erc721Abi,
-          functionName: "setApprovalForAll",
-          args: [targetHouse, true],
-        }),
-        write: {
-          address: contract as Address,
-          abi: erc721Abi,
-          functionName: "setApprovalForAll",
-          args: [targetHouse, true],
-        },
-      })
-    }
-
     return out
   }, [
     v1.houseAddress,
@@ -294,8 +292,18 @@ function Panel({ artistAddress }: Props) {
   const upgraded = !!v2.houseAddress && movable.length === 0 && !running
 
   const onRun = useCallback(async () => {
-    if (!targetHouse) return
-    const outcomes = await phase1.run(phase1Calls)
+    if (!targetHouse || !v1.houseAddress) return
+    const moves = new Map(
+      movable.map((l) => [`cancel-${l.auctionId}`, toMove(l, v1.houseAddress!)]),
+    )
+    const outcomes = await phase1.run(phase1Calls, (id, status) => {
+      const move = moves.get(id)
+      if (!move) return
+      if (status.state === "mining") saveMove(artistAddress, move)
+      else if (status.state === "skipped" || (status.state === "failed" && !status.submitted)) {
+        clearMoves(artistAddress, [move])
+      }
+    })
 
     // The V2 house now exists (it already did, or "deploy" just landed).
     // Bust the server-side sov-house cache so the artist page's active-
@@ -312,17 +320,16 @@ function Panel({ artistAddress }: Props) {
     // Relist exactly what came back to the wallet: the listings whose
     // cancel completed in phase 1. Anything skipped or failed stays out,
     // so one dead row can't revert a whole relist batch.
-    const returned = movable.filter(
-      (l) => outcomes.get(`cancel-${l.auctionId}`)?.state === "done",
+    const returnedGroups = groupMoves(
+      [...moves].filter(([id]) => outcomes.get(id)?.state === "done").map(([, move]) => move),
     )
-    const returnedGroups = groupForRelist(returned)
     if (returnedGroups.length > 0) {
       const relistCalls: PreparedCall[] = returnedGroups.map((g) => {
         const args = [
           g.contract,
-          g.tokenIds.map((id) => BigInt(id)),
-          g.reservePrice,
-          g.duration,
+          g.moves.map((m) => BigInt(m.tokenId)),
+          g.reserveWei,
+          g.durationSec,
           0n,
         ] as const
         return {
@@ -341,12 +348,16 @@ function Panel({ artistAddress }: Props) {
           },
         }
       })
-      await phase2.run(relistCalls)
+      const relisted = await phase2.run(relistCalls)
+      for (const g of returnedGroups) {
+        if (relisted.get(`relist-${g.key}`)?.state === "done") clearMoves(artistAddress, g.moves)
+      }
     }
 
     await Promise.all([loadListings(), v2.refetch()])
+    announceMoves()
     router.refresh()
-  }, [phase1, phase2, phase1Calls, movable, targetHouse, loadListings, v2, router])
+  }, [phase1, phase2, phase1Calls, movable, targetHouse, loadListings, v1.houseAddress, v2, artistAddress, router])
 
   // Fold away entirely before the V2 factory ships, and for artists with
   // no V1 house (nothing to upgrade). The panel is mounted on the shared
@@ -362,17 +373,19 @@ function Panel({ artistAddress }: Props) {
   }
 
   if (!v1.houseAddress) return null
+  // Not ready yet: PendingRelists is asking the artist to finish listing.
+  if (upgraded && unlisted.length > 0) return null
 
   return (
-    <Card title="Upgrade your auction house">
-      <p className="text-sm text-gray-600 mb-4">
-        If delivery fails, V2 lets the winner try another wallet.
-      </p>
-      <p className="text-sm text-gray-600 mb-4">
-        The upgrade cancels listings without bids on V1 and recreates them
-        on V2 with the same reserve price and duration. Listings with bids
-        stay on V1 until they settle.
-      </p>
+    <Card title={upgraded ? "Your V2 auction house is ready" : "Upgrade your auction house"}>
+      {!upgraded && (
+        <>
+          <p className="text-sm text-gray-600 mb-4">
+            Moves listings without bids to V2 at the same reserve and duration.
+            V2 can also sell editions.
+          </p>
+        </>
+      )}
 
       {loadError && (
         <p className="text-sm text-red-700 mb-4">
@@ -390,15 +403,26 @@ function Panel({ artistAddress }: Props) {
         </p>
       )}
 
-      <div className="mb-4" hidden={upgraded && !done}>
+      <div className="mb-4" hidden={upgraded}>
         <h3 className="text-xs font-semibold text-gray-900 mb-1">Steps</h3>
         <ul className="space-y-1">
           {!v2.houseAddress && (
             <li className="text-xs text-gray-700 flex items-center gap-2">
-              Deploy V2 house
+              Set up V2 auction house
               <StatusChip status={phase1.perItemStatus.get("deploy")} />
             </li>
           )}
+          {collections
+            .filter((c) => !approvedContracts.has(c))
+            .map((c) => (
+              <li
+                key={`a${c}`}
+                className="text-xs text-gray-700 flex items-center gap-2"
+              >
+                Approve {c.slice(0, 8)}… for V2
+                <StatusChip status={phase1.perItemStatus.get(`approve-${c}`)} />
+              </li>
+            ))}
           {movable.map((l) => (
             <li
               key={`c${l.auctionId}`}
@@ -409,28 +433,22 @@ function Panel({ artistAddress }: Props) {
               <StatusChip status={phase1.perItemStatus.get(`cancel-${l.auctionId}`)} />
             </li>
           ))}
-          {collections
-            .filter((c) => !approvedContracts.has(c))
-            .map((c) => (
-              <li
-                key={`a${c}`}
-                className="text-xs text-gray-700 flex items-center gap-2"
-              >
-                Approve {c.slice(0, 8)}… for the V2 house
-                <StatusChip status={phase1.perItemStatus.get(`approve-${c}`)} />
-              </li>
-            ))}
           {relistGroups.map((g) => (
             <li
               key={`r${g.key}`}
               className="text-xs text-gray-700 flex items-center gap-2"
             >
-              Relist {g.tokenIds.length} listing(s) from {g.contract.slice(0, 8)}…
-              on V2 ({formatEther(g.reservePrice)} ETH reserve)
+              Relist {g.moves.length} listing(s) from {g.contract.slice(0, 8)}…
+              on V2 ({formatEther(g.reserveWei)} ETH reserve)
               <StatusChip status={phase2.perItemStatus.get(`relist-${g.key}`)} />
             </li>
           ))}
         </ul>
+        {collections.some((c) => !approvedContracts.has(c)) && (
+          <div className="mt-3">
+            <ApprovalNotice multiple />
+          </div>
+        )}
         {staleCount > 0 && (
           <p className="text-xs text-gray-500 mt-1">
             {staleCount} indexed listing(s) already ended onchain and are
@@ -445,8 +463,7 @@ function Panel({ artistAddress }: Props) {
             Staying on V1 (live bids)
           </h3>
           <p className="text-xs text-gray-500 mb-1">
-            These auctions have bids and settle on your V1 house under V1
-            rules. Once settled or ended, relist new work on V2.
+            These have bids, so they finish on V1.
           </p>
           <ul className="space-y-0.5">
             {inFlight.map((l) => (
@@ -461,30 +478,23 @@ function Panel({ artistAddress }: Props) {
 
       {movable.length === 0 && !v2.houseAddress ? (
         <p className="text-xs text-gray-500 mb-4">
-          No open listings to move. Running the upgrade just deploys your V2
-          house.
+          No listings to move.
         </p>
       ) : null}
 
       {upgraded ? (
         <div className="text-sm text-gray-700 space-y-2">
-          <p>
-            Your V2 house is live at{" "}
-            <code className="text-xs break-all">{v2.houseAddress}</code>.
-            {inFlight.length > 0
-              ? " The listings above finish on V1."
-              : " Nothing left to move."}
-          </p>
+          <code className="block text-xs break-all">{v2.houseAddress}</code>
           <Link
             href={studioToolHref(artistAddress, "auctions")}
             className="inline-block underline"
           >
-            List work on your V2 house →
+            List a work →
           </Link>
         </div>
       ) : null}
 
-      <div className="flex items-center gap-3" hidden={upgraded && !done}>
+      <div className="flex items-center gap-3" hidden={upgraded}>
         <button
           className="text-sm px-3 py-1.5 rounded bg-gray-900 text-white disabled:opacity-40"
           disabled={!isOwner || phase1Calls.length === 0 || running}

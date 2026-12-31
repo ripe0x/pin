@@ -105,7 +105,7 @@ export default async function Image() {
                 display: "flex",
               }}
             >
-              On-chain · Sovereign auction house
+              Onchain · Sovereign auction house
             </div>
           )}
         </div>

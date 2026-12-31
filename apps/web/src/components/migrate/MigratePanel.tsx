@@ -11,17 +11,11 @@ import {
   useSwitchChain,
 } from "wagmi"
 import { foundry, mainnet } from "wagmi/chains"
-import {
-  readContract,
-  waitForTransactionReceipt,
-  writeContract as writeContractAction,
-} from "@wagmi/core"
+import { readContract, writeContract as writeContractAction } from "@wagmi/core"
 import { ConnectButton } from "@rainbow-me/rainbowkit"
 import {
   erc721Abi,
-  sovereignAuctionHouseAbi,
   sovereignAuctionHouseFactoryAbi,
-  sovereignAuctionHouseV2Abi,
   sovereignAuctionHouseV2FactoryAbi,
 } from "@pin/abi"
 import {
@@ -36,13 +30,17 @@ import {
   netReceived,
 } from "@/lib/platforms/migration-savings"
 import type { PlatformId } from "@/lib/platforms/types"
+import { ApprovalNotice } from "@/components/auction/ApprovalNotice"
 import { useResolvedArtistHouse } from "@/components/auction/useResolvedArtistHouse"
+import { formatWriteError } from "@/components/tx/tx-ui"
+import { approveHouse, createAuctions, requireSuccess, txOutcome } from "@/lib/house-writes"
+import { clearMoves, saveMove } from "@/lib/pending-moves"
 import {
   SOVEREIGN_AUCTION_HOUSE_V2_FACTORY,
   MAINNET_CHAIN_ID,
   getAddressOrNull,
 } from "@pin/addresses"
-import { useThumbnailMedia } from "@/lib/use-thumbnail-media"
+import { RowThumb } from "./RowThumb"
 
 // Display names for the platform-section headers. New platforms slot in
 // here when their adapter starts surfacing cancellable listings.
@@ -52,7 +50,7 @@ const PLATFORM_LABELS: Record<PlatformId, string> = {
   transient: "Transient",
   manifold: "Manifold",
   mint: "Mint",
-  sovereign: "Sovereign Auction House",
+  sovereign: "Your auction house",
 }
 
 // In dev/fork mode (NEXT_PUBLIC_USE_LOCAL_RPC=1), the preferred
@@ -131,6 +129,8 @@ type RowState = {
   step: Step
   txHash?: `0x${string}`
   error?: string
+  /** The source listing is gone, so only the new listing is left to create. */
+  canceled?: boolean
 }
 
 type Row = {
@@ -145,7 +145,7 @@ type Row = {
 type LoadState =
   | { kind: "idle" }
   | { kind: "loading" }
-  | { kind: "loaded"; rows: Row[] }
+  | { kind: "loaded"; rows: Row[]; partial: boolean }
   | { kind: "error"; message: string }
 
 export function MigratePanel({ artistAddress }: { artistAddress: string }) {
@@ -157,7 +157,7 @@ export function MigratePanel({ artistAddress }: { artistAddress: string }) {
     return (
       <Section>
         <Heading
-          title="Migrate to your Sovereign auction house"
+          title="Move listings to your auction house"
           subtitle="Connect the artist wallet to load your active listings."
         />
         <ConnectButton.Custom>
@@ -178,7 +178,7 @@ export function MigratePanel({ artistAddress }: { artistAddress: string }) {
     return (
       <Section>
         <Heading
-          title="Migrate to your Sovereign auction house"
+          title="Move listings to your auction house"
           subtitle={`This page can only be used by ${shortAddr(artistAddress)}. You are connected as ${shortAddr(connected!)}.`}
         />
         <Link
@@ -226,6 +226,8 @@ function Inner({
   // Bumped per refresh so a superseded run's late metadata can't write
   // into the next run's rows.
   const loadGenRef = useRef(0)
+  /** Cancels sent this session, so trying again never sends one twice. */
+  const cancelTxs = useRef(new Map<string, `0x${string}`>())
 
   /** Throttle for streaming meta into rows — one re-render per batch
    * instead of one per resolved token. */
@@ -236,7 +238,7 @@ function Inner({
     setLoad({ kind: "loading" })
     setMetaProgress(null)
     try {
-      const { auctions, buyNows } =
+      const { auctions, buyNows, partial } =
         await fetchSellerCancellableListings(artistAddress)
       if (loadGenRef.current !== gen) return
       const all: SellerListing[] = [...auctions, ...buyNows]
@@ -257,7 +259,7 @@ function Inner({
           durationSec: snapDuration(sourceDuration),
         }
       })
-      setLoad({ kind: "loaded", rows })
+      setLoad({ kind: "loaded", rows, partial })
       setSelected(new Set(rows.map((r) => r.id)))
       setRowState(new Map())
       if (all.length === 0) return
@@ -346,127 +348,132 @@ function Inner({
     return parseEthAmount(row.reserveInput)
   }
 
-  async function ensureHouse(): Promise<Address | null> {
+  async function ensureHouse(): Promise<Address> {
     if (houseAddress) return houseAddress
-    if (!factoryAddress) {
-      throw new Error("Factory not deployed on this network")
+    if (!factoryAddress) throw new Error("Auction houses aren’t available on this network.")
+    // houseOf shares its signature across both factory generations. Read it
+    // first: an earlier row in this run may have deployed the house.
+    const read = () =>
+      readContract(config, {
+        address: factoryAddress,
+        abi: sovereignAuctionHouseFactoryAbi,
+        functionName: "houseOf",
+        args: [connected],
+      }) as Promise<Address>
+    const existing = await read()
+    if (BigInt(existing) !== 0n) return existing
+    await requireSuccess(
+      config,
+      await writeContractAction(config, {
+        address: factoryAddress,
+        abi: v2FactoryLive
+          ? sovereignAuctionHouseV2FactoryAbi
+          : sovereignAuctionHouseFactoryAbi,
+        functionName: "createAuctionHouse",
+        args: [],
+      }),
+    )
+    const deployed = await read()
+    if (BigInt(deployed) === 0n) {
+      throw new Error("Your auction house was created but couldn’t be found yet. Try again.")
     }
-    const txHash = await writeContractAction(config, {
-      address: factoryAddress,
-      abi: v2FactoryLive
-        ? sovereignAuctionHouseV2FactoryAbi
-        : sovereignAuctionHouseFactoryAbi,
-      functionName: "createAuctionHouse",
-      args: [],
-    })
-    await waitForTransactionReceipt(config, { hash: txHash })
-    // houseOf shares its signature across both factory generations.
-    const newAddress = (await readContract(config, {
-      address: factoryAddress,
-      abi: sovereignAuctionHouseFactoryAbi,
-      functionName: "houseOf",
-      args: [connected],
-    })) as Address
-    if (
-      !newAddress ||
-      newAddress === "0x0000000000000000000000000000000000000000"
-    ) {
-      throw new Error("House deploy succeeded but address could not be read")
-    }
-    return newAddress
+    return deployed
   }
 
-  async function ensureApproved(
-    contract: Address,
-    house: Address,
-  ): Promise<void> {
-    const approved = (await readContract(config, {
-      address: contract,
-      abi: erc721Abi,
-      functionName: "isApprovedForAll",
-      args: [connected, house],
-    })) as boolean
-    if (approved) return
-    const txHash = await writeContractAction(config, {
-      address: contract,
-      abi: erc721Abi,
-      functionName: "setApprovalForAll",
-      args: [house, true],
-    })
-    await waitForTransactionReceipt(config, { hash: txHash })
+  /** Whether an earlier attempt already canceled the source listing. */
+  async function alreadyCanceled(id: string): Promise<boolean> {
+    const hash = cancelTxs.current.get(id)
+    if (!hash) return false
+    const outcome = await txOutcome(config, hash)
+    if (outcome === "unknown") {
+      throw new Error("The cancellation hasn’t confirmed yet. Try again shortly.")
+    }
+    return outcome === "success"
   }
 
-  async function migrateOne(row: Row): Promise<void> {
+  /**
+   * Set up the house and approval first, so a rejected signature there leaves
+   * the source listing untouched. After the cancel, only one transaction can
+   * strand the work, and trying again resumes from it.
+   */
+  async function migrateOne(row: Row): Promise<boolean> {
     const parsed = parseRowReserve(row)
     if (!parsed.ok) {
-      updateRowState(row.id, { step: "failed", error: parsed.reason })
-      return
+      updateRowState(row.id, { ...rowState.get(row.id), step: "failed", error: parsed.reason })
+      return false
     }
-    const reserveWei = parsed.wei
+    const { nftContract, tokenId } = row.source
+    const token = { contract: nftContract, tokenId }
+    let canceled = rowState.get(row.id)?.canceled ?? false
     try {
-      // 1. Cancel on the source marketplace. The platform discriminator
-      //    on the listing routes us to the right contract+function via
-      //    `buildCancelCall` — same code path for FND auctions, FND
-      //    buy-nows, SR V2 auctions, and any future platform.
-      updateRowState(row.id, { step: "cancelling" })
-      const cancelCall = buildCancelCall(row.source)
-      const cancelHash = await writeContractAction(config, {
-        address: cancelCall.address,
-        abi: cancelCall.abi,
-        functionName: cancelCall.functionName,
-        args: cancelCall.args,
-        value: cancelCall.value,
-      })
-      updateRowState(row.id, { step: "cancelling", txHash: cancelHash })
-      await waitForTransactionReceipt(config, { hash: cancelHash })
-
-      // 2. Deploy house if missing.
-      updateRowState(row.id, { step: "deploying" })
+      updateRowState(row.id, { step: "deploying", canceled })
       const house = await ensureHouse()
-      if (!house) throw new Error("No Sovereign house available")
 
-      // 3. Approve collection if needed.
-      updateRowState(row.id, { step: "approving" })
-      await ensureApproved(row.source.nftContract, house)
+      if (cancelTxs.current.has(row.id)) {
+        // A listing we lost track of may have landed after all.
+        const holder = (await readContract(config, {
+          address: nftContract,
+          abi: erc721Abi,
+          functionName: "ownerOf",
+          args: [BigInt(tokenId)],
+        })) as string
+        if (holder.toLowerCase() === house.toLowerCase()) {
+          clearMoves(artistAddress, [token])
+          updateRowState(row.id, { step: "done" })
+          return true
+        }
+      }
 
-      // 4. Create auction on Sovereign.
-      updateRowState(row.id, { step: "listing" })
-      const tokenIds = [BigInt(row.source.tokenId)]
-      // listingExpiry: 0n (no expiry), there is no UI for it yet. V2-only
-      // arg; V1's bulkCreateAuctions has no fifth parameter.
-      const createHash = await writeContractAction(config, {
-        address: house,
-        abi:
-          targetVersion === 2
-            ? sovereignAuctionHouseV2Abi
-            : sovereignAuctionHouseAbi,
-        functionName: "bulkCreateAuctions",
-        args:
-          targetVersion === 2
-            ? [row.source.nftContract, tokenIds, reserveWei, BigInt(row.durationSec), 0n]
-            : [row.source.nftContract, tokenIds, reserveWei, BigInt(row.durationSec)],
+      updateRowState(row.id, { step: "approving", canceled })
+      await approveHouse(config, { owner: connected, contract: nftContract, house })
+
+      canceled = canceled || (await alreadyCanceled(row.id))
+      if (!canceled) {
+        updateRowState(row.id, { step: "cancelling" })
+        const call = buildCancelCall(row.source)
+        const hash = await writeContractAction(config, {
+          address: call.address,
+          abi: call.abi,
+          functionName: call.functionName,
+          args: call.args,
+          value: call.value,
+        })
+        cancelTxs.current.set(row.id, hash)
+        saveMove(artistAddress, {
+          ...token,
+          reserveWei: parsed.wei.toString(),
+          durationSec: row.durationSec,
+          canceledBy: { kind: "tx", hash },
+        })
+        updateRowState(row.id, { step: "cancelling", txHash: hash })
+        await requireSuccess(config, hash)
+        canceled = true
+      }
+
+      updateRowState(row.id, { step: "listing", canceled })
+      const txHash = await createAuctions(config, {
+        house,
+        version: targetVersion,
+        contract: nftContract,
+        tokenIds: [tokenId],
+        reserveWei: parsed.wei,
+        durationSec: BigInt(row.durationSec),
+        onSent: (hash) => updateRowState(row.id, { step: "listing", canceled, txHash: hash }),
       })
-      updateRowState(row.id, { step: "listing", txHash: createHash })
-      await waitForTransactionReceipt(config, { hash: createHash })
-
-      updateRowState(row.id, { step: "done", txHash: createHash })
-
-      // Bust the seller-listings cache so a reload (or the next refetch)
-      // doesn't return the row we just migrated. Without this, a 5-min
-      // pgCache window keeps showing the stale listing, and re-clicking
-      // re-attempts a cancel that reverts ("Must have an auction
-      // configured" / "auctionId already cancelled"). Fire-and-forget —
-      // the in-memory rowState is already "done" so the UI is consistent
-      // even if this fails.
-      void fetch(
-        `/api/seller-listings/revalidate?seller=${artistAddress.toLowerCase()}`,
-        { method: "POST" },
-      ).catch(() => {})
+      clearMoves(artistAddress, [token])
+      updateRowState(row.id, { step: "done", txHash })
+      return true
     } catch (err) {
-      updateRowState(row.id, {
-        step: "failed",
-        error: friendlyError(err),
-      })
+      updateRowState(row.id, { step: "failed", canceled, error: moveError(err) })
+      return false
+    } finally {
+      // The cached list still shows the source listing for up to 5 minutes.
+      if (canceled) {
+        void fetch(
+          `/api/seller-listings/revalidate?seller=${artistAddress.toLowerCase()}`,
+          { method: "POST" },
+        ).catch(() => {})
+      }
     }
   }
 
@@ -490,7 +497,8 @@ function Inner({
       for (const row of selectedRows) {
         const cur = rowState.get(row.id)
         if (cur?.step === "done") continue
-        await migrateOne(row)
+        // Don't cancel more listings while something is going wrong.
+        if (!(await migrateOne(row))) break
       }
     } finally {
       setRunning(false)
@@ -501,7 +509,7 @@ function Inner({
     return (
       <Section>
         <Heading
-          title="Migrate to your Sovereign auction house"
+          title="Move listings to your auction house"
           subtitle="Loading your active listings…"
         />
       </Section>
@@ -512,7 +520,7 @@ function Inner({
     return (
       <Section>
         <Heading
-          title="Migrate to your Sovereign auction house"
+          title="Move listings to your auction house"
           subtitle={load.message}
         />
         <button
@@ -522,6 +530,17 @@ function Inner({
           Try again
         </button>
       </Section>
+    )
+  }
+
+  if (load.rows.length === 0) {
+    return load.partial ? (
+      <p className="text-sm text-gray-600">
+        Couldn’t load all your listings.{" "}
+        <button type="button" className="underline" onClick={() => void refresh()}>Try again</button>
+      </p>
+    ) : (
+      <p className="text-sm text-gray-600">No Foundation or SuperRare listings to move.</p>
     )
   }
 
@@ -573,15 +592,15 @@ function Inner({
       <Heading
         title={
           allDone
-            ? "Migration complete"
-            : "Migrate to your Sovereign auction house"
+            ? "Listings moved"
+            : "Move listings to your auction house"
         }
         subtitle={
           allDone
-            ? `All ${doneCount} ${doneCount === 1 ? "listing" : "listings"} are now live on your Sovereign auction house.`
+            ? `All ${doneCount} ${doneCount === 1 ? "listing" : "listings"} are on your auction house.`
             : houseAddress
-              ? `${pendingRows.length} active ${pendingRows.length === 1 ? "listing" : "listings"} found across third-party marketplaces. Each row will be cancelled at its source and re-listed on your Sovereign auction house with the reserve and duration shown.`
-              : `${pendingRows.length} active ${pendingRows.length === 1 ? "listing" : "listings"} found across third-party marketplaces. Your first migration will also deploy your Sovereign auction house (one extra signature, one-time only).`
+              ? "Each listing is canceled where it is, then listed on your auction house at the reserve and duration shown."
+              : "Your first move also sets up your auction house. Each listing is canceled where it is, then listed there at the reserve and duration shown."
         }
       />
 
@@ -590,7 +609,7 @@ function Inner({
           <p className="text-xs text-amber-900 leading-relaxed">
             Your wallet is on a different network. Switch to{" "}
             <span className="font-medium">{PREFERRED_CHAIN_LABEL}</span> to
-            sign migration transactions.
+            continue.
             {FORK_MODE && (
               <>
                 {" "}If your wallet has never seen this network, accept the
@@ -643,8 +662,8 @@ function Inner({
             className="pnd-tool-action"
           >
             {running
-              ? "Migrating…"
-              : `Migrate ${selectedCount || ""} ${selectedCount === 1 ? "listing" : "listings"}`.replace(/\s+/g, " ").trim()}
+              ? "Moving…"
+              : `Move ${selectedCount || ""} ${selectedCount === 1 ? "listing" : "listings"}`.replace(/\s+/g, " ").trim()}
           </button>
         </div>
       )}
@@ -691,11 +710,13 @@ function Inner({
           </Link>
         </div>
       ) : (
-        <p className="mt-4 text-[11px] text-gray-400 leading-relaxed">
-          Each migrated listing requires up to four signatures: cancel at the
-          source marketplace, deploy your house (first time only), approve the
-          collection (first time per collection), and create the new auction.
-        </p>
+        <div className="mt-4 space-y-2">
+          <p className="text-xs text-gray-500">
+            You sign twice per listing: cancel, then list.
+            {!houseAddress && " Setup is one more signature."}
+          </p>
+          <ApprovalNotice multiple />
+        </div>
       )}
     </Section>
   )
@@ -709,35 +730,6 @@ function Inner({
  * media is a video (whole FND catalogs) as a muted <video> first-frame
  * still, instead of the broken-icon a plain <img> would show.
  */
-function RowThumb({ url, alt }: { url: string; alt: string }) {
-  const { kind, imgSrc, imgRef, onImgError, videoSrc, onVideoError } =
-    useThumbnailMedia(url, 160)
-  if (kind === "failed") return null
-  if (kind === "video") {
-    return (
-      <video
-        src={videoSrc}
-        className="h-full w-full object-cover"
-        muted
-        playsInline
-        preload="metadata"
-        onError={onVideoError}
-      />
-    )
-  }
-  return (
-    // eslint-disable-next-line @next/next/no-img-element
-    <img
-      ref={imgRef}
-      src={imgSrc}
-      alt={alt}
-      className="h-full w-full object-cover"
-      loading="lazy"
-      onError={onImgError}
-    />
-  )
-}
-
 /**
  * Per-row migrate UI: a "this → that" comparison showing what the seller
  * receives at the source platform vs on their Sovereign house. The
@@ -839,7 +831,7 @@ function MigrateRow({
                 disabled={disabled || !canMigrate}
                 className="pnd-tool-action"
               >
-                Migrate →
+                Move →
               </button>
             )}
           </div>
@@ -873,7 +865,7 @@ function MigrateRow({
             <>
               {sourceFeeBps > 0 ? (
                 /* This → That comparison — only meaningful when the
-                   source charges a fee the Sovereign house doesn't.
+                   source charges a fee your auction house doesn't.
                    Foundation removed its protocol fee, so FND rows fall
                    through to the plain terms line below. */
                 <div className="mt-3 grid grid-cols-[1fr_auto_1fr] items-center gap-3">
@@ -891,7 +883,7 @@ function MigrateRow({
                     →
                   </span>
                   <SideCard
-                    label="Your Sovereign auction house"
+                    label="Your auction house"
                     reserveEth={row.reserveInput}
                     duration={durationLabel(row.durationSec)}
                     feeBps={0}
@@ -905,7 +897,7 @@ function MigrateRow({
                     →
                   </span>
                   <span className="min-w-0">
-                    Relisting on your Sovereign auction house ·{" "}
+                    Relisting on your auction house ·{" "}
                     {row.reserveInput} ETH reserve ·{" "}
                     {durationLabel(row.durationSec)}
                   </span>
@@ -972,16 +964,23 @@ function MigrateRow({
                 <p className="mt-2 text-xs text-red-500">{reserveError}</p>
               )}
               {state?.step === "failed" && state.error && (
-                <p className="mt-2 text-xs text-red-500 break-words flex items-center justify-between gap-3">
-                  <span>{state.error}</span>
+                <div role="alert" className="mt-2 text-xs text-red-500 break-words flex items-center justify-between gap-3">
+                  <div>
+                    {state.canceled && (
+                      <p className="font-medium">
+                        Canceled on {sourcePlatformLabel}. Not listed on your auction house yet.
+                      </p>
+                    )}
+                    <p>{state.error}</p>
+                  </div>
                   <button
                     onClick={onMigrate}
                     disabled={disabled || !canMigrate}
                     className="text-xs font-medium px-3 py-1.5 border border-gray-300 hover:border-fg transition-colors rounded shrink-0 disabled:opacity-40 disabled:cursor-not-allowed"
                   >
-                    Retry
+                    {state.canceled ? "Finish listing" : "Try again"}
                   </button>
-                </p>
+                </div>
               )}
             </>
           )}
@@ -1053,9 +1052,9 @@ function RowStatus({
     cancelling: cancelLabelFor(platform),
     deploying: "Deploying house…",
     approving: "Approving collection…",
-    listing: "Listing on Sovereign…",
-    done: "Migrated ✓",
-    failed: "Failed",
+    listing: "Listing…",
+    done: "Moved",
+    failed: state.canceled ? "Not listed" : "Failed",
   }
   const cls =
     state.step === "done"
@@ -1117,28 +1116,18 @@ function durationLabel(seconds: number): string {
   return opt?.label ?? `${seconds}s`
 }
 
-function friendlyError(err: unknown): string {
-  const msg = err instanceof Error ? err.message : String(err)
+function moveError(err: unknown): string {
+  const raw = err instanceof Error ? err.message : String(err)
+  // The source marketplace no longer has this listing. That can mean sold,
+  // canceled or moved elsewhere, so don't guess which.
   if (
-    msg.includes("User rejected") ||
-    msg.includes("User denied") ||
-    msg.includes("UserRejected")
+    raw.includes("Must have an auction configured") || // SR Bazaar
+    raw.includes("NFTMarketReserveAuction_Cannot_Cancel_Nonexistent_Auction") || // FND
+    /auction does not exist/i.test(raw)
   ) {
-    return "Transaction rejected"
+    return "This listing is no longer active. Reload to update the list."
   }
-  if (msg.includes("insufficient funds")) return "Insufficient ETH balance"
-
-  // Per-platform "this auction was already cancelled / settled" reverts.
-  // The user almost certainly already migrated this row in a prior click
-  // and is seeing a stale-cache row. Translate into actionable copy
-  // instead of leaking the contract's internal revert string.
-  if (
-    msg.includes("Must have an auction configured") || // SR Bazaar
-    msg.includes("NFTMarketReserveAuction_Cannot_Cancel_Nonexistent_Auction") || // FND
-    msg.includes("auction does not exist") ||
-    msg.includes("Auction does not exist")
-  ) {
-    return "Already migrated — refresh to update the list"
-  }
-  return msg.split("\n")[0]
+  // Our own messages are already written for the reader.
+  if (err instanceof Error && err.name === "Error") return raw
+  return formatWriteError(err, "Move")
 }

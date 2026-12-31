@@ -126,212 +126,29 @@ export default async function AuctionsPage({ searchParams }: { searchParams: Sea
         <summary className="mb-4 cursor-pointer text-lg">How artist-owned auctions work</summary>
         {/* A fragment inside the disclosure opens it for existing guide links. */}
         <p id="auction-guide" className="scroll-mt-24">
-          PND lets an artist deploy and run their own onchain auction contract.
+          Each artist controls their own auction house on Ethereum. Bids on PND and on
+          the artist’s <a href="/sites">own site</a> go to the same contract.
         </p>
-      
-              <h3>
-          What the contract does
-        </h3>
+        <h3>Listing a work</h3>
         <p>
-          An auction house contract holds NFTs you list, accepts ETH
-          bids, enforces the reserve price and the 5% minimum bid
-          increment, extends the auction by 15 minutes when a bid lands
-          in the final 15 minutes (anti-snipe), and settles by sending
-          the NFT to the winning bidder and the ETH to you, minus any
-          protocol fee that was set when the contract was deployed.
+          The auction house holds the work while it’s listed. You can change the reserve
+          or cancel until the first bid. V2 houses also support ERC-1155 editions.
         </p>
+        <h3>Bidding</h3>
         <p>
-          One contract per owner. One auction per token at a time.
-          ETH-only. ERC-721 today, plus ERC-1155 on the newer V2 contract.
-        </p>
-      
-              <h3>
-          Who deploys it
-        </h3>
-        <p>
-          You do. A factory contract handles the deployment. You sign one
-          transaction and you get back an auction house contract that is
-          yours. The transaction is cheap because the factory uses a
-          minimal-proxy clone, so the per-deploy cost is closer to a
-          token transfer than to deploying a full contract.
+          Bid in ETH. The first bid that meets the reserve starts the clock.
+          Each new bid must raise the current bid by at least 5%.
+          A bid with less than 15 minutes left resets the timer to 15 minutes.
         </p>
         <p>
-          The factory only lets one auction house exist per wallet. If
-          you already have one, the factory will point you to it instead
-          of deploying a second.
+          If someone outbids you, the contract refunds your bid. If your wallet
+          rejects the refund, you can withdraw it from the auction house.
         </p>
-      
-              <h3>
-          Who owns it
-        </h3>
+        <h3>Settlement</h3>
         <p>
-          The wallet that called the factory. That is locked at deploy
-          time. The owner cannot be transferred and cannot be renounced.
-          PND has no admin role, no upgrade path, no pause switch, and
-          no ability to change any of the contract&rsquo;s parameters
-          after deployment.
-        </p>
-        <p>
-          If you want different terms, you deploy a new contract under a
-          different wallet from a different factory.
-        </p>
-      
-              <h3>
-          How listing works
-        </h3>
-        <p>
-          You call <code>createAuction</code>{" "}
-          on your house with the NFT&rsquo;s contract address, its token
-          ID, a duration, and a reserve price. The contract takes
-          custody of the NFT in the same transaction.
-        </p>
-        <p>
-          The clock does not start when you list. It starts on the first
-          bid that meets the reserve. Before that first bid, you can
-          edit the reserve price, cancel the auction, or just leave it
-          sitting.
-        </p>
-      
-              <h3>
-          How bidding works
-        </h3>
-        <p>
-          Anyone can bid. The first bid must meet or beat the reserve.
-          Every later bid must beat the current high bid by at least 5%.
-          When a new bid lands, the previous bidder is automatically
-          refunded their ETH in the same transaction.
-        </p>
-        <p>
-          If a bid arrives in the last 15 minutes, the auction extends
-          by another 15 minutes. This keeps sniping at the last second
-          from being a winning strategy.
-        </p>
-        <p>
-          If a refund to a previous bidder ever fails (some smart-contract
-          wallets reject the direct send), the refund is held inside the
-          contract and that bidder can withdraw it at any time.
-        </p>
-      
-              <h3>
-          How settlement works
-        </h3>
-        <p>
-          After the timer runs out, anyone can call{" "}
-          <code>endAuction</code>. That
-          single transaction transfers the NFT to the winning bidder and
-          sends the ETH to you, minus the protocol fee if one was set
-          when your house was deployed. The factory PND deploys from
-          today sets that fee to zero.
-        </p>
-        <p>
-          You do not have to be the one to settle. A collector,
-          observer, or PND&rsquo;s frontend can call it on your behalf.
-          Once settled, the slot is cleared and you can list the same
-          token again later if you want.
-        </p>
-        <p>
-          The V2 contract settles a little differently: it only pays you
-          once the NFT has actually reached the winner. If that delivery
-          fails, for example a paused collection or a wallet that
-          rejects the token, nobody is paid yet and the sale can be
-          retried until it goes through, so a bad delivery can never
-          take your NFT without paying you.
-        </p>
-      
-              <h3>
-          What PND&rsquo;s frontend does
-        </h3>
-        <p>
-          Artists can deploy an auction house, list work and settle auctions.
-          Collectors can bid on PND or on an artist’s own site. Both sites
-          use the same auction contract.
-        </p>
-        <p>
-          The frontend reads the contracts. It is not in the path of any
-          transaction. Bids are signed by the bidder and sent to the
-          contract directly. ETH and NFTs never pass through PND.
-        </p>
-      
-              <h3>
-          What happens if PND&rsquo;s frontend disappears
-        </h3>
-        <p>
-          The auction contracts keep working.
-        </p>
-        <p>
-          You can list, cancel, settle, recover stuck tokens, and edit
-          reserves directly against the contract from a block explorer
-          or any wallet&rsquo;s contract-interaction view. Bidders can
-          place bids, withdraw failed refunds, and trigger settlement
-          the same way. The contracts have no dependency on PND being
-          online.
-        </p>
-        <p>
-          Anyone can also build a new frontend on top of the same
-          contracts. The factory and the houses are public and
-          permissionless to read. Other interfaces can coexist with
-          PND&rsquo;s, replace it, or specialize in a slice of it.
-        </p>
-      
-              <h3>
-          Why this is useful
-        </h3>
-        <p>
-          You own the selling layer for your own work. The contract
-          cannot be reassigned away from you, the fee is whatever was
-          set at deploy and cannot be raised on you, and listings cannot
-          be silently removed by a third party. If a platform you
-          previously sold through closes, takes a listing down, or
-          changes terms, none of that affects auctions that live in
-          your own contract.
-        </p>
-        <p>
-          Provenance reads cleanly too. The collector record points at
-          your contract, not at a marketplace router.
-        </p>
-      
-              <h3>
-          Tradeoffs vs a shared platform contract
-        </h3>
-        <p>
-          A shared marketplace already has an audience, a search index,
-          a feed, and a brand collectors recognize. An artist-owned
-          contract has whoever the artist brings. Distribution is the
-          honest tradeoff.
-        </p>
-        <p>
-          You also take on a little operational responsibility. You
-          (or your collector, or PND&rsquo;s frontend) call settle,
-          you decide reserves, you decide when to list. The contract
-          will not chase a buyer for you.
-        </p>
-        <p>
-          Liquidity does not pool. Your house is not part of a global
-          order book. For some artists that is a feature; for others
-          it is a real cost.
-        </p>
-        <p>
-          A platform can still add taste, curation, context, and a
-          collector relationship around your contract. Those things
-          do not require owning the contract itself. Artist-owned
-          contracts are about removing the dependency on any single
-          platform existing forever, not about replacing what platforms
-          actually do well.
-        </p>
-      
-              <h3>
-          Getting started
-        </h3>
-        <p>
-          Deploy your house at{" "}
-          <a href="/auction/new">
-            /auction/new
-          </a>
-          . If you want a dedicated site for your auctions, see{" "}
-          <a href="/sites">
-            /sites
-          </a>
-          .
+          After time runs out, anyone can settle the auction. The winner receives the work.
+          The proceeds go to the seller’s payout address, less any contract fee.
+          On V2, if delivery fails, payment waits until someone retries settlement successfully.
         </p>
       </details>
     </div>
@@ -350,8 +167,7 @@ async function openLots(): Promise<Lot[] | null> {
     media: c.artwork,
     artist: credits.get(`${c.tokenContract.toLowerCase()}:${c.tokenId}`),
     seller: c.sellerLabel,
-    // Reserve auctions start their clock with the first bid.
-    when: !c.hasBid ? "Starts at first bid" : c.endTime > now ? `Ends in ${endsIn(c.endTime - now)}` : "Ended",
+    when: !c.hasBid ? "" : c.endTime > now ? `Ends in ${endsIn(c.endTime - now)}` : "Ended",
     priceWei: c.priceWei,
     status: !c.hasBid ? "Reserve" : c.endTime > now ? "Current bid" : "Awaiting settlement",
   }))

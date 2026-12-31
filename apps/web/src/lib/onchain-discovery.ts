@@ -274,13 +274,19 @@ export async function discoverArtistTokenRefs(
 ): Promise<TokenRef[]> {
   if (!sql) return []
   const artist = artistAddress.toLowerCase() as `0x${string}`
-  const rows = await sql.unsafe<{
+  // Sibling works can still be streaming when the caller disconnects.
+  const started = Date.now()
+  const rows = await finishDatabaseWork(sql.unsafe<{
     contract: `0x${string}`
     token_id: string
     platform: string
     mint_block: string | null
   }[]>(`SELECT * FROM (${storedArtistTokensSql}) AS refs
-        ORDER BY mint_block DESC NULLS LAST, mint_log_index DESC, contract, token_id`, [artist])
+        ORDER BY mint_block DESC NULLS LAST, mint_log_index DESC, contract, token_id`, [artist]).catch((error: unknown) => {
+    const code = (error as { code?: string } | null)?.code
+    console.warn("[artist-refs] lookup failed", { code, elapsedMs: Date.now() - started })
+    throw error
+  }))
   const stored: TokenRef[] = rows.map((r) => ({
     contract: r.contract,
     tokenId: r.token_id,

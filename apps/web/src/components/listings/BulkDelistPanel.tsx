@@ -56,7 +56,6 @@ export function BulkDelistPanel({
     status,
     perItemStatus,
     mode,
-    walletLabel,
   } = useSequentialCancel()
 
   // Flat listing set in the SAME order SellerListingsView renders it
@@ -361,13 +360,6 @@ export function BulkDelistPanel({
         )}
       </footer>
 
-      <ModeExplainer
-        mode={mode}
-        walletLabel={walletLabel}
-        selectedCount={selected.size}
-        isRunning={isRunning}
-      />
-
       {status === "done" && (
         <div className="mt-3">
           {doneCount > 0 && (
@@ -407,55 +399,6 @@ function cancelButtonLabel(
   // For sequential, signal up-front that they'll see N popups so it isn't
   // a surprise after they click.
   return `Cancel ${count} ${noun} (${count} ${count === 1 ? "signature" : "signatures"})`
-}
-
-function ModeExplainer({
-  mode,
-  walletLabel,
-  selectedCount,
-  isRunning,
-}: {
-  mode: "loading" | "batched" | "sequential"
-  walletLabel: string | null
-  selectedCount: number
-  isRunning: boolean
-}) {
-  // Don't add chrome until there's a reason to: skip the explainer when no
-  // listings are selected (the button is disabled anyway), when capabilities
-  // are still loading, or while a run is in flight (the footer copy already
-  // describes what's happening).
-  if (mode === "loading" || selectedCount < 2 || isRunning) return null
-
-  if (mode === "batched") {
-    const bundles = Math.ceil(selectedCount / BATCH_CHUNK_SIZE)
-    if (bundles > 1) {
-      return (
-        <p className="mt-2 text-[11px] text-gray-400 leading-relaxed">
-          Wallets cap one signature at {BATCH_CHUNK_SIZE} cancels, so this
-          runs as {bundles} signed batches. Each batch is checked onchain
-          right before signing — listings that already sold or were
-          cancelled elsewhere get skipped instead of failing the batch.
-        </p>
-      )
-    }
-    return (
-      <p className="mt-2 text-[11px] text-gray-400">
-        {walletLabel
-          ? `${walletLabel} can cancel all selected listings in one signature.`
-          : "Your wallet can cancel all selected listings in one signature."}
-      </p>
-    )
-  }
-
-  return (
-    <p className="mt-2 text-[11px] text-gray-400 leading-relaxed">
-      {walletLabel
-        ? `${walletLabel} signs each cancel separately, so you'll see ${selectedCount} wallet popups in a row. `
-        : `Your wallet signs each cancel separately, so you'll see ${selectedCount} wallet popups in a row. `}
-      Smart wallets like Coinbase Smart Wallet or Safe can do this in one
-      signature.
-    </p>
-  )
 }
 
 function Section({ children }: { children: React.ReactNode }) {

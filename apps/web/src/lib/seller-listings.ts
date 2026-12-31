@@ -149,7 +149,7 @@ export async function fetchSellerCancellableListings(
  * of it before rendering anything reads as a hung page.
  */
 export async function resolveListingMetadata(
-  listings: SellerListing[],
+  listings: Pick<SellerListing, "id" | "nftContract" | "tokenId">[],
   opts?: { onItem?: (id: string, meta: SellerListingMeta) => void },
 ): Promise<Map<string, SellerListingMeta>> {
   const out = new Map<string, SellerListingMeta>()

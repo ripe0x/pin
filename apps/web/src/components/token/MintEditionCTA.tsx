@@ -47,6 +47,10 @@ const BASEFEE_MULTIPLIER = 60_000n // unitPrice = block.basefee * 60_000
 const PRICE_BUFFER_NUM = 115n
 const PRICE_BUFFER_DEN = 100n
 
+/** What the wallet is asked to send. The page shows this same number. */
+const mintValue = (unitPrice: bigint, amount: number) =>
+  (unitPrice * BigInt(amount) * PRICE_BUFFER_NUM) / PRICE_BUFFER_DEN
+
 /**
  * Reads one block on mount to anchor chain time AND capture the base fee for
  * the price estimate — folded into a single getBlock so the CTA costs exactly
@@ -142,7 +146,7 @@ export function MintEditionCTA({
   const unitPriceEst =
     baseFeePerGas != null ? baseFeePerGas * BASEFEE_MULTIPLIER : null
   const totalEst =
-    unitPriceEst != null && amountValid ? unitPriceEst * BigInt(amount) : null
+    unitPriceEst != null && amountValid ? mintValue(unitPriceEst, amount) : null
 
   async function handleMint() {
     if (!amountValid) return
@@ -164,14 +168,12 @@ export function MintEditionCTA({
       }
     }
     if (unitPrice == null) return
-    const total = unitPrice * BigInt(amount)
-    const value = (total * PRICE_BUFFER_NUM) / PRICE_BUFFER_DEN
     writeContract({
       address: contract,
       abi: mintEditionAbi,
       functionName: "mint",
       args: [BigInt(tokenId), BigInt(amount)],
-      value,
+      value: mintValue(unitPrice, amount),
     })
   }
 
@@ -198,7 +200,7 @@ export function MintEditionCTA({
             <div className="flex items-end justify-between gap-6">
               <div className="space-y-1">
                 <p className="text-[11px] font-mono uppercase tracking-wider text-gray-400">
-                  Price
+                  You send
                 </p>
                 <p className="text-2xl font-mono font-medium tabular-nums tracking-tight leading-none">
                   {totalEst != null ? (
@@ -293,8 +295,8 @@ export function MintEditionCTA({
               )}
 
               <p className="text-[11px] font-mono text-gray-400 leading-relaxed">
-                Price tracks the network base fee and can move. Any overpayment
-                goes to the artist (no refund).
+                Includes 15% in case the price rises before your transaction
+                lands. The artist keeps any excess.
               </p>
 
               {writeError && (

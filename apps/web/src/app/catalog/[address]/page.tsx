@@ -1,4 +1,5 @@
-import { SectionHeader, ToolPage } from "@/components/artist-page/ToolPage"
+import { SectionHeader, ToolHeader, ToolPage } from "@/components/artist-page/ToolPage"
+import { CatalogLanding } from "@/components/catalog/CatalogLanding"
 import type { Metadata } from "next"
 import { pageMetadata } from "@/lib/page-metadata"
 import { shortAddress } from "@/lib/collection"
@@ -54,7 +55,7 @@ export async function generateMetadata({
   const address = await resolveParam(raw)
   if (!address) {
     return {
-      title: `Could not resolve "${decodeURIComponent(raw)}"`,
+      title: "No address found",
       robots: { index: false, follow: false },
     }
   }
@@ -78,18 +79,10 @@ export default async function RecordPage({
 
   if (!address) {
     return (
-      <div className="pnd-tools pnd-tool-page text-center">
-        <h1 className="pnd-tool-heading">Could not resolve input</h1>
-        <p className="text-gray-500 mt-2">
-          &ldquo;{decoded}&rdquo; is not a valid Ethereum address or ENS name.
-        </p>
-        <a
-          href="/catalog"
-          className="inline-block mt-6 text-sm border border-gray-200 px-3 py-1.5 rounded-full hover:border-gray-400 transition-colors"
-        >
-          Start over
-        </a>
-      </div>
+      <ToolPage>
+        <ToolHeader title={`No address found for ${decoded}.`} />
+        <CatalogLanding redirectOwner={false} />
+      </ToolPage>
     )
   }
 
@@ -233,8 +226,7 @@ async function RecordBody({ address }: { address: Address }) {
       )}
 
       <p className="text-xs text-gray-400 pt-4 border-t border-gray-100">
-        Adding a pointer means this address added it to its public
-        catalog. It does not prove authorship, ownership, or endorsement.
+        Added by the artist. Not proof of authorship.
       </p>
     </div>
   )

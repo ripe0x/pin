@@ -28,14 +28,12 @@ export default async function StudioListingsPage({
           Listings on other platforms
         </h2>
         <p className="text-sm text-gray-500 leading-relaxed">
-          Your active listings on Foundation and SuperRare. Cancel them
-          here — gas only, nothing routes through this site.
+          You pay gas. Auctions with bids can’t be canceled.
         </p>
       </header>
 
       <div className="flex flex-wrap gap-5 underline">
         <Link href={`/studio/${address}/migrate`}>Move listings to your auction house</Link>
-        <Link href="/guides/delist">How to cancel listings</Link>
       </div>
       <BulkDelistPanel artistAddress={address} showEmptyState />
     </div>

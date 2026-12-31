@@ -33,13 +33,7 @@ export function AuctionNewClient() {
 function AuctionSetup({ children }: { children?: React.ReactNode }) {
   return (
     <ToolPage>
-      <ToolHeader title="Start an auction">
-        <p>
-          List any ERC-721 or ERC-1155 you own. It sells through your own
-          auction house: a contract you deploy once and control, with no PND
-          fee.
-        </p>
-      </ToolHeader>
+      <ToolHeader title="Start an auction" />
       {children}
     </ToolPage>
   )
@@ -54,9 +48,6 @@ function Inner() {
     return (
       <AuctionSetup>
         <div className="pnd-tool-section space-y-4">
-          <p className="text-sm text-gray-500">
-            Connect your wallet to list a token.
-          </p>
           <WalletButton fullWidth className="pnd-tool-action w-full" />
         </div>
       </AuctionSetup>
@@ -75,19 +66,12 @@ function Inner() {
     return (
       <AuctionSetup>
         <div className="pnd-tool-section space-y-4">
-          <h2 className="pnd-tool-heading">
-            Deploy your auction house first
-          </h2>
-          <p className="text-sm text-gray-500">
-            You need your own auction house contract before you can list a
-            token. It&apos;s a one-time deploy.
-          </p>
           <Link
             prefetch={false}
             href={studioToolHref(address, "auctions")}
             className="pnd-tool-action w-full"
           >
-            Go to your auction house →
+            Set up your auction house →
           </Link>
         </div>
       </AuctionSetup>
@@ -139,7 +123,7 @@ function ListForm({
     abi: detectAbi,
     functionName: "balanceOf",
     args: tokenIdValid ? [connected, BigInt(tokenIdInput.trim())] : undefined,
-    query: { enabled: ready && is1155 },
+    query: { enabled: ready && houseVersion === 2 && is1155 },
   })
 
   // Stable callback so TokenPreview's effect dep is honest.
@@ -156,12 +140,13 @@ function ListForm({
     <div className="space-y-10">
       <section className="space-y-4">
         <div>
-          <h2 className="pnd-tool-heading">
-            List any token you own
-          </h2>
+          <h2 className="pnd-tool-heading">Choose a work</h2>
           <p className="text-sm text-gray-500 mt-1">
-            Paste the NFT contract address and token ID. Works for any ERC-721
-            or ERC-1155 on Ethereum mainnet.
+            {houseVersion === 2 ? "ERC-721 or ERC-1155 on Ethereum." : (
+              <>ERC-721 on Ethereum.{" "}
+                <Link href={studioToolHref(connected, "migrate")} className="underline">Upgrade to list ERC-1155 editions</Link>
+              </>
+            )}
           </p>
         </div>
         <div className="grid grid-cols-1 gap-3">
@@ -224,7 +209,7 @@ function ListForm({
           </div>
         )}
 
-        {ready && is1155 && (
+        {ready && houseVersion === 2 && is1155 && (
           <div className="space-y-4">
             {balance1155 === undefined ? (
               <p className="text-sm text-gray-400">Checking your balance…</p>

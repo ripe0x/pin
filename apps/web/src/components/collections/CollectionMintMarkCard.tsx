@@ -26,9 +26,8 @@ export function CollectionMintMarkCard({
     <div className="pnd-tool-section space-y-3">
       <div className="flex flex-wrap items-baseline gap-2">
         <span className="text-lg font-medium">
-          Mint Mark
+          Mint details
         </span>
-        <span className="text-sm text-gray-500">· onchain provenance</span>
       </div>
       <dl className="space-y-3">
         {mintOrder !== null && (

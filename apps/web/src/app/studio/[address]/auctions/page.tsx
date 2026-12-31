@@ -1,4 +1,5 @@
 import Link from "next/link"
+import { PendingRelists } from "@/components/migrate/PendingRelists"
 import { notFound } from "next/navigation"
 import { DeployHouseCTA } from "@/components/auction/DeployHouseCTA"
 import { StartSingleAuctionCard } from "@/components/auction/StartSingleAuctionCard"
@@ -36,6 +37,9 @@ export default async function StudioAuctionsPage({
           <Link href="/auctions#auction-guide">How auctions work</Link>
         </nav>
       </header>
+
+      {/* Works canceled during a move whose new listing never landed. */}
+      <PendingRelists artistAddress={address} />
 
       {/* Renders only when the V2 factory is live and a V1 house exists. */}
       <UpgradeHouseBanner artistAddress={address} />

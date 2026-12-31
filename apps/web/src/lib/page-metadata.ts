@@ -1,6 +1,7 @@
 import type { Metadata } from "next"
 import { SITE_TITLE, SITE_URL } from "@pin/shared"
 import { publicInlineBitmap } from "./inline-media-url"
+import { SHARE_WIDTH, arweaveImageUrl } from "./optimize-image-url"
 
 const DEFAULT_IMAGE = "/opengraph-image"
 
@@ -38,6 +39,8 @@ export function shareImage(src: string | null | undefined, inlinePath?: string):
   if (!url) return null
   if (url.startsWith("/")) url = SITE_URL + url
   if (!url.startsWith("https://")) return null
+  const arweave = arweaveImageUrl(url, SHARE_WIDTH)
+  if (arweave) return SITE_URL + arweave
   return `https://images.weserv.nl/?url=${encodeURIComponent(url.slice("https://".length))}&w=1200&output=jpg&q=85&bg=f9f9f7&we=1`
 }
 

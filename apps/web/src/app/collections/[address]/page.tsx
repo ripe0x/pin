@@ -98,41 +98,15 @@ function addressLink(a: Address) {
   )
 }
 
-/** Whether the renderer is locked, a fact about the Surface protocol
- *  rather than the collection's own content. Shown in both hero layouts. */
-function RendererPermanenceNote({ permanent }: { permanent: boolean }) {
+/** The one thing a collector needs from the lock state: what can change. */
+function ChangeNote({ rendererLocked, supplyLocked }: { rendererLocked: boolean; supplyLocked: boolean }) {
+  const open = [!rendererLocked && "artwork", !supplyLocked && "supply"].filter(Boolean)
   return (
-    <p className="text-[11px] font-mono text-gray-500 leading-relaxed">
-      {permanent
-        ? "The renderer is locked: this collection renders through its current contract forever. The contract itself has had no upgrade path since deploy."
-        : "The contract is immutable from deploy. The renderer can change until the artist locks it."}
+    <p className="text-sm text-gray-500 leading-relaxed">
+      {open.length > 0
+        ? `The artist can still change the ${open.join(" and ")}.`
+        : "The artwork contract and supply are locked."}
     </p>
-  )
-}
-
-/** How to mint this collection from another interface. When the minter
- *  carries a referral share, names the address that share is paid to.
- *  Shown only when the collection sells through a primary minter. */
-function SelfHostNote({ minter, referralShareBps }: { minter: Address; referralShareBps: number }) {
-  return (
-    <div className="pt-2">
-      <h3 className="mb-2 text-[11px] font-mono uppercase tracking-wider text-gray-400">
-        Self host this mint
-      </h3>
-      <p className="text-[11px] font-mono text-gray-500 leading-relaxed">
-        This collection sells through its own primary minter,{" "}
-        <code className="break-all text-fg">{minter}</code>, and can be minted
-        from any interface.
-        {referralShareBps > 0 && (
-          <>
-            {" "}
-            Call <code className="text-fg">mint(to, qty, referrer, 0x)</code> and
-            the {formatBps(referralShareBps)} referral share routes to the
-            referrer address passed to mint.
-          </>
-        )}
-      </p>
-    </div>
   )
 }
 
@@ -313,7 +287,6 @@ export default async function CollectionPage({
   // The piece's own title, shown under the collection name when it differs.
   const pieceTitle = isEscape ? ESCAPE_PIECE_TITLE : null
 
-  const permanent = c.isRendererLocked
   // sellsViaMinterOnly(idMode) covers the structural pooled case;
   // `!c.primaryMinter` additionally covers a sequential collection with no
   // primary minter on record (bring-your-own, or not yet indexed) — both
@@ -434,14 +407,17 @@ export default async function CollectionPage({
         description={
           description ? <p className="whitespace-pre-line">{description}</p> : undefined
         }
-        history={<CollectionMintHistory history={history} chainId={PND_CHAIN_ID} />}
+        history={<CollectionMintHistory collection={addr} history={history} chainId={PND_CHAIN_ID} />}
         about={
-          batches.length > 0 ? (
-            <p>
-              Minted in batches: every token in a batch shares that batch&rsquo;s
-              artwork. See the batch grid for the full release.
-            </p>
-          ) : undefined
+          <div className="space-y-4">
+            {batches.length > 0 && (
+              <p>
+                Minted in batches: every token in a batch shares that batch&rsquo;s
+                artwork.
+              </p>
+            )}
+            <ChangeNote rendererLocked={c.isRendererLocked} supplyLocked={c.isSupplyLocked} />
+          </div>
         }
         facts={[
           { label: "Contract", value: addressLink(addr) },
@@ -511,17 +487,9 @@ export default async function CollectionPage({
         description={
           description ? <p className="whitespace-pre-line">{description}</p> : undefined
         }
-        history={<CollectionMintHistory history={history} chainId={PND_CHAIN_ID} />}
+        history={<CollectionMintHistory collection={addr} history={history} chainId={PND_CHAIN_ID} />}
         about={
-          <div className="space-y-4">
-            <RendererPermanenceNote permanent={permanent} />
-            {c.primaryMinter && (
-              <SelfHostNote
-                minter={c.primaryMinter}
-                referralShareBps={c.sale?.referralShareBps ?? REFERRAL_SHARE_BPS}
-              />
-            )}
-          </div>
+          <ChangeNote rendererLocked={c.isRendererLocked} supplyLocked={c.isSupplyLocked} />
         }
         facts={[
           { label: "Contract", value: addressLink(addr) },
@@ -731,13 +699,7 @@ export default async function CollectionPage({
                   </p>
                 </>
               )}
-              <RendererPermanenceNote permanent={permanent} />
-              {c.primaryMinter && (
-                <SelfHostNote
-                  minter={c.primaryMinter}
-                  referralShareBps={c.sale?.referralShareBps ?? REFERRAL_SHARE_BPS}
-                />
-              )}
+              <ChangeNote rendererLocked={c.isRendererLocked} supplyLocked={c.isSupplyLocked} />
             </div>
           )}
         </div>
@@ -907,46 +869,33 @@ export default async function CollectionPage({
               <WithdrawPanel minter={c.primaryMinter} />
             </div>
             <div>
-              <CollectionMintHistory history={history} chainId={PND_CHAIN_ID} />
+              <CollectionMintHistory collection={addr} history={history} chainId={PND_CHAIN_ID} />
             </div>
             <div className="py-5 space-y-2 text-[11px] font-mono">
-              <Fact label="Owner" value={shortAddress(c.owner)} />
-              <Fact
-                label="Renderer"
-                value={c.isRendererLocked ? "Locked forever" : "Swappable by the artist"}
-              />
-              <Fact
-                label="Supply"
-                value={c.isSupplyLocked ? "Locked forever" : "Adjustable by the artist"}
-              />
-              <Fact label="Permanence" value={permanent ? "Permanent" : "Not yet permanent"} />
-              <Fact
-                label="Royalty"
-                value={c.cfg.royaltyBps > 0 ? formatBps(c.cfg.royaltyBps) : "none"}
-              />
-              {c.protocolVersion === 2 && (
-                <Fact
-                  label="Royalty lock"
-                  value={c.isRoyaltyLocked ? "Locked forever" : "Adjustable by the artist"}
-                />
-              )}
-              {c.protocolVersion === 2 && (
-                <Fact label="Sealed" value={c.sealed ? "Sealed, ownership renounced" : "Not sealed"} />
-              )}
-              <Fact
-                label="Referral share"
-                value={`${formatBps(c.sale?.referralShareBps ?? REFERRAL_SHARE_BPS)} (to the referrer)`}
-              />
-              <Fact
-                label="Payout"
-                value={
-                  !c.sale || c.sale.payout === ZERO_ADDRESS
-                    ? shortAddress(c.owner)
-                    : shortAddress(c.sale.payout)
-                }
-              />
+              <ChangeNote rendererLocked={c.isRendererLocked} supplyLocked={c.isSupplyLocked} />
               <details>
                 <summary className="cursor-pointer py-2">Contract details</summary>
+                <Fact label="Owner" value={shortAddress(c.owner)} />
+                <Fact label="Renderer" value={c.isRendererLocked ? "Locked" : "Can change"} />
+                <Fact label="Supply" value={c.isSupplyLocked ? "Locked" : "Can change"} />
+                <Fact
+                  label="Royalty"
+                  value={`${c.cfg.royaltyBps > 0 ? formatBps(c.cfg.royaltyBps) : "None"}${c.isRoyaltyLocked ? " · locked" : ""}`}
+                />
+                {c.sealed && <Fact label="Ownership" value="Renounced" />}
+                <Fact
+                  label="Referral share"
+                  value={formatBps(c.sale?.referralShareBps ?? REFERRAL_SHARE_BPS)}
+                />
+                <Fact
+                  label="Payout"
+                  value={
+                    !c.sale || c.sale.payout === ZERO_ADDRESS
+                      ? shortAddress(c.owner)
+                      : shortAddress(c.sale.payout)
+                  }
+                />
+                {c.primaryMinter && <Fact label="Sale contract" value={addressLink(c.primaryMinter)} />}
                 <Fact label="Contract" value={shortAddress(addr)} />
                 <Fact label="Standard" value="ERC721" />
                 <Fact label="Pricing" value={strategy ? "Live strategy" : "Fixed"} />

@@ -44,8 +44,8 @@ function Card({ title, artist, limit, preview = false }: {
 
 function supply(d: Fields) {
   if (+d.limit > 0) return `Up to ${d.limit} early sales. At most ${+d.limit + Number(d.reserve || 0)} tokens can exist at once.`
-  return "There’s no early limit. The supply limit is the number sold early" +
-    (+d.reserve > 0 ? " plus " + d.reserve + " for later sales." : ".")
+  return "Supply is however many sell early" +
+    (+d.reserve > 0 ? ", plus " + d.reserve + " for later sales." : ".")
 }
 
 function CollectorView({ draft, artist, address }: { draft: Draft; artist: string; address: string }) {
@@ -81,7 +81,7 @@ function CollectorView({ draft, artist, address }: { draft: Draft; artist: strin
         <p>Per token, the artist can claim {eth(advance)} when the funded sale settles and up to {eth(locked)} over {days(d.stream)}. PND receives {eth(fee)}.</p>
       </details>
       <details><summary>Can I get my money back?</summary>
-        <p>If the sale falls short, you can return your token for the full {eth(unit)} after settlement.</p>
+        <p>If the sale falls short, you can return your token for the full {eth(unit)} once the sale is closed.</p>
         <p>After funding, you can burn your token for its unreleased balance. It starts at {eth(locked)} and falls to zero over {days(d.stream)}.</p>
         <p>Exits close when that period ends or {EXIT_GRACE_DAYS} days after the artist marks the work complete, whichever comes first. The artist can mark it complete before publishing.</p>
       </details>

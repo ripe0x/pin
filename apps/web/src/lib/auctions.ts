@@ -10,7 +10,7 @@ import {
   SOVEREIGN_AUCTION_HOUSE_FACTORY, TL_AUCTION_HOUSE,
   getAddressOrNull,
 } from "@pin/addresses"
-import { finishDatabaseWork, sql } from "./db"
+import { sql } from "./db"
 import { pgCache } from "./pg-cache"
 import { loggingFallbackTransport } from "./rpc-log"
 import { resolveDisplayNames } from "./artist-queries"
@@ -192,13 +192,15 @@ export async function getAuctionForToken(
   // Probe Ponder for both PND (sovereign) and Foundation NFTMarket
   // auctions on this token. Only one can be active at a time (the NFT
   // is escrowed in the auction contract).
+  // Only cache absence. Live bids must stay fresh and AuctionState carries
+  // bigint amounts that cannot be bound to a JSONB cache entry.
   return pgCache(auctionTokenTag(lower, tokenId), 30, async () => {
     const [pnd, fnd] = await Promise.all([
       readPndAuctionForToken(lower, tokenId),
       readFndAuctionForToken(lower, tokenId),
     ])
     return pnd ?? fnd
-  })
+  }, auction => auction === null)
 }
 
 async function readPndAuctionForToken(
@@ -329,9 +331,8 @@ async function readFndAuctionForToken(
  * returns the live struct, and the chain is ground truth — cancelled or
  * finalized auctions come back zero-filled and render nothing.
  *
- * The caller (`getAuctionForToken`) wraps this in a 30s pgCache, so the
- * cost is at most one eth_call per viewed token per 30s. Bid history
- * stays empty: pre-window bids aren't indexed, and a bid starts FND's
+ * The caller caches absence for 30s and reads live listings on each lookup.
+ * Bid history stays empty: pre-window bids aren't indexed, and a bid starts FND's
  * 24h end clock so bid-bearing auctions finalize out of this set fast.
  */
 async function readFndSeedAuctionForToken(
@@ -683,7 +684,7 @@ export async function getActiveAuctionCount(
 
 const getActiveAuctionCountCached = unstable_cache(
   async (lower: string): Promise<number> => {
-    return finishDatabaseWork(pgCache<number>(`active-auction-count:${lower}`, 30, async () => {
+    return pgCache<number>(`active-auction-count:${lower}`, 30, async () => {
       if (!sql) return 0
       const rows = (await sql.unsafe(
         `SELECT count(*)::int AS n FROM ${schema}.pnd_auctions
@@ -691,7 +692,7 @@ const getActiveAuctionCountCached = unstable_cache(
         [lower],
       )) as Array<{ n: number }>
       return rows[0]?.n ?? 0
-    }))
+    })
   },
   ["active-auction-count-v2"],
   { revalidate: 30, tags: ["active-auction-count"] },
@@ -709,7 +710,7 @@ export async function getArtistSovereignAuctionMap(
 
 const getArtistSovereignAuctionMapCached = unstable_cache(
   async (lower: string): Promise<Record<string, SovereignAuctionLite>> => {
-    return finishDatabaseWork(pgCache<Record<string, SovereignAuctionLite>>(
+    return pgCache<Record<string, SovereignAuctionLite>>(
       `artist-sovereign-auction-map:${lower}`,
       30,
       async () => {
@@ -751,7 +752,7 @@ const getArtistSovereignAuctionMapCached = unstable_cache(
         }
         return map
       },
-    ))
+    )
   },
   ["artist-sovereign-auction-map-v2"],
   { revalidate: 30, tags: ["artist-sovereign-auction-map"] },
@@ -778,7 +779,7 @@ export async function getArtistFndAuctionMap(
 
 const getArtistFndAuctionMapCached = unstable_cache(
   async (lower: string): Promise<Record<string, SovereignAuctionLite>> => {
-    return finishDatabaseWork(pgCache<Record<string, SovereignAuctionLite>>(
+    return pgCache<Record<string, SovereignAuctionLite>>(
       `artist-fnd-auction-map:${lower}`,
       30,
       async () => {
@@ -853,7 +854,7 @@ const getArtistFndAuctionMapCached = unstable_cache(
 
         return map
       },
-    ))
+    )
   },
   ["artist-fnd-auction-map-v1"],
   { revalidate: 30, tags: ["artist-fnd-auction-map"] },
@@ -935,9 +936,8 @@ async function readFndFees(
   // overstated the platform's take and made primary listings read like
   // resales. getFeesAndRecipients is the same math the settle call pays
   // out, including per-token royalty overrides and split recipients.
-  // Callers sit inside getAuctionForToken's 30s pgCache, so this costs
-  // one eth_call per viewed FND token per 30s; on failure callers catch
-  // to null and the fee box simply doesn't render — honest over wrong.
+  // Each live FND lookup reads the current split. On failure the caller
+  // omits the fee box.
   if (price <= 0n) return null
   const [totalFees, creatorRev, , , sellerRev] = (await getClient(
     "fnd-fees",

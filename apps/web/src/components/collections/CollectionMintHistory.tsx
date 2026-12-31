@@ -23,8 +23,10 @@ function formatRelativeTime(unixSeconds: number, nowSeconds: number): string {
 
 export function CollectionMintHistory({
   history,
+  collection,
   chainId,
 }: {
+  collection: `0x${string}`
   history: CollectionMintHistoryResult
   chainId: number
 }) {
@@ -35,10 +37,10 @@ export function CollectionMintHistory({
           Mint history
         </h2>
         <p className="text-sm text-gray-500 leading-relaxed">
-          Pooled collections mint through an authorized minter with arbitrary
-          token ids, so mint history is not reconstructable from a direct
-          onchain read. It will appear here once the indexer picks up this
-          collection.
+          Mint history is unavailable here.{" "}
+          <a className="underline" href={evmNowAddressUrl(collection, chainId)} target="_blank" rel="noopener noreferrer">
+            View contract ↗
+          </a>
         </p>
       </section>
     )

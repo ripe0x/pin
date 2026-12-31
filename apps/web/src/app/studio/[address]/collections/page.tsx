@@ -30,7 +30,7 @@ export default async function StudioCollectionsPage({
   const { collection, section } = await searchParams
   const initialCollection = typeof collection === "string" && isAddress(collection) ? collection : null
 
-  const owned = (await getCollectionsByOwnerFromIndexer(address)) ?? []
+  const owned = await getCollectionsByOwnerFromIndexer(address)
 
   return (
     <div className="space-y-6">

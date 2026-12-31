@@ -69,7 +69,7 @@ export function studioSection(path: string) {
   const page = path.split("?")[0].replace(/\/$/, "")
   if (["/auction/new", "/delist", "/studio/sales"].includes(page)) return "Sales"
   if (["/studio/create", "/studio/collections"].includes(page)) return "Collections"
-  if (/^\/(muri|preserve)(\/|$)/.test(page)) return "My work"
+  if (/^\/preserve(\/|$)/.test(page)) return "My work"
   if (page !== "/studio" && !page.startsWith("/studio/")) return null
   switch (page.split("/")[3]) {
     case "tbd":

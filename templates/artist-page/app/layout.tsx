@@ -9,7 +9,7 @@ export async function generateMetadata(): Promise<Metadata> {
   const cfg = getConfig()
   const name = await getArtistDisplayName()
   const description =
-    cfg.artistBio ?? `Live and past on-chain auctions by ${name}.`
+    cfg.artistBio ?? `Live and past onchain auctions by ${name}.`
   return {
     metadataBase: new URL(getSiteUrl()),
     title: {

@@ -365,45 +365,6 @@ export async function getMuriUriCounts(
   return out
 }
 
-// ─── MURI mint eligibility ─────────────────────────────────────────────────
-
-export type MuriEligibleContract = {
-  contract: string
-  isErc721: boolean
-  isErc1155: boolean
-  collectionName: string | null
-}
-
-/**
- * The artist's Manifold Creator Core contracts — the set a new MURI-native
- * token can be minted on (MURI's Manifold extension only mints, never
- * retrofits). Pure Postgres read against the worker-maintained
- * manifold_contracts classification cache; no RPC. The connected wallet's
- * admin rights on a chosen contract are checked live, client-side.
- */
-export async function getMuriEligibleContracts(
-  artist: string,
-): Promise<MuriEligibleContract[]> {
-  if (!sql) return []
-  const rows = (await sql`
-    SELECT contract, is_erc721, is_erc1155, collection_name
-    FROM manifold_contracts
-    WHERE lower(artist) = ${artist.toLowerCase()} AND is_creator_core = true
-    ORDER BY classified_at DESC
-  `) as Array<{
-    contract: string
-    is_erc721: boolean
-    is_erc1155: boolean
-    collection_name: string | null
-  }>
-  return rows.map((r) => ({
-    contract: r.contract,
-    isErc721: r.is_erc721,
-    isErc1155: r.is_erc1155,
-    collectionName: r.collection_name,
-  }))
-}
-
 // ─── Collector (inverse query) ───────────────────────────────────────────
 
 export async function getCollectorTokens(
