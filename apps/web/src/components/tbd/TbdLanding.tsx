@@ -1,8 +1,8 @@
 "use client"
 
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useRef, useState, type ReactNode } from "react"
 import { useRouter } from "next/navigation"
-import { HowItWorks } from "./HowItWorks"
+import { TbdPoster } from "./TbdPoster"
 import { calculate, emptyDraft, ideaKey, ideaFields, landingIdea } from "@/lib/tbd-draft"
 import { numberKeys } from "./numberKeys"
 import { Amount } from "./Amount"
@@ -16,7 +16,7 @@ const hints = [
   ["a digital clock", "draw all 1,440 minutes by hand"],
 ]
 
-export function TbdLanding() {
+export function TbdLanding({ children }: { children: ReactNode }) {
   const router = useRouter()
   const [idea, setIdea] = useState(emptyDraft)
   const [index, setIndex] = useState(0)
@@ -67,20 +67,14 @@ export function TbdLanding() {
   }
 
   return <div className={styles.landing}>
-    <div className={styles.toolbar}>
-      <strong>TBD</strong>
-      <HowItWorks />
-    </div>
-    <form onSubmit={event => { event.preventDefault(); start() }}
+    <TbdPoster>{children}</TbdPoster>
+    <form id="project" tabIndex={-1} aria-label="Start a project" onSubmit={event => { event.preventDefault(); start() }}
       onChange={() => setError("")} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}>
-      <div>
-        <h1>What would<span> you make</span><br />if you could <em>sell it first?</em></h1>
-        <div className={styles.sentence}>
-          <span>If {input("minimum", "Minimum early sales")} {idea.minimum === "1" ? "person" : "people"} collected</span>
-          <label className={styles.workMount}>{input("work", "What I’d make", hints[index][0])}</label>
-          <span>in advance, I could</span>
-          <label>{input("purpose", "What the money would let me do", hints[index][1])}</label>
-        </div>
+      <div className={styles.sentence}>
+        <span>If {input("minimum", "Minimum early sales")} {idea.minimum === "1" ? "person" : "people"} collected</span>
+        <label>{input("work", "What I’d make", hints[index][0])}</label>
+        <span>in advance, I could</span>
+        <label>{input("purpose", "What the money would let me do", hints[index][1])}</label>
       </div>
       <div className={styles.bottom}>
         <div>{idea.minimum || "…"} {idea.minimum === "1" ? "collector" : "collectors"} × {input("price", "Price per token in ETH")} ETH = <Amount wei={total} /></div>
