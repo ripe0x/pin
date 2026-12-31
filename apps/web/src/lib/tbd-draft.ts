@@ -4,7 +4,7 @@ import { formatEther, parseEther } from "viem"
 export const FEE_BPS = 300n
 export const EXIT_GRACE_DAYS = 3
 export const emptyDraft = {
-  mountSeed: "", title: "", work: "", purpose: "", notes: "",
+  mountSeed: "", title: "", description: "",
   minimum: "25", price: "0.04", duration: "7", advance: "40", stream: "90",
   limit: "", reserve: "", floor: "", wallet: "", royalty: "",
 }
@@ -13,13 +13,31 @@ export type Field = keyof Fields
 export type Draft = { fields: Fields }
 export const draftKey = (address: string) => "pnd:tbd:draft:1:" + address.toLowerCase()
 export const ideaKey = (address: string) => draftKey(address) + ":idea"
-export const ideaFields = ["work", "purpose", "minimum", "price"] as const
-// Preserve every number shown in a new estimate, even when one happens to
-// match the default. Empty text hints must never replace a saved description.
-export function landingIdea(fields: Fields): Partial<Fields> | null {
-  if (ideaFields.every(k => fields[k] === emptyDraft[k])) return null
-  const { minimum, price, work, purpose } = fields
-  return { minimum, price, ...(work.trim() && { work: work.trim() }), ...(purpose.trim() && { purpose: purpose.trim() }) }
+export const emptyIdea = { ...emptyDraft, work: "", purpose: "" }
+export type IdeaField = "work" | "purpose" | "minimum" | "price"
+
+function ideaDescription(work: string, purpose: string) {
+  const sentence = (text: string) => /[.!?…]$/.test(text) ? text : text + "."
+  return [work && sentence("I want to make " + work), purpose && sentence("With your support, I could " + purpose)]
+    .filter(Boolean).join(" ")
+}
+
+// Keep the calculator's two fragments out of the campaign and its onchain data.
+export function landingIdea({ minimum, price, work = "", purpose = "" }:
+  Pick<Fields, "minimum" | "price"> & { work?: string; purpose?: string }): Partial<Fields> | null {
+  const description = ideaDescription(work.trim(), purpose.trim())
+  if (!description && minimum === emptyDraft.minimum && price === emptyDraft.price) return null
+  return { minimum, price, ...(description && { description }) }
+}
+
+export function readIdea(raw: string | null): Partial<Fields> {
+  if (!raw) return {}
+  const data = JSON.parse(raw)
+  const text = (key: string) => typeof data?.[key] === "string" ? data[key].trim() : ""
+  const minimum = text("minimum")
+  const price = text("price")
+  const description = text("description") || ideaDescription(text("work"), text("purpose"))
+  return { ...(minimum && { minimum }), ...(price && { price }), ...(description && { description }) }
 }
 
 export function conflictsWithDraft(saved: Fields, patch: Partial<Fields>) {
@@ -49,6 +67,11 @@ export function readDraft(raw: string | null): Draft {
   if (!data?.fields || typeof data.fields !== "object" || Array.isArray(data.fields)) throw new Error("Invalid draft")
   for (const k of Object.keys(emptyDraft) as Field[]) {
     if (typeof data.fields[k] === "string") result.fields[k] = data.fields[k]
+  }
+  // Older campaigns already joined these paragraphs in their published metadata.
+  if (typeof data.fields.description !== "string") {
+    result.fields.description = [data.fields.work, data.fields.purpose, data.fields.notes]
+      .filter(value => typeof value === "string").map(value => value.trim()).filter(Boolean).join("\n\n")
   }
   const seed = result.fields.mountSeed
   if (!/^(0|[1-9]\d{0,9})$/.test(seed) || Number(seed) > 0xffffffff) result.fields.mountSeed = ""
@@ -93,7 +116,7 @@ export function calculate(d: Fields) {
   return { errors, count, unit, total: unit * count, advance, fee, locked, floor }
 }
 
-export type NumericField = Exclude<Field, "mountSeed" | "title" | "work" | "purpose" | "notes">
+export type NumericField = Exclude<Field, "mountSeed" | "title" | "description">
 
 // Keep ETH in wei so stepping never rounds a typed price through a JS float.
 export function stepNumber(d: Fields, field: NumericField, direction: 1 | -1) {

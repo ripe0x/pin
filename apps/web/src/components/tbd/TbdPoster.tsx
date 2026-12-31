@@ -2,7 +2,6 @@
 
 import { useEffect, useRef, useState, type ReactNode } from "react"
 import { beatMs, compactWidth, score, turn, turnMs, wideWidth, type Pose } from "./poster"
-import { HowItWorks } from "./HowItWorks"
 import styles from "./tbd.module.css"
 
 const compact = score(false)
@@ -88,7 +87,6 @@ export function TbdPoster({ children }: { children: ReactNode }) {
   const [playing, setPlaying] = useState(false)
   const [onCover, setOnCover] = useState(true)
   const stage = useRef<HTMLDivElement>(null)
-  const controls = useRef<HTMLDivElement>(null)
   useEffect(() => {
     const el = stage.current
     if (!el) return
@@ -110,8 +108,6 @@ export function TbdPoster({ children }: { children: ReactNode }) {
   }, [])
 
   function begin() {
-    const help = controls.current?.querySelector("details")
-    if (help) help.open = false
     const form = document.getElementById("project")
     form?.focus({ preventScroll: true })
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches
@@ -123,14 +119,14 @@ export function TbdPoster({ children }: { children: ReactNode }) {
     </div>
     <div className={styles.caption}>
       <h1><span>TBD. </span>What would you make<br />if you could <em>sell it first?</em></h1>
-      <div ref={controls} className={styles.actions} data-cover={onCover}>
+      <div className={styles.actions}>
         <button type="button" className={styles.play} aria-label={playing ? "Pause animation" : "Play animation"}
           onClick={() => setPlaying(!playing)}>
           <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true" fill="currentColor">
             <path d={playing ? "M4 2H8V18H4ZM12 2H16V18H12Z" : "M4 1L18 10L4 19Z"} />
           </svg>
         </button>
-        <HowItWorks />
+        <a href="#how-it-works" className={styles.explain}>How it works</a>
         <button type="button" className={styles.begin} onClick={begin}>
           Start a project
           <svg viewBox="0 0 22 22" fill="none" stroke="currentColor" strokeWidth="1.65" aria-hidden="true">

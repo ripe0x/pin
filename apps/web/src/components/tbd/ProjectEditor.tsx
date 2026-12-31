@@ -7,7 +7,7 @@ import { CampaignLaunch } from "./CampaignLaunch"
 import { CampaignPage, days, supply } from "./CampaignPage"
 import { numberKeys } from "./numberKeys"
 import {
-  calculate, conflictsWithDraft, connectDraft, draftKey, emptyDraft, eth, FEE_BPS, ideaFields, ideaKey,
+  calculate, conflictsWithDraft, connectDraft, draftKey, emptyDraft, eth, FEE_BPS, readIdea, ideaKey,
   readDraft, type Draft, type Field, type Fields, type NumericField,
 } from "@/lib/tbd-draft"
 import { Amount } from "./Amount"
@@ -84,12 +84,7 @@ export function ProjectEditor({ address, displayName, guest, reviewing, setPrevi
     let patch: Partial<Fields> = {}
     try {
       const raw = sessionStorage.getItem(ideaKey("landing")) ?? sessionStorage.getItem(ideaKey(address))
-      const idea = JSON.parse(raw || "null")
-      if (idea) {
-        for (const field of ideaFields) {
-          if (typeof idea[field] === "string" && idea[field] !== "") patch = { ...patch, [field]: idea[field] }
-        }
-      }
+      patch = readIdea(raw)
     } catch { /* Drafting works even when session storage is disabled. */ }
     if (!saved.fields.mountSeed) saved.fields.mountSeed = newSeed("")
     if (Object.keys(patch).length) {
@@ -238,17 +233,9 @@ export function ProjectEditor({ address, displayName, guest, reviewing, setPrevi
           <button type="button" className={styles.close} onClick={() => tokenDialog.current?.close()}>Close</button>
           {token}
         </dialog>
-        <div className={styles.story}>
-          <label className={styles.text}>What are you making?
-            <textarea rows={1} maxLength={180} value={d.work} onChange={e => update("work", e.target.value)} />
-          </label>
-          <label className={styles.text}>What would this make possible?
-            <textarea rows={1} maxLength={180} value={d.purpose} onChange={e => update("purpose", e.target.value)} />
-          </label>
-          <label className={styles.text}>Additional details <small>Optional</small>
-            <textarea rows={1} maxLength={4000} value={d.notes} onChange={e => update("notes", e.target.value)} />
-          </label>
-        </div>
+        <label className={styles.text}>Description
+          <textarea rows={4} maxLength={4364} value={d.description} onChange={e => update("description", e.target.value)} />
+        </label>
         <section className={styles.terms} aria-label="Funding">
           <h2>Funding goal</h2>
           <div className={styles.amount}><Amount wei={total} /></div>

@@ -1,6 +1,6 @@
 import { test } from "node:test"
 import { strict as assert } from "node:assert"
-import { calculate, conflictsWithDraft, connectDraft, landingIdea, draftKey, emptyDraft, eth, readDraft, stepNumber } from "./tbd-draft.ts"
+import { calculate, conflictsWithDraft, connectDraft, landingIdea, readIdea, draftKey, emptyDraft, eth, readDraft, stepNumber } from "./tbd-draft.ts"
 import { tokenPreview } from "../components/tbd/token-preview.js"
 
 test("the default early minimum pays an advance, stream and fee per token", () => {
@@ -54,20 +54,20 @@ test("connecting to an empty wallet keeps the form, including the chosen layout 
 })
 
 test("opening an untouched guest form, reconnecting, or switching wallets resumes the saved project", () => {
-  const saved = { fields: { ...emptyDraft, title: "Intervals", notes: "Keep", mountSeed: "7" } }
+  const saved = { fields: { ...emptyDraft, title: "Intervals", description: "Keep", mountSeed: "7" } }
   for (const guest of [null, { fields: { ...emptyDraft, mountSeed: "3" } }, readDraft(JSON.stringify(saved))]) {
     assert.deepEqual(connectDraft(saved, guest), { draft: saved, choice: null })
   }
 })
 
 test("different wallet and guest projects require a choice even if they edited different fields", () => {
-  const saved = { fields: { ...emptyDraft, title: "Intervals", notes: "Keep", mountSeed: "7" } }
-  const guest = { fields: { ...emptyDraft, work: "A photograph", minimum: "40", mountSeed: "5" } }
+  const saved = { fields: { ...emptyDraft, title: "Intervals", description: "Keep", mountSeed: "7" } }
+  const guest = { fields: { ...emptyDraft, description: "A photograph", minimum: "40", mountSeed: "5" } }
   const { draft, choice } = connectDraft(saved, guest)
   assert.equal(draft, saved)
   assert.equal(choice, guest)
   assert.equal(draft.fields.minimum, "25")
-  assert.equal(choice.fields.notes, "")
+  assert.equal(choice.fields.description, "A photograph")
 })
 
 test("card escapes artist text and varies with token number", () => {
@@ -116,4 +116,24 @@ test("the mount seed persists independently of the edition number and calculator
   for (const mountSeed of [null, "4294967296", "-1", "1.2", "1e7", "NaN"]) {
     assert.equal(readDraft(JSON.stringify({ fields: { mountSeed } })).fields.mountSeed, "")
   }
+})
+
+test("legacy descriptions keep their paragraph order and survive a second save", () => {
+  const original = { work: "  A photograph ", purpose: "Travel", notes: "One\ntwo", mountSeed: "42" }
+  const draft = readDraft(JSON.stringify({ fields: original }))
+  assert.equal(draft.fields.description, "A photograph\n\nTravel\n\nOne\ntwo")
+  assert.equal(draft.fields.mountSeed, "42")
+  assert.deepEqual(readDraft(JSON.stringify(draft)), draft)
+  assert.equal(readDraft(JSON.stringify({ fields: { ...original, description: "" } })).fields.description, "")
+})
+
+test("landing fragments become one editable description without tying prose to sale terms", () => {
+  const idea = { work: "a clock", purpose: "draw every minute.", minimum: "40", price: "0.1" }
+  const expected = { description: "I want to make a clock. With your support, I could draw every minute.", minimum: "40", price: "0.1" }
+  assert.deepEqual(landingIdea(idea), expected)
+  assert.deepEqual(readIdea(JSON.stringify(idea)), expected)
+  assert.deepEqual(readIdea(JSON.stringify(expected)), expected)
+  assert.equal(conflictsWithDraft({ ...emptyDraft, description: "Do not lose" }, expected), true)
+  assert.equal(landingIdea({ ...idea, work: "" })?.description, "With your support, I could draw every minute.")
+  assert.equal(landingIdea({ ...idea, purpose: "" })?.description, "I want to make a clock.")
 })

@@ -81,3 +81,8 @@ test("rehearsal resumes from confirmed receipts and verifies the terms before ac
   data.input = "0x"
   await assert.rejects(next, /Different campaign terms/)
 })
+
+test("the campaign image and description use the artist’s edited copy", () => {
+  const description = "A portrait.\\n\\nOne exposure each day."
+  assert.equal(campaignMedia({ ...fields, description }, "ripe.eth").description, description)
+})

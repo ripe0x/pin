@@ -49,7 +49,7 @@ export function campaignTerms(d: Fields, artist: Address) {
 export function campaignMedia(d: Fields, artist: string) {
   const svg = tokenPreview(d.title.trim(), artist, "0", Number(d.mountSeed))
   const image = "data:image/svg+xml;base64," + btoa(Array.from(new TextEncoder().encode(svg), b => String.fromCharCode(b)).join(""))
-  const description = [d.work, d.purpose, d.notes].map(s => s.trim()).filter(Boolean).join("\n\n")
+  const description = d.description.trim()
   return { image, description }
 }
 

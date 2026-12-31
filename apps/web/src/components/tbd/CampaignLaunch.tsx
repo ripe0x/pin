@@ -42,7 +42,7 @@ export function CampaignLaunch({ fields, artist, back, resolvingName }: { resolv
     return campaignStep(client, fields, artist, address, progress)
   }
   const state = useQuery({
-    queryKey: ["tbd-launch", key, artist, fields.work, fields.purpose, fields.notes],
+    queryKey: ["tbd-launch", key, artist, fields.description],
     queryFn: check, enabled: enabled && !!client && !invalid && !resolvingName, retry: false,
     staleTime: 0, refetchInterval: busy ? false : 30000,
   })

@@ -2,8 +2,9 @@
 
 import { useEffect, useRef, useState, type ReactNode } from "react"
 import { useRouter } from "next/navigation"
+import { HowItWorks } from "./HowItWorks"
 import { TbdPoster } from "./TbdPoster"
-import { calculate, emptyDraft, ideaKey, ideaFields, landingIdea } from "@/lib/tbd-draft"
+import { calculate, emptyIdea, ideaKey, type IdeaField, landingIdea } from "@/lib/tbd-draft"
 import { numberKeys } from "./numberKeys"
 import { Amount } from "./Amount"
 import styles from "./tbd.module.css"
@@ -18,7 +19,7 @@ const hints = [
 
 export function TbdLanding({ children }: { children: ReactNode }) {
   const router = useRouter()
-  const [idea, setIdea] = useState(emptyDraft)
+  const [idea, setIdea] = useState(emptyIdea)
   const [index, setIndex] = useState(0)
   const current = useRef(0)
   const [focused, setFocused] = useState(false)
@@ -42,22 +43,24 @@ export function TbdLanding({ children }: { children: ReactNode }) {
     const values = landingIdea(idea)
     if (values) {
       if (errors.minimum || errors.price) {
+        document.getElementById(errors.minimum ? "idea-minimum" : "idea-price")?.focus()
         setError(errors.minimum || errors.price || "")
         return
       }
       try {
         sessionStorage.setItem(ideaKey("landing"), JSON.stringify(values))
       } catch {
-        setError("Allow browser storage to carry your idea into the draft.")
+        document.getElementById("project")?.scrollIntoView()
+        setError("Allow browser storage to carry your idea into the campaign.")
         return
       }
     }
     router.push("/tbd/create")
   }
 
-  function input(field: typeof ideaFields[number], label: string, placeholder = "") {
+  function input(field: IdeaField, label: string, placeholder = "") {
     const numeric = field === "minimum" || field === "price"
-    return <input aria-label={label} value={idea[field]} autoComplete="off"
+    return <input id={"idea-" + field} aria-label={label} value={idea[field]} autoComplete="off"
       placeholder={idea.work || idea.purpose ? "" : placeholder}
       inputMode={numeric ? field === "price" ? "decimal" : "numeric" : "text"}
       maxLength={numeric ? field === "price" ? 26 : 7 : 180}
@@ -82,5 +85,6 @@ export function TbdLanding({ children }: { children: ReactNode }) {
       </div>
       {error && <p role="alert">{error}</p>}
     </form>
+    <HowItWorks estimate={idea} />
   </div>
 }
