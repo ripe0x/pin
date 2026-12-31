@@ -254,9 +254,6 @@ function MintForContract({
                   className="pnd-tool-field mt-1 w-full"
                 />
               </label>
-              <p className="text-xs text-gray-500">
-                Your browser sends the key directly to Pinata. PND doesn’t save it.
-              </p>
               <input
                 type="file"
                 onChange={(e) => setFile(e.target.files?.[0] ?? null)}
