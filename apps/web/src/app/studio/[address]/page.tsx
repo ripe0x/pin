@@ -7,7 +7,7 @@ import { getCachedTokenRefs } from "@/lib/artist-cache"
 import { sql } from "@/lib/db"
 import { getDisplayMedia } from "@/lib/display-media"
 import { shortAddress } from "@/lib/collection"
-import { sourcesFor } from "@/lib/work-sources"
+import { SOURCE_GROUPS, sourceGroup, sourcesFor, type SourceGroup } from "@/lib/work-sources"
 import { studioToolHref } from "@/lib/studio-tools"
 
 type Query = Record<string, string | string[] | undefined>
@@ -49,16 +49,16 @@ export default async function MyWork({ params, searchParams }: {
     )
   `.catch(() => null) : []
   const metadata = new Map(rows?.map(row => [row.contract + ":" + row.token_id, row]))
-  const sources = new Map<string, number>()
+  const sources = new Map<SourceGroup, number>()
   const works = refs.flatMap(ref => {
     if (contract && ref.contract.toLowerCase() !== contract) return []
     const id = ref.contract.toLowerCase() + ":" + ref.tokenId
     const record = metadata.get(id)
     const title = record?.name || ref.collectionName || "Token #" + ref.tokenId
     const files = sourcesFor(record)
-    const locations = new Set(files.map(f => f.source))
+    const locations = new Set(files.map(f => sourceGroup(f.source)))
     for (const host of locations) sources.set(host, (sources.get(host) ?? 0) + 1)
-    if (source && !locations.has(source)) return []
+    if (source && !locations.has(source as SourceGroup)) return []
     if (q && !title.toLowerCase().includes(q.toLowerCase()) && ref.tokenId !== q.replace(/^#/, "") &&
       !ref.contract.toLowerCase().includes(q.toLowerCase())) return []
     return [{ ...ref, id, files, title }]
@@ -90,10 +90,10 @@ export default async function MyWork({ params, searchParams }: {
             {contract && <input type="hidden" name="contract" value={contract} />}
             <input className="pnd-tool-field flex-1 basis-60" name="q" type="search" maxLength={128}
               aria-label="Search work" placeholder="Title, token ID or contract" defaultValue={q} />
-            <select className="pnd-tool-field max-w-full" name="source" aria-label="File source" defaultValue={source}>
-              <option value="">All file sources</option>
-              {[...sources].sort((a,b) => b[1] - a[1]).map(([name, count]) =>
-                <option key={name} value={name}>{name} ({count})</option>)}
+            <select className="pnd-tool-field max-w-full" name="source" aria-label="Where files are stored" defaultValue={source}>
+              <option value="">Files stored anywhere</option>
+              {SOURCE_GROUPS.filter(name => sources.has(name)).map(name =>
+                <option key={name} value={name}>{name} ({sources.get(name)!.toLocaleString("en-US")})</option>)}
             </select>
             <button type="submit" className="pnd-tool-action">Find</button>
             {(q || source || contract) && <Link className="underline" href={base}>Clear filters</Link>}
@@ -108,7 +108,7 @@ export default async function MyWork({ params, searchParams }: {
                   </div>
                   <h3 className="mt-3 font-medium group-hover:underline">{work.title}</h3>
                 </Link>
-                <details className="mt-1 text-sm text-gray-600">
+                {source && <details className="mt-1 text-sm text-gray-600">
                   <summary className="cursor-pointer py-1">File sources</summary>
                   <dl className="my-2">
                     {work.files.map(({label, source}) => (
@@ -118,7 +118,7 @@ export default async function MyWork({ params, searchParams }: {
                   <Link href={base + "?contract=" + work.contract} prefetch={false} className="underline">
                     Contract {shortAddress(work.contract)}
                   </Link>
-                </details>
+                </details>}
               </li>
             ))}
           </ul>

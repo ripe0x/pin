@@ -327,28 +327,16 @@ export function AuctionPanel({
               </p>
             )}
           </div>
-          <div className="text-right space-y-1">
-            <p className="text-[11px] font-mono uppercase tracking-wider text-gray-400">
-              {phase === "no-bids"
-                ? "Status"
-                : phase === "ended-unsettled" || phase === "settled"
-                ? "Status"
-                : "Ends in"}
-            </p>
-            <p className="text-sm font-mono tabular-nums leading-none">
-              {phase === "no-bids" ? (
-                <span className="text-gray-500">No bids yet</span>
-              ) : phase === "settled" ? (
-                <span className="text-emerald-600">
-                  {postWriteState === "cancelled" ? "Cancelled" : "Settled"}
-                </span>
-              ) : phase === "ended-unsettled" ? (
-                <span className="text-amber-600">Awaiting settlement</span>
-              ) : (
+          {phase === "live" && (
+            <div className="text-right space-y-1">
+              <p className="text-[11px] font-mono uppercase tracking-wider text-gray-400">
+                Ends in
+              </p>
+              <p className="text-sm font-mono tabular-nums leading-none">
                 <Countdown endTime={endTime} nowSec={nowSec} />
-              )}
-            </p>
-          </div>
+              </p>
+            </div>
+          )}
         </div>
 
         {phase === "ended-unsettled" ? (
@@ -834,7 +822,7 @@ function SettleSection({
       <TxSuccessBanner
         txHash={txHash}
         chainId={PREFERRED_CHAIN.id}
-        message="Auction settled. NFT transferred to the winner."
+        message="Auction settled."
         onDismiss={() => {
           reset()
           // Settle removed the auction; refresh now that the user has
@@ -877,8 +865,7 @@ function SettleSection({
   return (
     <div className="space-y-2">
       <p className="text-[11px] font-mono text-gray-500 leading-relaxed">
-        Auction has ended. Anyone can settle it to transfer the NFT to the
-        winning bidder and pay the seller.
+        Anyone can settle. The winner gets the work and the seller gets paid.
       </p>
       <button
         onClick={handleSettle}

@@ -214,15 +214,6 @@ export default async function CollectionTokenPage({ params }: { params: Params }
             View contract ↗
           </a>
         </div>
-        <p className="pt-2 text-sm text-gray-500 leading-relaxed">
-          The token stores its seed onchain. The collection’s renderer determines how it looks.
-        </p>
-        {hasWork && (
-          <p className="pt-1 text-sm text-gray-500 leading-relaxed">
-            Rendered live from the onchain seed. The static image is a
-            refreshable capture, not the artwork.
-          </p>
-        )}
       </section>
     </CollectionDetail>
   )

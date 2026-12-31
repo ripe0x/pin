@@ -165,11 +165,6 @@ async function CatalogManageBody({ address }: { address: Address }) {
       )}
 
       <CatalogOperatorEditable artist={address} />
-
-      <p className="text-xs text-gray-400 pt-4 border-t border-gray-100">
-        Adding a pointer means this address added it to its public
-        catalog. It does not prove authorship, ownership, or endorsement.
-      </p>
     </div>
   )
 }
