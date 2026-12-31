@@ -35,6 +35,7 @@ import { probeCidAvailability } from "./tasks/probe-cid-availability.ts"
 import { captureCollectionMedia } from "./tasks/capture-collection-media.ts"
 import { refreshWorksDirectory } from "./tasks/refresh-works-directory.ts"
 import { deriveTokenMedia } from "./tasks/derive-token-media.ts"
+import { warmPages } from "./tasks/warm-pages.ts"
 
 type TaskName =
   | "seed-known-artists"
@@ -56,6 +57,7 @@ type TaskName =
   | "capture-collection-media"
   | "derive-token-media"
   | "refresh-works-directory"
+  | "warm-pages"
 
 export type TaskResult = {
   rpcCalls?: number
@@ -100,6 +102,7 @@ const tasks: Task[] = [
   { name: "capture-collection-media", intervalMs: 10 * MIN, fn: captureCollectionMedia, dependsOnPonder: true },
   { name: "derive-token-media", intervalMs: MIN, fn: deriveTokenMedia, dependsOnPonder: true },
   { name: "refresh-works-directory", intervalMs: 5 * MIN, fn: refreshWorksDirectory, dependsOnPonder: true },
+  { name: "warm-pages", intervalMs: MIN, fn: warmPages },
 ]
 
 const runState = new Map<TaskName, { running: boolean; lastRun: Date | null }>()

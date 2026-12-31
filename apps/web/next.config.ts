@@ -58,6 +58,19 @@ const nextConfig: NextConfig = {
       : []
     return { beforeFiles }
   },
+  // These pages are the same for every visitor, so Netlify's CDN answers for
+  // them and the worker's warm-pages task keeps them fresh. Never add a page
+  // here that a wallet acts on. With the worker stopped, a copy is served for
+  // at most five minutes. Browsers still ask every time.
+  async headers() {
+    return ["/", "/works", "/artists", "/auctions"].map((source) => ({
+      source,
+      headers: [
+        { key: "Netlify-CDN-Cache-Control", value: "public, durable, max-age=60, stale-while-revalidate=240" },
+        { key: "Netlify-Cache-Tag", value: "auction-lists" },
+      ],
+    }))
+  },
   // No Next-level proxy to the worker — the web app calls it directly via fetch
   // from its own server-side code. `WORKER_URL` is set in the Railway environment.
   async redirects() {
