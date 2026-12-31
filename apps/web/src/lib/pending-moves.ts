@@ -83,7 +83,7 @@ export function clearMoves(owner: string, tokens: Token[], store = browserStore(
   writeMoves(owner, readMoves(owner, store).filter((m) => !gone.has(moveKey(m))), store)
 }
 
-/** Call when a run ends, so recovery appears after it and never during it. */
+/** Call when a run ends or a move is resolved, never in the middle of one. */
 export function announceMoves() {
   window.dispatchEvent(new Event(CHANGED))
 }

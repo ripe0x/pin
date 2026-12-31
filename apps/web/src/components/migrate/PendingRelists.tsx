@@ -1,23 +1,24 @@
 "use client"
 
-import { useCallback, useEffect, useRef, useState } from "react"
+import { useEffect, useState } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { formatEther, type Address } from "viem"
-import { useAccount, useConfig, usePublicClient } from "wagmi"
+import { useAccount, useConfig } from "wagmi"
 import { ApprovalNotice } from "@/components/auction/ApprovalNotice"
 import { useResolvedArtistHouse } from "@/components/auction/useResolvedArtistHouse"
-import { PREFERRED_CHAIN, formatWriteError } from "@/components/tx/tx-ui"
+import { formatWriteError } from "@/components/tx/tx-ui"
 import { approveHouse, createAuctions } from "@/lib/house-writes"
 import {
+  announceMoves,
   clearMoves,
   groupMoves,
   moveKey,
-  moveStatus,
   onMovesAnnounced,
-  readMoves,
-  type PendingMove,
 } from "@/lib/pending-moves"
+import { resolveListingMetadata, type SellerListingMeta } from "@/lib/seller-listings"
+import { RowThumb } from "./RowThumb"
+import { useUnlistedMoves } from "./useUnlistedMoves"
 
 /**
  * Works whose old listing was canceled and whose new one never landed.
@@ -32,37 +33,33 @@ export function PendingRelists({ artistAddress }: { artistAddress: string }) {
 function Inner({ artistAddress }: { artistAddress: string }) {
   const router = useRouter()
   const config = useConfig()
-  const client = usePublicClient({ chainId: PREFERRED_CHAIN.id })
   const { address } = useAccount()
-  const isOwner = address?.toLowerCase() === artistAddress.toLowerCase()
   const { houseAddress, version, refetch } = useResolvedArtistHouse(artistAddress)
 
-  const [moves, setMoves] = useState<PendingMove[]>([])
+  const moves = useUnlistedMoves(artistAddress)
+  const [meta, setMeta] = useState<Record<string, SellerListingMeta>>({})
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const run = useRef(0)
 
-  const check = useCallback(async () => {
-    if (!client || !isOwner) return
-    const current = ++run.current
-    const saved = readMoves(artistAddress)
-    const statuses = await Promise.all(saved.map((m) => moveStatus(client, artistAddress, m)))
-    if (run.current !== current) return
-    clearMoves(artistAddress, saved.filter((_, i) => statuses[i] === "settled"))
-    setMoves(saved.filter((_, i) => statuses[i] === "unlisted"))
-  }, [client, isOwner, artistAddress])
+  useEffect(
+    // The run that just ended may have deployed the house.
+    () => onMovesAnnounced(() => refetch()),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- refetch changes every render
+    [],
+  )
 
   useEffect(() => {
-    void check()
-    return onMovesAnnounced(() => {
-      // The run that just ended may have deployed the house.
-      refetch()
-      void check()
-    })
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- refetch changes every render
-  }, [check])
+    let stale = false
+    void resolveListingMetadata(
+      moves.map((m) => ({ id: moveKey(m), nftContract: m.contract, tokenId: m.tokenId })),
+      { onItem: (id, item) => !stale && setMeta((prev) => ({ ...prev, [id]: item })) },
+    )
+    return () => {
+      stale = true
+    }
+  }, [moves])
 
-  if (!isOwner || !address || !houseAddress || !version || moves.length === 0) return null
+  if (!address || !houseAddress || !version || moves.length === 0) return null
 
   async function list() {
     setBusy(true)
@@ -88,7 +85,7 @@ function Inner({ artistAddress }: { artistAddress: string }) {
     } catch (err) {
       setError(formatWriteError(err, "Listing"))
     }
-    await check()
+    announceMoves()
     setBusy(false)
   }
 
@@ -108,15 +105,23 @@ function Inner({ artistAddress }: { artistAddress: string }) {
             : "Their old listings were canceled, but the new ones weren’t created. The works are in your wallet."}
         </p>
       </div>
-      <ul className="space-y-1 text-sm">
-        {moves.map((m) => (
-          <li key={moveKey(m)}>
-            <Link prefetch={false} className="underline" href={`/${m.contract}/${m.tokenId}`}>
-              {m.contract.slice(0, 6)}…{m.contract.slice(-4)} #{m.tokenId}
-            </Link>{" "}
-            · {formatEther(BigInt(m.reserveWei))} ETH reserve
-          </li>
-        ))}
+      <ul className="space-y-3 text-sm">
+        {moves.map((m) => {
+          const item = meta[moveKey(m)]
+          return (
+            <li key={moveKey(m)} className="flex items-center gap-3">
+              <div className="h-12 w-12 shrink-0 overflow-hidden rounded bg-gray-100">
+                {item?.imageUrl && <RowThumb url={item.imageUrl} alt="" />}
+              </div>
+              <div className="min-w-0">
+                <Link prefetch={false} className="font-medium hover:underline" href={`/${m.contract}/${m.tokenId}`}>
+                  {item?.displayName ?? `#${m.tokenId}`}
+                </Link>
+                <p>{formatEther(BigInt(m.reserveWei))} ETH reserve</p>
+              </div>
+            </li>
+          )
+        })}
       </ul>
       <ApprovalNotice multiple />
       <div className="flex flex-wrap items-center gap-4">
@@ -129,7 +134,7 @@ function Inner({ artistAddress }: { artistAddress: string }) {
           disabled={busy}
           onClick={() => {
             clearMoves(artistAddress, moves)
-            setMoves([])
+            announceMoves()
           }}
         >
           Leave unlisted

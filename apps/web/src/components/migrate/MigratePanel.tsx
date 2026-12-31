@@ -40,7 +40,7 @@ import {
   MAINNET_CHAIN_ID,
   getAddressOrNull,
 } from "@pin/addresses"
-import { useThumbnailMedia } from "@/lib/use-thumbnail-media"
+import { RowThumb } from "./RowThumb"
 
 // Display names for the platform-section headers. New platforms slot in
 // here when their adapter starts surfacing cancellable listings.
@@ -145,7 +145,7 @@ type Row = {
 type LoadState =
   | { kind: "idle" }
   | { kind: "loading" }
-  | { kind: "loaded"; rows: Row[] }
+  | { kind: "loaded"; rows: Row[]; partial: boolean }
   | { kind: "error"; message: string }
 
 export function MigratePanel({ artistAddress }: { artistAddress: string }) {
@@ -238,7 +238,7 @@ function Inner({
     setLoad({ kind: "loading" })
     setMetaProgress(null)
     try {
-      const { auctions, buyNows } =
+      const { auctions, buyNows, partial } =
         await fetchSellerCancellableListings(artistAddress)
       if (loadGenRef.current !== gen) return
       const all: SellerListing[] = [...auctions, ...buyNows]
@@ -259,7 +259,7 @@ function Inner({
           durationSec: snapDuration(sourceDuration),
         }
       })
-      setLoad({ kind: "loaded", rows })
+      setLoad({ kind: "loaded", rows, partial })
       setSelected(new Set(rows.map((r) => r.id)))
       setRowState(new Map())
       if (all.length === 0) return
@@ -533,6 +533,17 @@ function Inner({
     )
   }
 
+  if (load.rows.length === 0) {
+    return load.partial ? (
+      <p className="text-sm text-gray-600">
+        Couldn’t load all your listings.{" "}
+        <button type="button" className="underline" onClick={() => void refresh()}>Try again</button>
+      </p>
+    ) : (
+      <p className="text-sm text-gray-600">No Foundation or SuperRare listings to move.</p>
+    )
+  }
+
   const pendingRows = load.rows.filter(
     (r) => rowState.get(r.id)?.step !== "done",
   )
@@ -719,35 +730,6 @@ function Inner({
  * media is a video (whole FND catalogs) as a muted <video> first-frame
  * still, instead of the broken-icon a plain <img> would show.
  */
-function RowThumb({ url, alt }: { url: string; alt: string }) {
-  const { kind, imgSrc, imgRef, onImgError, videoSrc, onVideoError } =
-    useThumbnailMedia(url, 160)
-  if (kind === "failed") return null
-  if (kind === "video") {
-    return (
-      <video
-        src={videoSrc}
-        className="h-full w-full object-cover"
-        muted
-        playsInline
-        preload="metadata"
-        onError={onVideoError}
-      />
-    )
-  }
-  return (
-    // eslint-disable-next-line @next/next/no-img-element
-    <img
-      ref={imgRef}
-      src={imgSrc}
-      alt={alt}
-      className="h-full w-full object-cover"
-      loading="lazy"
-      onError={onImgError}
-    />
-  )
-}
-
 /**
  * Per-row migrate UI: a "this → that" comparison showing what the seller
  * receives at the source platform vs on their Sovereign house. The

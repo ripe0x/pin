@@ -24,6 +24,7 @@ import {
 import { useBatchedCalls, type PreparedCall } from "@/lib/useBatchedCalls"
 import type { HouseUpgradeListing } from "@/lib/indexer-queries"
 import { studioToolHref } from "@/lib/studio-tools"
+import { useUnlistedMoves } from "./useUnlistedMoves"
 
 /**
  * V1 to V2 house upgrade, two phases:
@@ -89,6 +90,7 @@ function Panel({ artistAddress }: Props) {
   const publicClient = usePublicClient()
   const v1 = useArtistHouse(artistAddress)
   const v2 = useArtistHouseV2(artistAddress)
+  const unlisted = useUnlistedMoves(artistAddress)
   const phase1 = useBatchedCalls()
   const phase2 = useBatchedCalls()
 
@@ -371,6 +373,8 @@ function Panel({ artistAddress }: Props) {
   }
 
   if (!v1.houseAddress) return null
+  // Not ready yet: PendingRelists is asking the artist to finish listing.
+  if (upgraded && unlisted.length > 0) return null
 
   return (
     <Card title={upgraded ? "Your V2 auction house is ready" : "Upgrade your auction house"}>
