@@ -99,3 +99,13 @@ export function getMainnetTransport(): Transport {
     getMainnetRpcUrls().map((url) => http(url, { retryCount: 0 })),
   )
 }
+
+/**
+ * For log queries over the whole chain. The public providers cap the range
+ * (between 50 and 1,500 blocks) or require a key for archive reads, so asking
+ * them first only adds delay. Falls back to them when no key is configured.
+ */
+export function getArchiveTransport(): Transport {
+  const backstop = alchemyBackstopUrl()
+  return backstop ? http(backstop, { retryCount: 1, timeout: 15_000 }) : getMainnetTransport()
+}

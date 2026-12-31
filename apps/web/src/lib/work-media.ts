@@ -1,7 +1,7 @@
 import { ipfsToHttp } from "@pin/shared"
 import { inlineMediaUrl } from "./inline-media-url"
 
-const PLACEHOLDER = "https://placehold.co/1200x1500/F2F2F2/999999?text=Artwork"
+export const PLACEHOLDER = "https://placehold.co/1200x1500/F2F2F2/999999?text=Artwork"
 
 /**
  * Display URLs for one token's artwork.

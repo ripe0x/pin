@@ -2,7 +2,10 @@ import { revalidateTag } from "next/cache"
 import { NextRequest, NextResponse } from "next/server"
 import { timingSafeEqual } from "node:crypto"
 import { sql } from "@/lib/db"
+import { expireDisplay } from "@/lib/display-store"
+import { expireAuctionLists } from "@/lib/landing-auctions"
 import { pgCacheInvalidate } from "@/lib/pg-cache"
+import { workKey } from "@/lib/work-record"
 
 /**
  * Manually flush the artist gallery + enriched-page caches. Hit this after
@@ -147,13 +150,7 @@ async function handleRevalidation(req: NextRequest, authenticated: boolean) {
 
   revalidateTag("artist-refs")
   revalidateTag("artist-enriched")
-  revalidateTag("token-metadata")
-  revalidateTag("token-onchain-data")
-  revalidateTag("erc1155-stats")
-  revalidateTag("last-sale")
   revalidateTag("ens")
-  revalidateTag("landing-venue")
-  revalidateTag("landing-auctions")
 
   // Also flush the L2 (Postgres) entries that back the same data — without
   // this, a fresh render after a Refresh click would still hit stale rows
@@ -163,19 +160,17 @@ async function handleRevalidation(req: NextRequest, authenticated: boolean) {
   // affected caches to self-heal. Re-resolution is lazy, so the cost is
   // bounded (one ENSIdeas lookup per address as it's next requested).
   await Promise.all([
-    pgCacheInvalidate("token-onchain-data:"),
-    pgCacheInvalidate("erc1155-stats:"),
-    pgCacheInvalidate("token-metadata:"),
+    expireAuctionLists(),
+    ...(authenticated && contract && tokenId ? [expireDisplay(workKey(contract, tokenId))] : []),
     pgCacheInvalidate("active-auction-count:"),
     pgCacheInvalidate("seller-listings:"),
     pgCacheInvalidate("auction:"),
-    pgCacheInvalidate("last-sale:"),
     pgCacheInvalidate("ens:"),
   ])
 
   return NextResponse.json({
     ok: true,
-    revalidated: ["artist-refs", "artist-enriched", "token-metadata", "token-onchain-data", "erc1155-stats", "last-sale", "ens"],
+    revalidated: ["artist-refs", "artist-enriched", "auction-lists", "ens"],
     pgCacheCleared: true,
     requested_for: artist ?? null,
     tokenMetadataDeleted:

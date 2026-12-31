@@ -27,6 +27,7 @@
  * seen contract; only the trace range from last_block forward is
  * re-walked, which is cheap.
  */
+import { recordIndexedMetadata } from "@pin/token-metadata/store"
 import type { Sql } from "postgres"
 import { sql as workerSql } from "../db.ts"
 import { client as viemClient, traceClient } from "../rpc.ts"
@@ -571,23 +572,10 @@ async function tryAlchemyFastBackfill(args: {
                ${mintBlock.toString()}::bigint, 0, NOW())
             ON CONFLICT (contract, token_id) DO NOTHING
           `
-          // Persist metadata if present. Always write a row (even if all-null)
-          // so warm-metadata doesn't redundantly re-resolve.
-          await tx`
-            INSERT INTO token_metadata
-              (contract, token_id, name, description, image_url, animation_url, raw_uri, fetched_at)
-            VALUES
-              (${contract}, ${tokenId},
-               ${realName(nft.name, tokenId)}, ${nft.description ?? null},
-               ${imageUrl}, ${animationUrl}, ${nft.tokenUri ?? null}, NOW())
-            ON CONFLICT (contract, token_id) DO UPDATE SET
-              name = COALESCE(EXCLUDED.name, token_metadata.name),
-              description = COALESCE(EXCLUDED.description, token_metadata.description),
-              image_url = COALESCE(EXCLUDED.image_url, token_metadata.image_url),
-              animation_url = COALESCE(EXCLUDED.animation_url, token_metadata.animation_url),
-              raw_uri = COALESCE(EXCLUDED.raw_uri, token_metadata.raw_uri),
-              fetched_at = NOW()
-          `
+          await recordIndexedMetadata(tx, { contract, tokenId }, {
+            name: realName(nft.name, tokenId), description: nft.description,
+            image: imageUrl, animation_url: animationUrl, uri: nft.tokenUri,
+          })
           if (owner) {
             await tx`
               INSERT INTO token_owners
@@ -886,21 +874,10 @@ export async function indexReceivedMints({ sql, client, artist, received, head, 
         if (meta) {
           const imageUrl = meta.image?.cachedUrl ?? meta.image?.originalUrl ?? null
           const animationUrl = meta.animation?.cachedUrl ?? meta.animation?.originalUrl ?? null
-          await tx`
-            INSERT INTO token_metadata
-              (contract, token_id, name, description, image_url, animation_url, raw_uri, fetched_at)
-            VALUES
-              (${m.contract}, ${m.tokenId},
-               ${realName(meta.name, m.tokenId)}, ${meta.description ?? null},
-               ${imageUrl}, ${animationUrl}, ${meta.tokenUri ?? null}, NOW())
-            ON CONFLICT (contract, token_id) DO UPDATE SET
-              name = COALESCE(EXCLUDED.name, token_metadata.name),
-              description = COALESCE(EXCLUDED.description, token_metadata.description),
-              image_url = COALESCE(EXCLUDED.image_url, token_metadata.image_url),
-              animation_url = COALESCE(EXCLUDED.animation_url, token_metadata.animation_url),
-              raw_uri = COALESCE(EXCLUDED.raw_uri, token_metadata.raw_uri),
-              fetched_at = NOW()
-          `
+          await recordIndexedMetadata(tx, m, {
+            name: realName(meta.name, m.tokenId), description: meta.description,
+            image: imageUrl, animation_url: animationUrl, uri: meta.tokenUri,
+          })
         }
       })
       rowsWritten++

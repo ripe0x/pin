@@ -1,6 +1,7 @@
 import "server-only"
 import { createPublicClient, decodeFunctionResult, encodeFunctionData, http, type Address } from "viem"
 import { mainnet } from "viem/chains"
+import { contractDeclined } from "@pin/token-metadata/contract-error"
 import { pgCache, pgCacheHas } from "./pg-cache"
 
 /**
@@ -107,8 +108,8 @@ export async function isEscapeRenderer(renderer: string): Promise<boolean> {
     await read<boolean>(client, addr, abi, "tokenToFOCMode", [1n])
     await pgCache(yes, 86_400, async () => true)
     return true
-  } catch {
-    await pgCache(no, 300, async () => true)
+  } catch (error) {
+    if (contractDeclined(error)) await pgCache(no, 300, async () => true)
     return false
   }
 }

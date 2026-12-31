@@ -40,11 +40,14 @@ function classify(
 export function TokenMedia({
   imageUrl,
   animationUrl,
+  previewUrl,
   title,
   fit = "viewport",
 }: {
   imageUrl: string
   animationUrl?: string | null
+  /** PND's small stored copy: on screen while the original loads, and kept if it never does. */
+  previewUrl?: string | null
   title: string
   /**
    * "viewport" (default): size to intrinsic media, capped at 80vh — the
@@ -77,7 +80,12 @@ export function TokenMedia({
   const escalatedVideo = useIpfsGatewayFallback(renderUrl)
   // Poster is only used by the (non-escalated) video branch; computing it
   // unconditionally keeps hook order stable.
-  const poster = useIpfsGatewayFallback(imageUrl).src
+  const imagePoster = useIpfsGatewayFallback(imageUrl).src
+  const poster = previewUrl ?? (useAnimation ? imagePoster : undefined)
+  // Swap to the original once it has decoded. The preview is already the
+  // right picture, so a slow or dead gateway costs sharpness, not the work.
+  const [originalReady, setOriginalReady] = useState(false)
+  const showPreview = !!previewUrl && kind === "image" && !originalReady
 
   function handleImageError() {
     // Rotate to the next gateway first; only once every gateway has failed
@@ -91,6 +99,16 @@ export function TokenMedia({
   // would never run. Replay the missed error on mount.
   const imgRef = useRef<HTMLImageElement>(null)
   useEffect(() => {
+    if (!showPreview) return
+    const original = new Image()
+    original.onload = () => setOriginalReady(true)
+    original.onerror = handleImageError
+    original.src = media.src
+    return () => { original.onload = original.onerror = null }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [showPreview, media.src])
+  useEffect(() => {
+    if (showPreview) return
     const img = imgRef.current
     if (img?.complete && img.naturalWidth === 0) handleImageError()
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -101,7 +119,7 @@ export function TokenMedia({
     return (
       <video
         src={v.src}
-        poster={useAnimation ? poster : undefined}
+        poster={poster}
         className={fill ? "h-full w-full object-cover" : "max-h-[80vh] w-auto object-contain"}
         autoPlay
         loop
@@ -144,10 +162,11 @@ export function TokenMedia({
   return (
     <img
       ref={imgRef}
-      src={media.src}
+      src={showPreview ? previewUrl! : media.src}
+      fetchPriority="high"
       alt={title}
       className={fill ? "h-full w-full object-cover" : "max-h-[80vh] w-auto object-contain"}
-      onError={handleImageError}
+      onError={showPreview ? () => setOriginalReady(true) : handleImageError}
     />
   )
 }

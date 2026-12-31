@@ -182,6 +182,15 @@ async function pruneIterations(): Promise<void> {
   }
 }
 
+/**
+ * When each task first runs, in ms after startup, spread over five minutes.
+ * Intervals are measured from there, so tasks with the same interval stay
+ * apart for good instead of starting together every five minutes.
+ */
+export function startOffsets(count: number, spreadMs = 5 * MIN): number[] {
+  return Array.from({ length: count }, (_, i) => Math.round((i * spreadMs) / count))
+}
+
 async function runTask(task: Task): Promise<void> {
   const state = runState.get(task.name)
   if (state?.running) return
@@ -259,13 +268,13 @@ async function drainRefreshTokenQueue(): Promise<void> {
 export async function startScheduler(): Promise<void> {
   console.log(`[worker] starting scheduler with ${tasks.length} tasks`)
 
-  // Kick everything once on startup so we don't wait a full interval for
-  // the slow tasks. Stagger so we don't fan out concurrent RPC.
-  for (let i = 0; i < tasks.length; i++) {
-    const t = tasks[i]
-    setTimeout(() => void runTask(t), i * 500)
-    setInterval(() => void runTask(t), t.intervalMs)
-  }
+  const offsets = startOffsets(tasks.length)
+  tasks.forEach((task, i) => {
+    setTimeout(() => {
+      void runTask(task)
+      setInterval(() => void runTask(task), task.intervalMs)
+    }, offsets[i])
+  })
 
   // Refresh-artist + refresh-token queue workers — drain continuously.
   setInterval(() => void drainRefreshQueue(), 2_000)

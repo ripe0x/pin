@@ -76,6 +76,16 @@
     window_size = 180
     aggregate_by = ["ip", "domain"]
 
+# Each uncached lookup here can reach a paid archive node.
+[[redirects]]
+  from = "/api/history/*"
+  to = "/api/history/:splat"
+  status = 200
+  [redirects.rate_limit]
+    window_limit = 20
+    window_size = 60
+    aggregate_by = ["ip", "domain"]
+
 [[redirects]]
   from = "/api/media/request"
   to = "/api/media/request"

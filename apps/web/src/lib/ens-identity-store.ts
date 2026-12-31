@@ -144,5 +144,9 @@ export async function writeEnsIdentity(
       SET ens_name = EXCLUDED.ens_name,
           avatar_url = EXCLUDED.avatar_url,
           resolved_at = EXCLUDED.resolved_at
+      -- The works directory is rebuilt when this table changes.
+      WHERE (ens_identities.ens_name, ens_identities.avatar_url)
+        IS DISTINCT FROM (EXCLUDED.ens_name, EXCLUDED.avatar_url)
+        OR ens_identities.resolved_at < NOW() - INTERVAL '7 days'
   `.catch(() => {}))
 }

@@ -11,13 +11,18 @@ export async function cachedSurfaceRead<T>(
   ttl: number,
   read: () => Promise<T>,
   complete: () => boolean = () => true,
+  /** Allow an expired copy when the chain cannot be read, without what may have changed. */
+  outdated?: (value: T) => T,
 ): Promise<T> {
   const encoded = await pgCache(
     `${key}:wagmi-v1:${PND_CHAIN_ID}`,
     ttl,
     async () => serialize(await read()),
-    // An RPC failure can also look like a missing collection or token.
-    value => value !== "null" && complete(),
+    {
+      // A missing collection or token may only be missing so far.
+      shouldCache: value => value !== "null" && complete(),
+      staleOnError: outdated && (value => serialize(outdated(deserialize<T>(value)))),
+    },
   )
   return deserialize<T>(encoded)
 }

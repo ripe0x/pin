@@ -55,15 +55,33 @@ function isEnvelope<T>(v: unknown): v is Envelope<T> {
  */
 const FORK_MODE = process.env.NEXT_PUBLIC_USE_LOCAL_RPC === "1"
 
+type CacheOptions<T> = {
+  /** Return false to use a result once without storing it. */
+  shouldCache?: (value: T) => boolean
+  /**
+   * Reuse an expired entry when the fetcher throws. Only for history and other
+   * facts that stay true. A value that also holds prices, bids or owners needs
+   * the function form, to drop them.
+   */
+  staleOnError?: true | ((value: T) => T)
+}
+
+/**
+ * Read a value through the shared cache.
+ *
+ * The fetcher must throw when its source is unavailable. Everything it returns
+ * is stored as true for the whole TTL, and a `null` that meant "the provider
+ * timed out" becomes "this does not exist" for every visitor.
+ */
 // Register the whole operation before the first query. A background refresh
 // may outlive the response while connecting, reading, or fetching a miss.
 export function pgCache<T>(
   key: string,
   ttlSec: number,
   fetcher: () => Promise<T>,
-  shouldCache?: (value: T) => boolean,
+  options?: CacheOptions<T> | ((value: T) => boolean),
 ): Promise<T> {
-  const work = readThrough(key, ttlSec, fetcher, shouldCache)
+  const work = readThrough(key, ttlSec, fetcher, typeof options === "function" ? { shouldCache: options } : options ?? {})
   return sql && !FORK_MODE ? finishDatabaseWork(work) : work
 }
 
@@ -71,34 +89,38 @@ async function readThrough<T>(
   key: string,
   ttlSec: number,
   fetcher: () => Promise<T>,
-  shouldCache?: (value: T) => boolean,
+  { shouldCache, staleOnError }: CacheOptions<T>,
 ): Promise<T> {
   if (FORK_MODE || !sql) return fetcher()
 
-  // Read path: serve unexpired entries directly. We don't lock or
-  // single-flight here — if two sandboxes miss simultaneously, both fetch
-  // and one's INSERT is overwritten by the other's. The total upstream
-  // cost is at most 2× per TTL boundary, which is fine.
+  let expired: { value: T } | undefined
   try {
-    const rows = await sql<Array<{ value: unknown }>>`
-      SELECT value
+    const rows = await sql<Array<{ value: unknown; fresh: boolean }>>`
+      SELECT value, expires_at > NOW() AS fresh
       FROM cache_entries
-      WHERE key = ${key} AND expires_at > NOW()
+      WHERE key = ${key} AND (expires_at > NOW() OR ${!!staleOnError}::boolean)
       LIMIT 1
     `
     if (rows.length > 0) {
       const raw = rows[0].value
       // New format: {v: actual}. Old format: actual itself. Distinguish by
-      // shape — a single-key object with key "v" is the envelope.
-      return isEnvelope<T>(raw) ? raw.v : (raw as T)
+      // shape: a single-key object with key "v" is the envelope.
+      const value = isEnvelope<T>(raw) ? raw.v : (raw as T)
+      if (rows[0].fresh) return value
+      expired = { value }
     }
   } catch {
-    // DB transient failure — fall through to the fetcher. The L1 layer
-    // above will at least catch this within the current sandbox.
+    // The cache is unreachable. The fetcher can still answer.
     return fetcher()
   }
 
-  const value = await fetcher()
+  let value: T
+  try {
+    value = await fetcher()
+  } catch (error) {
+    if (expired) return typeof staleOnError === "function" ? staleOnError(expired.value) : expired.value
+    throw error
+  }
 
   if (!shouldCache || shouldCache(value)) await writeCacheEntry(key, value, ttlSec)
   return value

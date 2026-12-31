@@ -5,7 +5,7 @@ import { Suspense } from "react"
 import { notFound, redirect } from "next/navigation"
 import { isAddress, type Address } from "viem"
 import { resolveArtistParam } from "@/lib/artist-param"
-import { getArtistGalleryPage, getArtistProfile } from "@/lib/artist-queries"
+import { getArtistOverview } from "@/lib/artist-queries"
 import { getArtistFndAuctionMap, getArtistSovereignAuctionMap } from "@/lib/auctions"
 import { tokenKey } from "@/lib/artist-page"
 import { formatEther } from "viem"
@@ -13,15 +13,12 @@ import Link from "next/link"
 import { getSovereignHouseOf } from "@/lib/sovereign-house"
 import { getCachedTokenRefs } from "@/lib/artist-cache"
 import { isCrawler } from "@/lib/crawler"
-import { withSingleFlight } from "@/lib/single-flight"
 import { ArtistHeader } from "@/components/artist/ArtistHeader"
 import { ArtistGallery } from "@/components/artist/ArtistGallery"
 import { CatalogSection } from "@/components/artist/CatalogSection"
 import { sql } from "@/lib/db"
 import { editorialPage } from "@/lib/artist-presentation"
 import { Folio } from "@/components/artist-page/Folio"
-
-const INITIAL_PAGE_SIZE = 24
 
 type Params = Promise<{ address: string }>
 
@@ -42,15 +39,12 @@ export async function generateMetadata({ params }: { params: Params }): Promise<
   }
 
   try {
-    const [identity, refs] = await Promise.all([
-      getArtistProfile(address as Address),
-      getCachedTokenRefs(address),
-    ])
+    const { identity, firstPage } = await getArtistOverview(address)
     const name = identity.displayName
     return artistMetadata({
       id: address, name,
-      description: identity.bio || workCount(refs.length) + " by " + name,
-      empty: !refs.length,
+      description: identity.bio || workCount(firstPage.total) + " by " + name,
+      empty: !firstPage.total,
     })
   } catch {
     const name = shortAddress(address)
@@ -85,12 +79,7 @@ async function ArtistPageBody({ address }: { address: string }) {
   // Link previews need metadata only. Avoid loading the artist's full inventory for bots.
   if (await isCrawler()) return <ArtistCrawlerShell />
 
-  const [identity, firstPage] = await Promise.all([
-    getArtistProfile(address as Address),
-    withSingleFlight(`artist-gallery:${address.toLowerCase()}:0:${INITIAL_PAGE_SIZE}`, () =>
-      getArtistGalleryPage(address, 0, INITIAL_PAGE_SIZE),
-    ),
-  ])
+  const { identity, firstPage } = await getArtistOverview(address)
 
   return (
     <section className="pnd-records">
@@ -102,7 +91,9 @@ async function ArtistPageBody({ address }: { address: string }) {
         <ArtistGallery artistAddress={address} initialPage={firstPage} />
       </div>
       <div className="mt-12">
-        <CatalogSection address={address as Address} />
+        <Suspense fallback={null}>
+          <CatalogSection address={address as Address} />
+        </Suspense>
       </div>
     </section>
   )
@@ -112,10 +103,11 @@ async function ArtistPageBody({ address }: { address: string }) {
 // the artist's full index so collected pieces aren't presented as their work.
 async function ArtistAuctions({ address }: { address: string }) {
   const [refs, sovereign, foundation] = await Promise.all([
-    getCachedTokenRefs(address),
+    getCachedTokenRefs(address).catch(() => null),
     getArtistSovereignAuctionMap(address).catch(() => null),
     getArtistFndAuctionMap(address).catch(() => null),
   ])
+  if (!refs) return <p className="mt-10 text-sm" role="status">Current auctions did not load.</p>
   const lots = refs.flatMap((ref) => {
     const id = tokenKey(ref)
     const auction = sovereign?.[id] ?? foundation?.[id]

@@ -1,6 +1,7 @@
 import { FOUNDATION_NFT, MAINNET_CHAIN_ID } from "@pin/addresses"
-import { solitudeArtist, worksDirectorySql } from "@pin/shared"
-import { zeroAddress } from "viem"
+import {
+  artistCandidatesSql, artistsDirectorySql, newestWorks as newest, solitudeArtist, workTies as ties, worksDirectorySql,
+} from "@pin/shared"
 import { pageSize, type BrowseQuery, type Directory } from "./browse"
 import { INDEXER_SCHEMA as schema } from "./indexer-schema"
 
@@ -21,57 +22,16 @@ export type BrowseRow = {
 }
 
 const foundation = FOUNDATION_NFT[MAINNET_CHAIN_ID].toLowerCase()
-const { sources, live, hasPreview, works } = worksDirectorySql({ schema, foundation })
+const from = { schema, foundation }
+const { sources, live, works } = worksDirectorySql(from)
 
-// Wallet pages and directory covers must agree even when all we have
-// is historical mint data or stored media from an artist's collection.
-const artistCandidates = `
-  , candidates AS (
-    SELECT s.* FROM sources s JOIN participants r ON r.artist = s.artist
-    UNION ALL
-    SELECT m.contract, m.token_id, f.creator, f.platform, NULL, NULL, 4
-    FROM participants r JOIN factories f ON f.creator = r.artist
-    JOIN token_metadata m ON m.contract = f.collection
-    WHERE m.token_id ~ '^(0|[1-9][0-9]{0,77})$'
-      AND (m.image_url IS NOT NULL OR m.animation_url IS NOT NULL)
-  )`
-
-// Only artist-side PND actions qualify. The worker's known_artists view
-// also includes manual seeds and deployments on unrelated platforms.
-// House owners create listings, even when selling an approved owner's work.
-// Anyone can name a Surface owner, so require indexed owner confirmation.
-// Choose a live work before counting or paging. A collection deployment
-// alone and a listing of another artist's work provide no artist credit.
-const artists = `
-  , activity(artist, block) AS (
-    SELECT h.owner, greatest(h.created_at_block, a.created_at_block)
-    FROM ${schema}.pnd_houses h LEFT JOIN ${schema}.pnd_auctions a USING (house)
-    UNION ALL SELECT artist, block_number FROM ${schema}.catalog_contracts
-    UNION ALL SELECT artist, block_number FROM ${schema}.catalog_tokens
-    UNION ALL SELECT artist, block_number FROM ${schema}.catalog_ranges
-    UNION ALL SELECT artist, created_at_block FROM surface WHERE owner_confirmed IS TRUE
-  ), participants AS (
-    SELECT artist, max(block) AS last_action FROM activity
-    WHERE artist IS NOT NULL AND artist <> '${zeroAddress}'
-    GROUP BY artist
-  )
-  ${artistCandidates}, directory AS (
-    SELECT DISTINCT ON (artist) artist, p.last_action,
-           max(s.block) OVER (PARTITION BY artist) AS latest,
-           contract, token_id, platform,
-           coalesce(nullif(m.name, ''), c.name || ' #' || token_id) AS title
-    FROM candidates s JOIN participants p USING (artist)
-    LEFT JOIN token_metadata m USING (contract, token_id)
-    LEFT JOIN ${schema}.collections c ON c.collection = s.contract
-    WHERE ($1 = 'all' OR s.platform = $1) AND ${live}
-    ORDER BY artist, ${hasPreview} DESC, s.block DESC NULLS LAST, contract, token_id
-  )`
+const artists = artistsDirectorySql(from, "SELECT $1::text WHERE $1 = 'all' OR s.platform = $1")
 
 // $1 is a lowercase wallet. Inline this single row even though both branches
 // reference it. Otherwise Postgres joins the entire mint history to one
 // wallet and can hash all of token_metadata before discarding unrelated rows.
 export const storedArtistTokensSql = `${sources}, participants AS NOT MATERIALIZED (SELECT $1::text AS artist)
-  ${artistCandidates}
+  ${artistCandidatesSql}
   SELECT DISTINCT ON (contract, token_id) contract, token_id,
          CASE s.platform
            WHEN 'foundation' THEN CASE WHEN contract = '${foundation}' THEN 'fnd-shared' ELSE 'fnd-collection' END
@@ -101,8 +61,6 @@ const auctions = `
     ORDER BY end_time, id LIMIT 1
   ) a ON true`
 
-const ties = 'contract COLLATE "C", length(token_id), token_id COLLATE "C"'
-const newest = "block DESC NULLS LAST, position DESC, " + ties
 const recentPreview = "preview DESC, " + newest
 
 function ordering(kind: Directory, sort: string) {
@@ -144,30 +102,52 @@ export function browseStatement(kind: Directory, query: BrowseQuery) {
   return { text, values: [query.platform, query.q, pageSize, (query.page - 1) * pageSize, solitudeArtist.name] }
 }
 
-// Read the worker's stored copy of the directory (migration 033). Same rows,
-// order and matching rules as browseStatement("works"), without rebuilding
-// the whole directory for each search. Auctions still join live.
-export function directoryStatement(query: BrowseQuery) {
+// Read the worker's stored directories (migrations 033, 035). Same rows, order
+// and matching rules as browseStatement, without rebuilding either for each
+// visit. Auctions still join live.
+export function directoryStatement(kind: Directory, query: BrowseQuery) {
   const values: (string | number)[] = [pageSize, (query.page - 1) * pageSize]
   const bind = (value: string) => "$" + values.push(value)
+  // Escape LIKE wildcards so % and _ in a search stay literal.
+  const contains = (term: string) => bind("%" + term.toLowerCase().replace(/[\\%_]/g, "\\$&") + "%")
+  const order = ordering(kind, query.sort)
+
+  if (kind === "artists") {
+    const where = [`filter = ${bind(query.platform)}`]
+    if (query.q) {
+      const term = contains(query.q)
+      where.push(`(lower(display_name) LIKE ${term} OR artist LIKE ${term})`)
+    }
+    // A few hundred rows per filter, so counting them here is free.
+    const text = `WITH results AS (
+      SELECT *, count(*) OVER ()::int AS total FROM artists_directory
+      WHERE ${where.join(" AND ")} ORDER BY ${order} LIMIT $1 OFFSET $2
+    )
+    SELECT r.*, ${media} ${results} ORDER BY ${order}`
+    return { text, values }
+  }
+
   const where: string[] = []
   if (query.platform !== "all") where.push(`platform = ${bind(query.platform)}`)
+  let total = "count(*) OVER ()::int"
+  let turn = `row_number() OVER (PARTITION BY coalesce(artist, contract) COLLATE "C" ORDER BY ${recentPreview})`
   if (query.q) {
-    // Escape LIKE wildcards so % and _ in a search stay literal.
-    const term = bind("%" + query.q.toLowerCase().replace(/[\\%_]/g, "\\$&") + "%")
+    const term = contains(query.q)
     where.push(`(search LIKE ${term} OR token_id = ${bind(query.q.replace(/^#/, ""))})`)
+  } else {
+    // Counting and ranking the whole directory is most of the work of showing
+    // one page of it. The worker already did both.
+    total = `(SELECT (totals->>${bind(query.platform)}::text)::int FROM works_directory_state)`
+    turn = query.platform === "all" ? "artist_turn" : "platform_turn"
   }
-  const rank = query.sort === "artists"
-    ? `, row_number() OVER (PARTITION BY coalesce(artist, contract) COLLATE "C" ORDER BY ${recentPreview}) AS artist_turn`
-    : ""
-  const text = `WITH counted AS (
-    SELECT contract, token_id, artist, display_name, platform, block, position, title, preview,
-           count(*) OVER ()::int AS total${rank}
-    FROM works_directory ${where.length ? "WHERE " + where.join(" AND ") : ""}
-  ), results AS (
-    SELECT * FROM counted ORDER BY ${ordering("works", query.sort)} LIMIT $1 OFFSET $2
+  const text = `WITH results AS (
+    SELECT * FROM (
+      SELECT contract, token_id, artist, display_name, platform, block, position, title, preview,
+             ${query.q ? `${total} AS total, ` : ""}${turn} AS artist_turn
+      FROM works_directory ${where.length ? "WHERE " + where.join(" AND ") : ""}
+    ) found ORDER BY ${order} LIMIT $1 OFFSET $2
   )
-  ${auctions}
-  ORDER BY ${ordering("works", query.sort)}`
+  ${query.q ? auctions : auctions.replace("SELECT r.*", `SELECT r.*, ${total} AS total`)}
+  ORDER BY ${order}`
   return { text, values }
 }

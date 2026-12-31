@@ -1,26 +1,11 @@
 import "server-only"
-import { finishDatabaseWork, sql } from "./db"
+import { sql } from "./db"
 
 /**
- * Persistent token metadata index. See `db/migrations/015_token_metadata.sql`
- * for the schema rationale. Replaces the `pgCache("token-metadata:...", 1h)`
- * pattern: instead of expiring every hour, rows live forever once written.
- *
- * Read API:
- *   readTokenMetadata(contract, tokenId): returns the stored row, or null
- *   if never fetched. A row with all metadata fields null means "we tried,
- *   nothing useful was returned" — caller should treat as resolved-empty,
- *   NOT trigger a re-fetch.
- *
- * Write API:
- *   writeTokenMetadata(contract, tokenId, partial): upserts. Updates
- *   fetched_at to NOW() so the optional refresh sweep has a fresh anchor.
- *
- * When DATABASE_URL is unset, both functions no-op (read returns null,
- * write swallows). Caller falls through to live resolution. Same kill
- * switch behavior as `pgCache`.
+ * Point read of the stored metadata row. Writes go through
+ * `@pin/token-metadata/store`. Returns null when the token has never been
+ * looked up, and when the database is unavailable.
  */
-
 export type StoredTokenMetadata = {
   name: string | null
   description: string | null
@@ -64,43 +49,4 @@ export async function readTokenMetadata(
   } catch {
     return null
   }
-}
-
-export type WriteTokenMetadataInput = {
-  name?: string | null
-  description?: string | null
-  imageUrl?: string | null
-  animationUrl?: string | null
-  rawUri?: string | null
-}
-
-export function writeTokenMetadata(
-  contract: string,
-  tokenId: string,
-  input: WriteTokenMetadataInput,
-): void {
-  if (!sql) return
-  // Fire-and-forget: an upstream fetch already cost the user the wait;
-  // don't add Postgres write latency on top. If the write fails the next
-  // read will simply re-resolve.
-  void finishDatabaseWork(sql`
-    INSERT INTO token_metadata (contract, token_id, name, description, image_url, animation_url, raw_uri, fetched_at)
-    VALUES (
-      ${contract.toLowerCase()},
-      ${tokenId},
-      ${input.name ?? null},
-      ${input.description ?? null},
-      ${input.imageUrl ?? null},
-      ${input.animationUrl ?? null},
-      ${input.rawUri ?? null},
-      NOW()
-    )
-    ON CONFLICT (contract, token_id) DO UPDATE
-      SET name = EXCLUDED.name,
-          description = EXCLUDED.description,
-          image_url = EXCLUDED.image_url,
-          animation_url = EXCLUDED.animation_url,
-          raw_uri = EXCLUDED.raw_uri,
-          fetched_at = EXCLUDED.fetched_at
-  `.catch(() => {}))
 }

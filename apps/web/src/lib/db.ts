@@ -1,6 +1,7 @@
 import "server-only"
 import postgres from "postgres"
 import { after } from "next/server"
+import { deadline } from "./deadline"
 
 /**
  * Single shared Postgres client for the web app.
@@ -53,8 +54,17 @@ function makeClient(): ReturnType<typeof postgres> | null {
     max: IS_SERVERLESS ? 3 : 10,
     idle_timeout: IS_SERVERLESS ? 20 : 30,
     connect_timeout: IS_SERVERLESS ? 4 : 10,
-    prepare: false,
+    // Without a named statement, postgres.js sends every parameterized query
+    // in two trips (Describe, then Bind) and the server's statement_timeout
+    // keeps running in between. Named statements need the second trip only
+    // the first time a connection runs them. `sql.unsafe` opts in per call.
+    // This connects to Postgres directly: a transaction pooler would need
+    // this off.
+    prepare: true,
     connection: {
+      // Plan for the actual values, so one large wallet's plan is never
+      // reused for a small one.
+      plan_cache_mode: "force_custom_plan",
       application_name: process.env.PND_DB_CLIENT || "pnd-web/local",
       statement_timeout: IS_SERVERLESS ? 4000 : 10000,
       // Compiling the Artists directory alone took ~1.8s of the 4s budget.
@@ -100,3 +110,10 @@ export function finishDatabaseWork<T>(work: Promise<T>): Promise<T> {
   }
   return work
 }
+
+/**
+ * Give up waiting after `ms` without abandoning the work: it finishes in the
+ * request's background lifetime, so a cache or repair it feeds still lands.
+ */
+export const within = <T>(work: Promise<T>, ms: number): Promise<T> =>
+  deadline(work, ms, (late) => void finishDatabaseWork(late))

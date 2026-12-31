@@ -1,5 +1,6 @@
 import Link from "next/link"
 import type { Address } from "viem"
+import { within } from "@/lib/db"
 import { getCachedCatalog } from "@/lib/catalog-cache"
 import { getContractThumbnails } from "@/lib/catalog-thumbs"
 import { CatalogContractsSection } from "@/components/catalog/CatalogContractsSection"
@@ -21,7 +22,9 @@ export async function CatalogSection({
 }: {
   address: Address
 }) {
-  const record = await getCachedCatalog(address.toLowerCase())
+  // One section of the artist page: leave it out if it cannot load.
+  const record = await within(getCachedCatalog(address.toLowerCase()), 5_000).catch(() => null)
+  if (!record) return null
   const empty =
     record.contracts.length === 0 &&
     record.tokens.length === 0 &&
@@ -34,7 +37,7 @@ export async function CatalogSection({
       ...record.tokenRanges.map((r) => r.contractAddress),
     ]),
   )
-  const thumbnails = await getContractThumbnails(contractAddressesForThumbs)
+  const thumbnails = await getContractThumbnails(contractAddressesForThumbs).catch(() => ({}))
 
   return (
     <section className="space-y-6">

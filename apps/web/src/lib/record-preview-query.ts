@@ -1,8 +1,11 @@
 import { zeroAddress } from "viem"
 import { INDEXER_SCHEMA as schema } from "./indexer-schema"
+import { storedCreatorSql } from "./work-record-query"
 
 // Match the directory's live records without loading the directory. The Ponder
-// mirrors share a contract-token primary key. A trade proves existence only.
+// mirrors share a contract-token primary key. A trade proves existence only, and
+// so does a contract's deployer: `creator` decides whether the token is real,
+// `artist` is who to credit.
 export const storedArtworkSql = `
   WITH artwork AS (
     SELECT m.contract IS NOT NULL OR o.contract IS NOT NULL OR p.id IS NOT NULL OR c.id IS NOT NULL AS known,
@@ -24,7 +27,13 @@ export const storedArtworkSql = `
       AND c.burned IS NOT TRUE AND o.owner IS DISTINCT FROM '${zeroAddress}'
       AND p.owner IS DISTINCT FROM '${zeroAddress}'
   )
-  SELECT * FROM artwork WHERE known OR creator IS NOT NULL
+  SELECT artwork.*, credit.artist, e.ens_name FROM artwork
+  CROSS JOIN LATERAL (
+    SELECT ${storedCreatorSql("ref")} AS artist
+    FROM (VALUES ($1::text, $2::text, $1::text || '-' || $2::text)) ref(contract, token_id, key)
+  ) credit
+  LEFT JOIN ens_identities e ON e.address = credit.artist
+  WHERE known OR creator IS NOT NULL
     OR EXISTS (SELECT 1 FROM ${schema}.pnd_auctions WHERE token_contract = $1 AND token_id = $2::text::numeric)
     OR EXISTS (SELECT 1 FROM ${schema}.fnd_auctions WHERE nft_contract = $1 AND token_id = $2::text::numeric)
     OR EXISTS (SELECT 1 FROM ${schema}.fnd_buy_nows WHERE id = $1::text || '-' || $2::text)

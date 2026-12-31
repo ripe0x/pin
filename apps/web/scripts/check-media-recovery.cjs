@@ -71,14 +71,18 @@ test("artwork recovery on a populated index", async t => {
 
   await t.test("open and settled lots retain original artwork", async () => {
     fail = /token_media_delivery|FROM token_metadata\s+WHERE/i
-    const shelf = await getAuctionShelf()
-    const open = await getOpenAuctions()
+    const { cards: shelf } = await getAuctionShelf()
+    const { cards: open } = await getOpenAuctions()
     const settled = await getRecentSettledAuctions()
     fail = undefined
     for (const cards of [shelf, open]) {
-      assert.ok(cards.length && cards.some(c => c.title && c.imageUrl))
-      for (const c of cards.filter(c => /^https?:|^ipfs:/.test(c.imageUrl))) {
-        assert.notEqual(c.artwork.kind, "none")
+      assert.ok(cards.length && cards.some(c => c.title && c.artwork.kind !== "none"))
+      const originals = await db`SELECT contract, token_id FROM token_metadata
+        WHERE NOT burned AND image_url ~ '^(https?|ipfs):' AND (contract, token_id) IN (SELECT * FROM unnest(
+          ${cards.map(c => c.tokenContract.toLowerCase())}::text[], ${cards.map(c => c.tokenId)}::text[]))`
+      for (const r of originals) {
+        const card = cards.find(c => c.tokenContract.toLowerCase() === r.contract && c.tokenId === r.token_id)
+        assert.notEqual(card.artwork.kind, "none")
       }
     }
     assert.ok(settled?.length)

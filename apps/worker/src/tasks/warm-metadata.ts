@@ -1,33 +1,23 @@
 /**
- * Resolve tokenURI + IPFS for newly-discovered tokens. Ports the loop
- * body from apps/metadata-warmer/src/index.ts (folded into worker).
- *
- * Re-resolve policy: a row is "successfully fetched" iff it carries actual
- * content (any of name/description/image_url/animation_url). A content-less
- * row is a failed fetch — a brand-new mint that hadn't propagated yet, or a
- * gateway error/garbage 200 (which the resolver may have stamped with a
- * bogus `raw_uri`) — so we retry it, starting at RETRY_AFTER (default 5 min)
- * and doubling per consecutive empty fetch (`fetch_attempts`) up to 7 days, so
- * a new mint resolves within minutes while a token that never resolves (no
- * contract code, tokenURI reverts) costs ~1 fetch a week. Rows with content are final and never re-fetched,
- * so good metadata is fetched exactly once. (We deliberately do NOT trust
- * `raw_uri` as the success signal — it gets set on non-metadata responses.)
+ * Resolve tokenURI + metadata for newly discovered tokens, and look again at
+ * tokens that gave no answer. `@pin/token-metadata/store` owns the rules for
+ * what an answer may change and when a blank token is due again.
  */
 import { sql } from "../db.ts"
 import { client } from "../rpc.ts"
 import { resolveTokenMetadataWithState } from "@pin/token-metadata"
+import { dueMetadataSql, metadataOutcome, recordMetadata, type MetadataOutcome } from "@pin/token-metadata/store"
 import type { TaskResult } from "../scheduler.ts"
 import { INDEXER_SCHEMA } from "../indexer-schema.ts"
 
 const BATCH_SIZE = Number(process.env.WARMER_BATCH_SIZE ?? "50")
 const CONCURRENCY = Number(process.env.WARMER_CONCURRENCY ?? "4")
-const RETRY_AFTER = process.env.WARMER_RETRY_AFTER ?? "5 minutes"
 
 type Candidate = { contract: string; tokenId: string }
 
-async function findCandidates(): Promise<Candidate[]> {
-  // Tokens we've discovered that don't yet have a metadata row (or
-  // have a stale all-null row).
+export async function findCandidates(): Promise<Candidate[]> {
+  // Tokens we've discovered that have no metadata row, or a blank one that
+  // is due for another look.
   //
   // Spend gate: every candidate's creator must be in known_artists.
   // Without this gate the task would warm metadata for all 50K+ SR V2
@@ -71,7 +61,7 @@ async function findCandidates(): Promise<Candidate[]> {
          SELECT lower(cm.collection) AS contract, gs.token_id::text
            FROM ${INDEXER_SCHEMA}.collection_mints cm
            JOIN ${INDEXER_SCHEMA}.collections c ON c.collection = cm.collection
-           JOIN known_artists k ON k.address = lower(c.owner)
+           JOIN known k ON k.address = lower(c.owner)
            CROSS JOIN LATERAL generate_series(
              cm.first_token_id::bigint,
              cm.first_token_id::bigint + cm.quantity::bigint - 1
@@ -79,27 +69,27 @@ async function findCandidates(): Promise<Candidate[]> {
     : ""
 
   const cte = ponderReady
-    ? `WITH discovered AS (
+    ? `WITH known AS MATERIALIZED (SELECT address FROM known_artists), discovered AS (
          -- FND shared-1/1 mints: only for creators in known_artists.
          SELECT lower(t.contract) AS contract, t.token_id::text AS token_id
            FROM ${INDEXER_SCHEMA}.fnd_artist_tokens t
-           JOIN known_artists k ON k.address = lower(t.creator)
+           JOIN known k ON k.address = lower(t.creator)
          UNION
          -- SR V2 shared-1/1 mints: only for creators in known_artists.
          SELECT lower(t.contract), t.token_id::text
            FROM ${INDEXER_SCHEMA}.srv2_artist_tokens t
-           JOIN known_artists k ON k.address = lower(t.creator)
+           JOIN known k ON k.address = lower(t.creator)
          UNION
          -- Worker-owned artist_tokens: already gated at scanner level
          -- but JOIN defensively in case a row pre-dates a gate change.
          SELECT lower(t.contract), t.token_id
            FROM artist_tokens t
-           JOIN known_artists k ON k.address = t.artist${surfaceBranch}
+           JOIN known k ON k.address = t.artist${surfaceBranch}
        )`
-    : `WITH discovered AS (
+    : `WITH known AS MATERIALIZED (SELECT address FROM known_artists), discovered AS (
          SELECT lower(t.contract) AS contract, t.token_id
            FROM artist_tokens t
-           JOIN known_artists k ON k.address = t.artist
+           JOIN known k ON k.address = t.artist
        )`
 
   // Quote alias as "tokenId" so postgres.js doesn't lowercase the
@@ -111,61 +101,23 @@ async function findCandidates(): Promise<Candidate[]> {
      FROM discovered d
      LEFT JOIN token_metadata m
        ON m.contract = d.contract AND m.token_id = d.token_id
-     WHERE m.contract IS NULL
-        OR (
-          m.name IS NULL AND m.description IS NULL
-          AND m.image_url IS NULL AND m.animation_url IS NULL
-          -- Burned/nonexistent is permanent — never re-attempt it.
-          AND NOT m.burned
-          -- Backoff doubles per consecutive empty fetch, capped at 7 days.
-          AND m.fetched_at < NOW() - LEAST(
-            INTERVAL '${RETRY_AFTER.replace(/'/g, "''")}' * power(2, LEAST(m.fetch_attempts, 20)),
-            INTERVAL '7 days')
-        )
+     WHERE m.contract IS NULL OR ${dueMetadataSql}
+     -- New tokens first, then the longest overdue.
+     ORDER BY m.contract IS NOT NULL, m.next_attempt_at NULLS FIRST, d.contract, d.token_id
      LIMIT ${BATCH_SIZE}`,
   )) as Array<Candidate>
   return rows
 }
 
-async function processOne(c: Candidate): Promise<"resolved" | "empty"> {
-  try {
-    const { metadata: meta, exists } = await resolveTokenMetadataWithState(
-      client,
-      c.contract,
-      c.tokenId,
-    )
-    // exists === false is a definitive burn; null is indeterminate (leave the
-    // flag at its default false so we don't hide a token we couldn't confirm).
-    const burned = exists === false
-    const hasContent = Boolean(meta && (meta.name || meta.description || meta.image || meta.animation_url))
-    const attempts = hasContent ? 0 : 1
-    await sql`
-      INSERT INTO token_metadata
-        (contract, token_id, name, description, image_url, animation_url, raw_uri, burned, fetched_at, fetch_attempts)
-      VALUES
-        (${c.contract}, ${c.tokenId},
-         ${meta?.name ?? null}, ${meta?.description ?? null},
-         ${meta?.image ?? null}, ${meta?.animation_url ?? null},
-         ${meta?.uri ?? null}, ${burned}, NOW(), ${attempts})
-      ON CONFLICT (contract, token_id) DO UPDATE SET
-        name = EXCLUDED.name, description = EXCLUDED.description,
-        image_url = EXCLUDED.image_url, animation_url = EXCLUDED.animation_url,
-        raw_uri = EXCLUDED.raw_uri, burned = EXCLUDED.burned, fetched_at = NOW(),
-        fetch_attempts = CASE WHEN ${hasContent} THEN 0 ELSE token_metadata.fetch_attempts + 1 END
-    `
-    return hasContent ? "resolved" : "empty"
-  } catch (err) {
-    console.error(`[warm-metadata] ${c.contract}/${c.tokenId}:`, err)
-    // Write the empty sentinel so we don't retry on every tick.
-    await sql`
-      INSERT INTO token_metadata
-        (contract, token_id, name, description, image_url, animation_url, raw_uri, fetched_at, fetch_attempts)
-      VALUES (${c.contract}, ${c.tokenId}, NULL, NULL, NULL, NULL, NULL, NOW(), 1)
-      ON CONFLICT (contract, token_id) DO UPDATE SET
-        fetched_at = NOW(), fetch_attempts = token_metadata.fetch_attempts + 1
-    `.catch(() => {})
-    return "empty"
-  }
+async function processOne(c: Candidate): Promise<void> {
+  const startedAt = new Date()
+  const outcome = await resolveTokenMetadataWithState(client, c.contract, c.tokenId)
+    .then(metadataOutcome)
+    .catch((err: Error): MetadataOutcome => {
+      console.error(`[warm-metadata] ${c.contract}/${c.tokenId}:`, err)
+      return { kind: "nothing", reason: err.message.slice(0, 300) }
+    })
+  await recordMetadata(sql, c, outcome, { startedAt, scheduled: true })
 }
 
 export async function warmMetadata(): Promise<TaskResult> {
@@ -178,9 +130,13 @@ export async function warmMetadata(): Promise<TaskResult> {
   // Bounded concurrency. IPFS gateways throttle above ~5.
   for (let i = 0; i < candidates.length; i += CONCURRENCY) {
     const slice = candidates.slice(i, i + CONCURRENCY)
-    const results = await Promise.all(slice.map(processOne))
+    // One token's database error must not stop the rest of the batch.
+    const results = await Promise.allSettled(slice.map(processOne))
     rpcCalls += slice.length * 2 // rough: tokenURI + IPFS fetch
-    rowsWritten += results.length
+    for (const [j, result] of results.entries()) {
+      if (result.status === "fulfilled") rowsWritten++
+      else console.error(`[warm-metadata] ${slice[j].contract}/${slice[j].tokenId}:`, result.reason)
+    }
   }
 
   return { scopeCount: candidates.length, rpcCalls, rowsWritten }

@@ -13,13 +13,21 @@ import { Logo } from "@/components/Logo"
 import { editorialPage } from "@/lib/artist-presentation"
 import { shortAddress } from "@/lib/collection"
 import { sql } from "@/lib/db"
+import { display } from "@/lib/display-store"
 import { readEnsIdentity } from "@/lib/ens-identity-store"
 
 const background = "#181916"
 const editorialThumbnails = new Map(Object.entries(thumbnails))
 const anton = editorialPage("anton-dubrovin")
 const hero = SITE_URL + "/homage/article/01_hero_grid.gif"
-type Card = { name: string; covers: string[]; pending?: boolean }
+type Card = {
+  name: string
+  covers: string[]
+  /** Thumbnails are being made: worth another look soon. */
+  pending?: boolean
+  /** The database did not answer, so this card says nothing about the artist. */
+  unavailable?: boolean
+}
 
 async function profile(id: string): Promise<Card> {
   if (id === directory.id) {
@@ -32,16 +40,22 @@ async function profile(id: string): Promise<Card> {
     }
   }
 
+  // Link previews are fetched once and kept by other sites for days, so give
+  // the last good selection before giving none.
   const [identity, result] = await Promise.all([
     withTimeout(() => readEnsIdentity(id), 2000),
-    withTimeout(() => coversFor(id), 2000),
+    display(`artist-covers:${id}`, () => coversFor(id), {
+      freshMs: 5 * 60_000, staleMs: 24 * 60 * 60_000, waitMs: 2_000,
+      keep: ({ covers, pending }) => covers.length > 0 && !pending,
+    }).catch(() => null),
   ])
   const name = identity?.ensName || shortAddress(id)
-  return { name, covers: result?.covers ?? [], pending: result?.pending }
+  if (!result) return { name, covers: [], unavailable: true }
+  return { name, covers: result.value.covers, pending: result.value.pending }
 }
 
 async function coversFor(id: string) {
-  if (!sql) return
+  if (!sql) throw new Error("No database")
   const rows = await sql.unsafe<CardWork[]>(`
     WITH refs AS (
       ${storedArtistTokensSql}
@@ -135,7 +149,11 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
   const art = images.filter(image => image !== undefined)
   const grid = await gallery(art)
   const panel = cardWidth - grid.width
-  const complete = !card.pending && art.length > 0 && art.length === card.covers.length
+  const missingArt = art.length < card.covers.length
+  const complete = !card.pending && art.length > 0 && !missingArt
+  // A card made during an outage must not become the artist's card for
+  // everyone after it.
+  const temporary = card.unavailable || missingArt
   const name = Array.from(card.name).slice(0, 54).join("")
   const base = name.length > 27 ? 42 : name.length > 15 ? 56 : name.length > 10 ? 68 : 88
   const size = Math.max(38, Math.round(base * Math.min(1, (panel - 96) / 470)))
@@ -162,9 +180,10 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
     {
       width: cardWidth, height: cardHeight,
       headers: {
-        "Cache-Control": complete ? "public, max-age=300, s-maxage=86400" : "public, max-age=60, s-maxage=600",
-        "Netlify-CDN-Cache-Control": complete
-          ? "public, durable, s-maxage=86400, stale-while-revalidate=3600"
+        "Cache-Control": temporary ? "no-store"
+          : complete ? "public, max-age=300, s-maxage=86400" : "public, max-age=60, s-maxage=600",
+        "Netlify-CDN-Cache-Control": temporary ? "no-store"
+          : complete ? "public, durable, s-maxage=86400, stale-while-revalidate=3600"
           : "public, durable, s-maxage=600",
         "Netlify-Vary": "query=v",
       },
