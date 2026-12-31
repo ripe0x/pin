@@ -125,7 +125,7 @@ export function CollectionSettingsPanel({ collection, s, refetch }: {
       <LocksSection collection={collection} s={s} onDone={refetch} />
       <SupplySection collection={collection} s={s} onDone={refetch} />
       <RoyaltySection collection={collection} s={s} onDone={refetch} />
-      <CoverSection collection={collection} s={s} onDone={refetch} />
+      {s.renderAssets && <CoverSection collection={collection} s={s} onDone={refetch} />}
       <MintersSection collection={collection} s={s} onDone={refetch} />
       <CreatorsSection collection={collection} s={s} onDone={refetch} />
     </div>
@@ -504,12 +504,6 @@ function CoverSection({
       title="Cover"
       help="The collection cover image (its marketplace poster and the fallback token thumbnail), stored in the RenderAssets registry."
     >
-      {!s.renderAssets ? (
-        <p className="text-xs text-gray-500">
-          The RenderAssets registry is not deployed on this network yet. The
-          cover cannot be set here.
-        </p>
-      ) : (
         <div className="space-y-2">
           <p className="text-[11px] font-mono text-gray-500 break-all">
             Current: {s.cover || "none"}
@@ -532,7 +526,6 @@ function CoverSection({
           </button>
           {setter.error && <p className={ERROR}>{formatWriteError(setter.error, "set cover")}</p>}
         </div>
-      )}
     </Section>
   )
 }
