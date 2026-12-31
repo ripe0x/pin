@@ -16,5 +16,5 @@
     }
   },
   "include": ["src/**/*.ts"],
-  "exclude": ["node_modules", "dist", "src/_imported-from-warmer/**"]
+  "exclude": ["node_modules", "dist"]
 }
