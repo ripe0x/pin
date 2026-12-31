@@ -2,10 +2,9 @@
 
 import { useEffect, useRef, useState } from "react"
 import { useRouter } from "next/navigation"
-import { useAccount } from "wagmi"
-import { WalletButton } from "@/components/WalletButton"
-import { studioToolHref } from "@/lib/studio-tools"
-import { calculate, emptyDraft, ideaKey, ideaFields } from "@/lib/tbd-draft"
+import { HowItWorks } from "./HowItWorks"
+import { calculate, emptyDraft, ideaKey, ideaFields, landingIdea } from "@/lib/tbd-draft"
+import { numberKeys } from "./numberKeys"
 import { Amount } from "./Amount"
 import styles from "./tbd.module.css"
 
@@ -19,15 +18,13 @@ const hints = [
 
 export function TbdLanding() {
   const router = useRouter()
-  const { address, isConnected } = useAccount()
   const [idea, setIdea] = useState(emptyDraft)
   const [index, setIndex] = useState(0)
   const current = useRef(0)
   const [focused, setFocused] = useState(false)
-  const [connecting, setConnecting] = useState(false)
   const [error, setError] = useState("")
   const paused = focused || Boolean(idea.work || idea.purpose)
-  const { total } = calculate(idea)
+  const { total, errors } = calculate(idea)
 
   useEffect(() => {
     if (paused || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return
@@ -42,54 +39,53 @@ export function TbdLanding() {
   }, [paused])
 
   function start() {
-    if (!isConnected || !address) { setConnecting(true); return }
-    const edited = ideaFields.some(key => idea[key] !== emptyDraft[key])
-    if (edited) {
+    const values = landingIdea(idea)
+    if (values) {
+      if (errors.minimum || errors.price) {
+        setError(errors.minimum || errors.price || "")
+        return
+      }
       try {
-        const values = Object.fromEntries(ideaFields.filter(k => idea[k] !== emptyDraft[k]).map(k => [k, idea[k].trim()]))
-        sessionStorage.setItem(ideaKey(address), JSON.stringify(values))
+        sessionStorage.setItem(ideaKey("landing"), JSON.stringify(values))
       } catch {
-        setError("Allow browser storage to carry your idea into Studio.")
+        setError("Allow browser storage to carry your idea into the draft.")
         return
       }
     }
-    router.push(studioToolHref(address, "tbd"))
+    router.push("/tbd/draft")
   }
 
   function input(field: typeof ideaFields[number], label: string, placeholder = "") {
     const numeric = field === "minimum" || field === "price"
     return <input aria-label={label} value={idea[field]} autoComplete="off"
-      placeholder={idea.work || idea.purpose ? "" : placeholder}
+      placeholder={placeholder}
       inputMode={numeric ? field === "price" ? "decimal" : "numeric" : "text"}
       maxLength={numeric ? field === "price" ? 26 : 7 : 180}
       style={numeric ? { width: Math.max(2, idea[field].length + .7) + "ch" } : undefined}
+      onKeyDown={numeric ? event => numberKeys(event, idea, field, value => setIdea({ ...idea, [field]: value })) : undefined}
       onChange={event => setIdea({ ...idea, [field]: event.target.value })} />
   }
 
   return <div className={styles.landing}>
     <div className={styles.toolbar}>
-      <span>TBD</span>
-      <details><summary>How it works</summary>
-        <p>Sell a numbered token before making the work. If enough sell, you can claim an advance and receive the rest over time. When you publish, the work appears on those tokens.</p>
-        <p>If sales fall short, holders can claim a full refund. Once funded, they can give up their token for its unreleased share while exits are open. Delivery depends on the artist.</p>
-      </details>
+      <strong>TBD</strong>
+      <HowItWorks />
     </div>
     <form onSubmit={event => { event.preventDefault(); start() }}
-      onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}>
+      onChange={() => setError("")} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}>
       <div>
         <h1>What would<span> you make</span><br />if you could <em>sell it first?</em></h1>
         <div className={styles.sentence}>
           <span>If {input("minimum", "Minimum early sales")} {idea.minimum === "1" ? "person" : "people"} collected</span>
-          <label>{input("work", "What I’d make", hints[index][0])}<small>what I’d make</small></label>
+          <label>{input("work", "What I’d make", hints[index][0])}</label>
           <span>in advance, I could</span>
-          <label>{input("purpose", "What the money would let me do", hints[index][1])}<small>what the money would let me do</small></label>
+          <label>{input("purpose", "What the money would let me do", hints[index][1])}</label>
         </div>
       </div>
       <div className={styles.bottom}>
         <div>{idea.minimum || "…"} {idea.minimum === "1" ? "collector" : "collectors"} × {input("price", "Price per token in ETH")} ETH = <Amount wei={total} /></div>
         <small>Launching isn’t open yet. You can draft now.</small>
-        {connecting && !isConnected ? <WalletButton className={styles.primary} /> :
-          <button className={styles.primary}>Draft my project →</button>}
+        <button className={styles.primary}>Draft my project →</button>
       </div>
       {error && <p role="alert">{error}</p>}
     </form>

@@ -31,7 +31,8 @@ Never:
 - offer a field or step that can't work on this network
 
 Fix the interaction before explaining it. Calculate the number, choose the
-safer default, or hide the step.
+safer default, or hide the step. Keep essential labels, accessible names
+and recovery steps.
 
 States:
 
@@ -44,6 +45,9 @@ Every claim about fees, permissions or permanence must match the deployed
 contract. Link the contract line in the PR.
 
 Fix repeated copy in the shared component, not the page.
+
+Review the whole flow before shipping, and check that each claim is true at
+the step where it appears.
 
 ## Monorepo layout
 
