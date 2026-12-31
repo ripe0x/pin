@@ -14,17 +14,17 @@ import { useAccount } from "wagmi"
 const ADDRESS_RE = /^0x[a-fA-F0-9]{40}$/
 const ENS_RE = /^[a-z0-9-]+(\.[a-z0-9-]+)+$/i
 
-export function CatalogLanding() {
+export function CatalogLanding({ redirectOwner = true }: { redirectOwner?: boolean }) {
   const router = useRouter()
   const { address, isConnected } = useAccount()
   const [value, setValue] = useState("")
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
-    if (isConnected && address) {
+    if (redirectOwner && isConnected && address) {
       router.replace(`/catalog/${address.toLowerCase()}`)
     }
-  }, [isConnected, address, router])
+  }, [redirectOwner, isConnected, address, router])
 
   function onSubmit(e: React.FormEvent) {
     e.preventDefault()
@@ -77,11 +77,6 @@ export function CatalogLanding() {
         </div>
         {error && <p role="alert" id="catalog-error" className="text-xs text-amber-700">{error}</p>}
       </form>
-
-      <p className="text-sm text-gray-600">
-        Connect a wallet to manage your own catalog. Otherwise, look up
-        any address to see what they have declared.
-      </p>
     </div>
   )
 }

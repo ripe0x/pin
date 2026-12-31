@@ -51,7 +51,7 @@ function Banner({ artistAddress }: { artistAddress: string }) {
           {v2.houseAddress ? "Finish your V2 upgrade" : "V2 auction house available"}
         </h3>
         <p className="text-xs text-gray-500 mt-0.5">
-          If delivery fails, V2 lets the winner try another wallet.
+          V2 can also sell editions.
         </p>
       </div>
       <Link

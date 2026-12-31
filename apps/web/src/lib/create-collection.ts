@@ -82,6 +82,6 @@ export function buildReviewSummary(state: WizardState, priceEthLabel: string): S
               .join(", ")
           : "None",
     },
-    { label: "Cover image", value: state.artworkURI || "None" },
+    ...(state.artworkURI ? [{ label: "Cover image", value: state.artworkURI }] : []),
   ]
 }

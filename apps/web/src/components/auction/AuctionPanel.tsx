@@ -7,6 +7,7 @@ import { formatEther, isAddress as isValidAddress, type Abi } from "viem"
 import {
   useAccount,
   useBalance,
+  useBytecode,
   useChainId,
   useReadContract,
   useSwitchChain,
@@ -57,6 +58,8 @@ function sovereignAbiFor(auction: AuctionState): Abi {
 // changes the rate, bid txs would revert with "not enough eth sent"
 // and we'd update this constant.
 const SR_MARKETPLACE_FEE_BPS = 300n // 3.00%
+const withSrPremium = (bidWei: bigint) =>
+  bidWei + (bidWei * SR_MARKETPLACE_FEE_BPS) / 10000n
 
 // Chainlink ETH/USD price feed on mainnet. Returns answer with 8 decimals.
 // We read once per panel render via wagmi (cached by react-query); the
@@ -324,28 +327,16 @@ export function AuctionPanel({
               </p>
             )}
           </div>
-          <div className="text-right space-y-1">
-            <p className="text-[11px] font-mono uppercase tracking-wider text-gray-400">
-              {phase === "no-bids"
-                ? "Status"
-                : phase === "ended-unsettled" || phase === "settled"
-                ? "Status"
-                : "Ends in"}
-            </p>
-            <p className="text-sm font-mono tabular-nums leading-none">
-              {phase === "no-bids" ? (
-                <span className="text-gray-500">No bids yet</span>
-              ) : phase === "settled" ? (
-                <span className="text-emerald-600">
-                  {postWriteState === "cancelled" ? "Cancelled" : "Settled"}
-                </span>
-              ) : phase === "ended-unsettled" ? (
-                <span className="text-amber-600">Awaiting settlement</span>
-              ) : (
+          {phase === "live" && (
+            <div className="text-right space-y-1">
+              <p className="text-[11px] font-mono uppercase tracking-wider text-gray-400">
+                Ends in
+              </p>
+              <p className="text-sm font-mono tabular-nums leading-none">
                 <Countdown endTime={endTime} nowSec={nowSec} />
-              )}
-            </p>
-          </div>
+              </p>
+            </div>
+          )}
         </div>
 
         {phase === "ended-unsettled" ? (
@@ -464,11 +455,8 @@ function FeesBreakdown({
   // typed bid when available; fall back to the current bid / reserve
   // so the row still shows a meaningful preview before they type.
   const previewBid = bidWei && bidWei > 0n ? bidWei : auction?.amount ?? 0n
-  const showSrPremium = auction?.source === "superrareV2"
-  const premiumWei =
-    previewBid > 0n ? (previewBid * SR_MARKETPLACE_FEE_BPS) / 10000n : 0n
 
-  if (rows.length === 0 && !showSrPremium) return null
+  if (rows.length === 0) return null
 
   function rowAmounts(bps: number): { eth: string; usd: string | null } {
     if (previewBid === 0n) return { eth: "—", usd: null }
@@ -509,35 +497,33 @@ function FeesBreakdown({
           )
         })}
       </dl>
-      {showSrPremium && (
-        <>
-          <hr className="my-3 border-t border-gray-200" />
-          <div className="flex items-baseline justify-between gap-3 text-[11px] font-mono">
-            <span className="text-fg-muted flex-1 [padding-left:2ch] [text-indent:-2ch] [text-wrap:balance]">
-              {/* Hanging indent sized in `ch` units so the gutter is
-                  exactly the width of "+ " (two monospace chars) —
-                  wrapped lines align precisely under "3" rather than
-                  drifting right of it. Non-breaking space keeps
-                  "marketplace fee" together. */}
-              + 3% Additional SuperRare marketplace&nbsp;fee
-            </span>
-            <span className="tabular-nums text-fg text-right whitespace-nowrap">
-              {previewBid > 0n ? (
-                <>
-                  <span>{formatEthShort(premiumWei)} ETH</span>
-                  {ethPriceUsd && (
-                    <span className="text-gray-400">
-                      {" "}({formatUsd(premiumWei, ethPriceUsd)})
-                    </span>
-                  )}
-                </>
-              ) : (
-                <span>3%</span>
-              )}
-            </span>
-          </div>
-        </>
+    </div>
+  )
+}
+
+/** What a bidder commits to. Shown before the button in every state. */
+function BidTerms({ auction, bidWei }: { auction: AuctionState; bidWei?: bigint }) {
+  const { address } = useAccount()
+  // Contract wallets, including delegated accounts, can lack the ERC-1155
+  // receiver hook. Delivery then fails until the winner redirects it.
+  const { data: code } = useBytecode({
+    address,
+    chainId: PREFERRED_CHAIN.id,
+    query: { enabled: !!address && auction.tokenStandard === "erc1155" },
+  })
+  return (
+    <div className="space-y-1 text-[11px] font-mono text-gray-500">
+      {auction.source === "superrareV2" && (
+        <p>
+          {bidWei
+            ? `You pay ${formatEther(withSrPremium(bidWei))} ETH, including SuperRare’s 3%.`
+            : "SuperRare adds 3% to your bid."}
+        </p>
       )}
+      {auction.tokenStandard === "erc1155" && code && code !== "0x" && (
+        <p>Check that this wallet can receive ERC-1155 tokens.</p>
+      )}
+      <p>Bids can’t be withdrawn. You’re refunded if outbid.</p>
     </div>
   )
 }
@@ -610,7 +596,6 @@ function BidSection({
       // with "not enough eth sent." The fee is currently 3% (read from
       // MarketplaceSettings; stable for years). The bid amount the
       // contract records is still `bid.wei`; the extra 3% goes to SR.
-      const value = bid.wei + (bid.wei * SR_MARKETPLACE_FEE_BPS) / 10000n
       writeContract({
         address: auction.marketAddress,
         abi: superrareBazaarAbi,
@@ -621,7 +606,7 @@ function BidSection({
           ZERO_ADDRESS as `0x${string}`,
           bid.wei,
         ],
-        value,
+        value: withSrPremium(bid.wei),
       })
     } else if (auction.source === "transient") {
       // TL Auction House: msg.value carries the full bid amount; no
@@ -654,16 +639,19 @@ function BidSection({
 
   if (!address) {
     return (
-      <ConnectButton.Custom>
-        {({ openConnectModal }) => (
-          <button
-            onClick={openConnectModal}
-            className="block w-full text-center text-[11px] font-mono font-medium uppercase tracking-wider py-3 bg-fg text-bg hover:opacity-80 transition-colors"
-          >
-            Connect wallet to bid
-          </button>
-        )}
-      </ConnectButton.Custom>
+      <div className="space-y-3">
+        <BidTerms auction={auction} />
+        <ConnectButton.Custom>
+          {({ openConnectModal }) => (
+            <button
+              onClick={openConnectModal}
+              className="block w-full text-center text-[11px] font-mono font-medium uppercase tracking-wider py-3 bg-fg text-bg hover:opacity-80 transition-colors"
+            >
+              Connect wallet to bid
+            </button>
+          )}
+        </ConnectButton.Custom>
+      </div>
     )
   }
 
@@ -726,6 +714,8 @@ function BidSection({
           Lot of {auction.quantity.toString()}.
         </p>
       )}
+
+      <BidTerms auction={auction} bidWei={bid.isValid ? bid.wei ?? undefined : undefined} />
 
       <button
         onClick={handleBid}
@@ -832,7 +822,7 @@ function SettleSection({
       <TxSuccessBanner
         txHash={txHash}
         chainId={PREFERRED_CHAIN.id}
-        message="Auction settled. NFT transferred to the winner."
+        message="Auction settled."
         onDismiss={() => {
           reset()
           // Settle removed the auction; refresh now that the user has
@@ -875,8 +865,7 @@ function SettleSection({
   return (
     <div className="space-y-2">
       <p className="text-[11px] font-mono text-gray-500 leading-relaxed">
-        Auction has ended. Anyone can settle it to transfer the NFT to the
-        winning bidder and pay the seller.
+        Anyone can settle. The winner gets the work and the seller gets paid.
       </p>
       <button
         onClick={handleSettle}

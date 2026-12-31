@@ -118,10 +118,6 @@ export function Gallery({ works }: { works: GalleryWork[] }) {
         </div>
         <Stepper index={index} count={usable.length} onMove={move} label="artwork" />
       </div>
-      <div className={s.promise}>
-        <p>Run auctions and release generative art with your own contracts.</p>
-        <Link href="/studio">Open Studio <Arrow /></Link>
-      </div>
       <dialog ref={dialog} aria-label={active.title} className={s.expanded}
         onClose={() => setExpanded(false)} onClick={() => dialog.current?.close()}>
         {expanded && <Artwork work={active} priority />}

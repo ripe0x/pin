@@ -88,9 +88,7 @@ export async function CatalogSection({
       )}
 
       <p className="text-xs text-gray-400">
-        Declared by the artist on the public Catalog. Inclusion
-        here means this address added the pointer; it is not a proof of
-        authorship or ownership.
+        Added by the artist. Not proof of authorship.
       </p>
     </section>
   )

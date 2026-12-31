@@ -219,7 +219,7 @@ export function RoyaltyPayoutFields({
           onChange={(e) => set("royaltyPct", e.target.value.replace(/[^0-9.]/g, ""))}
           disabled={disabled}
         />
-        <p className={HELP}>EIP-2981, honored by marketplaces. Max 50%.</p>
+        <p className={HELP}>Marketplaces decide whether to pay it. Up to 50%.</p>
       </div>
       <div>
         <label className={LABEL} htmlFor="cc-payout">
@@ -312,9 +312,7 @@ export function CollaboratorFields({
           + Add collaborator
         </button>
         <p className={HELP}>
-          Adds each address to this collection&rsquo;s onchain attribution roster.
-          Each collaborator completes the handshake by claiming the collection in
-          their own Catalog.
+          Shown as unconfirmed until they add this collection to their Catalog.
         </p>
         {check.error && <p className={ERROR}>{check.error}</p>}
       </div>

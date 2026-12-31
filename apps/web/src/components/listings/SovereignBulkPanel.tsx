@@ -26,7 +26,8 @@ import { ipfsToHttp } from "@pin/shared"
 import { useArtistHouse } from "@/components/auction/useArtistHouse"
 import { useArtistHouseV2 } from "@/components/auction/useArtistHouseV2"
 import { useEthAmountInput } from "@/lib/useEthAmountInput"
-import { useChainNowSec } from "@/components/tx/tx-ui"
+import { formatWriteError, useChainNowSec } from "@/components/tx/tx-ui"
+import { ApprovalNotice } from "@/components/auction/ApprovalNotice"
 import { parseListingExpiry } from "@/lib/listing-expiry"
 import { TxLink, StatusChip } from "@/components/auction/tx"
 import { useBatchedCalls, type PreparedCall } from "@/lib/useBatchedCalls"
@@ -283,6 +284,7 @@ function BulkListSection({
     setBatchError(null)
     setRunning({ total: groups.length, current: 0, phase: "create" })
 
+    const listed: ListableItem[] = []
     try {
       const client = getClient()
 
@@ -354,6 +356,7 @@ function BulkListSection({
                 args: [contract, tokenIds, reserveWei, BigInt(durationSec)],
               })
         await waitForTransactionReceipt(wagmiConfig, { hash: createHash })
+        listed.push(...items)
       }
 
       setRunning(null)
@@ -362,8 +365,15 @@ function BulkListSection({
       await refresh()
     } catch (err) {
       setRunning(null)
-      const msg = err instanceof Error ? err.message : "Listing failed"
-      setBatchError(msg.includes("User rejected") ? "Transaction rejected" : msg.split("\n")[0])
+      const reason = formatWriteError(err, "Listing")
+      if (listed.length === 0) {
+        setBatchError(reason)
+        return
+      }
+      setBatchError(`${listed.length} of ${selectedItems.length} works listed. ${reason}`)
+      router.refresh()
+      await refresh()
+      setSelected(new Set(selectedItems.filter((i) => !listed.includes(i)).map(itemKey)))
     }
   }
 
@@ -464,10 +474,7 @@ function BulkListSection({
             <p className="mt-1 text-[11px] text-red-500">{listingExpiry.error}</p>
           ) : (
             <p className="mt-1 text-[11px] text-gray-400">
-              Applies to the whole batch. No bids by this time and a listing
-              can be expired by anyone. Leave blank for no expiry. Funds
-              recipient defaults to you for every auction in this batch , 
-              edit it per auction from its detail page afterward.
+              Unsold listings can be closed by anyone after this.
             </p>
           )}
         </div>
@@ -494,6 +501,17 @@ function BulkListSection({
         </button>
       </footer>
 
+      {houseVersion === 2 && selected.size > 0 && !isRunning && (
+        <p className="mt-2 text-xs text-gray-500">
+          Proceeds go to your wallet. Change it per auction before the first bid.
+        </p>
+      )}
+
+      {selected.size > 0 && !isRunning && (
+        <div className="mt-3">
+          <ApprovalNotice multiple />
+        </div>
+      )}
       {batchError && (
         <p className="mt-2 text-xs text-red-500 break-words">{batchError}</p>
       )}
@@ -736,9 +754,7 @@ function BulkCancelSection({
       {houseVersion === 1 && txHash && isMining && <TxLink hash={txHash} label="Pending tx:" />}
       {houseVersion === 1 && writeError && (
         <p className="mt-2 text-xs text-red-500 break-words">
-          {writeError.message.includes("User rejected")
-            ? "Transaction rejected"
-            : writeError.message.split("\n")[0]}
+          {formatWriteError(writeError, "Cancel")}
         </p>
       )}
     </Section>

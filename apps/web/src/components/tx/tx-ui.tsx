@@ -102,6 +102,13 @@ const SOVEREIGN_ERROR_COPY: Record<string, string> = {
   UnwindTooEarly: "The 30-day delivery window has not passed yet.",
 }
 
+const ALREADY_IN_CATALOG = "This is already in your Catalog. Refresh to update the list."
+const CATALOG_ERROR_COPY: Record<string, string> = {
+  ContractAlreadyRegistered: ALREADY_IN_CATALOG,
+  TokenAlreadyRegistered: ALREADY_IN_CATALOG,
+  TokenRangeAlreadyRegistered: ALREADY_IN_CATALOG,
+}
+
 /**
  * Format a wagmi/viem write error for display. viem attaches the actual revert
  * reason on the error's `cause.cause...` chain (and a friendlier `shortMessage`
@@ -148,6 +155,7 @@ export function formatWriteError(err: unknown, action: string): string {
     ...COLLECTION_ERROR_COPY,
     ...HOOK_REVERT_COPY,
     ...SOVEREIGN_ERROR_COPY,
+    ...CATALOG_ERROR_COPY,
   })) {
     const nameBoundary = new RegExp(`\\b${name}\\b`)
     if (seen.some((s) => s === name || nameBoundary.test(s))) return copy

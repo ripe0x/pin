@@ -13,6 +13,7 @@ import {
   ARTIST_RECORD_REGISTRY,
   MAINNET_CHAIN_ID,
 } from "@pin/addresses"
+import { formatWriteError } from "@/components/tx/tx-ui"
 import { FORK_CHAIN_ID } from "@/lib/wagmi"
 import type { CatalogOp } from "@/lib/import-sources/types"
 
@@ -78,7 +79,10 @@ export function useCatalogMulticall() {
    * loop halts and `phase` becomes `{ kind: "error" }`.
    */
   const runBatch = useCallback(
-    async (chunks: CatalogOp[][]): Promise<void> => {
+    async (
+      chunks: CatalogOp[][],
+      onConfirmed: (ops: CatalogOp[]) => void,
+    ): Promise<void> => {
       if (!registry) return
       if (chunks.length === 0) return
 
@@ -102,13 +106,7 @@ export function useCatalogMulticall() {
             args: [data],
           })
         } catch (e) {
-          const message =
-            e instanceof Error
-              ? (
-                  (e as Error & { shortMessage?: string }).shortMessage ??
-                  e.message
-                ).slice(0, 300)
-              : String(e).slice(0, 300)
+          const message = formatWriteError(e, "Add to Catalog")
           setPhase({ kind: "error", index: i, total, message })
           return
         }
@@ -124,17 +122,18 @@ export function useCatalogMulticall() {
               kind: "error",
               index: i,
               total,
-              message: "Transaction reverted on chain.",
+              message: "The transaction failed. Nothing in it was added.",
               hash,
             })
             return
           }
         } catch (e) {
-          const message = e instanceof Error ? e.message.slice(0, 300) : String(e)
+          const message = formatWriteError(e, "Add to Catalog")
           setPhase({ kind: "error", index: i, total, message, hash })
           return
         }
 
+        onConfirmed(chunk)
         setPhase({ kind: "chunk-done", index: i, total, hash })
       }
 

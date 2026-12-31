@@ -36,7 +36,7 @@ export async function generateMetadata({
   const title = metadata?.name ?? `Auction #${auctionId}`
   const description =
     auction.status === "settled" && auction.finalPrice
-      ? `Sold for ${formatEth(auction.finalPrice)} ETH on ${name}'s on-chain auction page.`
+      ? `Sold for ${formatEth(auction.finalPrice)} ETH on ${name}'s onchain auction page.`
       : auction.amount !== "0"
         ? `Currently ${formatEth(auction.amount)} ETH. Bid live on ${name}'s auction page.`
         : `Reserve ${formatEth(auction.reservePrice)} ETH. Bid live on ${name}'s auction page.`

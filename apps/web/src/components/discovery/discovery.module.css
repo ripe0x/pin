@@ -73,7 +73,7 @@
 .stage[data-solo="true"] .frame { transition: opacity .25s; }
 .frame:hover { opacity: .9; }
 
-.bar, .promise {
+.bar {
   margin-inline: var(--pad);
   display: grid;
   align-items: center;
@@ -84,7 +84,7 @@
   padding-bottom: 1vh;
 }
 
-.views, .views > *, .stepper, .credit, .promise a, .preview > span,
+.views, .views > *, .stepper, .credit, .preview > span,
 .find, .artistRow, .searchHint {
   display: flex;
   align-items: center;
@@ -101,7 +101,7 @@
   place-items: center;
 }
 
-.views > *:hover, .promise a:hover, .credit:hover, .preview:hover > span,
+.views > *:hover, .credit:hover, .preview:hover > span,
 .caption > a:first-child:hover, .cardLink:hover > span {
   text-decoration: underline;
   text-underline-offset: .2em;
@@ -145,15 +145,7 @@
   color: var(--paper);
 }
 
-.promise {
-  border-top: var(--line);
-  grid-template-columns: 1fr auto;
-  gap: 1em;
-  font-size: clamp(13px, .975vw, 17px);
-}
 
-.promise p { max-width: 70em; color: var(--muted); }
-.promise a { gap: .45em; font-weight: 500; }
 .expanded[open] {
   width: 100vw;
   height: 100dvh;
@@ -205,7 +197,6 @@
 }
 
 .directory .pageTitle { margin-bottom: 1em; }
-.scope { color: var(--muted); margin-bottom: 2em; text-wrap: pretty; }
 .directory ul { list-style: none; padding: 0; margin: 0; border-bottom: var(--line); }
 .filters, .pages, .pages a {
   display: flex;
@@ -408,7 +399,6 @@
   .caption { width: 100%; max-width: 100%; grid-column: 1 / -1; grid-row: 1; font-size: 13px; }
   .caption > a:first-child { font-size: clamp(22px, min(6.65vw, 3.3svh), 33px); }
   .views, .views > * { gap: 6px; }
-  .promise { min-height: 78px; padding-block: 12px; font-size: 12px; }
   .stepper button { height: 39px; width: 39px; flex-basis: 39px; }
   .stepper > span { margin-right: 7px; }
   .stepper { gap: 8px; }

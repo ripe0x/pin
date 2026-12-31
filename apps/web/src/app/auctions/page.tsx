@@ -177,8 +177,7 @@ async function openLots(): Promise<Found> {
     media: c.artwork,
     artist: c.artist ?? undefined,
     seller: c.sellerLabel,
-    // Reserve auctions start their clock with the first bid.
-    when: !c.hasBid ? "Starts at first bid" : c.endTime > now ? `Ends in ${endsIn(c.endTime - now)}` : "Ended",
+    when: !c.hasBid ? "" : c.endTime > now ? `Ends in ${endsIn(c.endTime - now)}` : "Ended",
     priceWei: c.priceWei,
     status: !c.hasBid ? "Reserve" : c.endTime > now ? "Current bid" : "Awaiting settlement",
   })) }

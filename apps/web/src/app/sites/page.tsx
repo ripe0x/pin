@@ -30,7 +30,6 @@ export default function SitesPage() {
       <section className="site-setup">
         <div>
           <h2>Set up your site</h2>
-          <p>Make your own copy of the open-source template. You control the code, the design, and where the site runs.</p>
         </div>
         <DeployButtons />
       </section>

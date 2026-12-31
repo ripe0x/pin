@@ -24,6 +24,16 @@ export function sourcesFor(metadata?: {
   return files
 }
 
+export const SOURCE_GROUPS = ["Onchain", "IPFS or Arweave", "Other server", "Not found"] as const
+export type SourceGroup = (typeof SOURCE_GROUPS)[number]
+
+/** What a file's location means for whether it lasts, without the host. */
+export function sourceGroup(source: string): SourceGroup {
+  if (source === "Inline") return "Onchain"
+  if (source === "IPFS" || source === "Arweave") return "IPFS or Arweave"
+  return source === "Unknown" ? "Not found" : "Other server"
+}
+
 // An indexed mint may appear in the shared-contract feed and the worker.
 export function uniqueWorks<T extends { contract: string; tokenId: string }>(items: T[]) {
   const seen = new Set<string>()

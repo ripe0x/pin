@@ -158,10 +158,6 @@ export const ABOUT: {h: string | null; blocks: Block[]}[] = [
         node: "Each Homage mint market-buys and holds a fixed amount of $111, and the value of those tokens determines the final mint price.",
       },
       {
-        t: "p",
-        node: "When minting multiples, each additional mint costs 1.1x more as a soft throttle on overminting.",
-      },
-      {
         t: "media",
         src: "06_mint_redeem_loop.png",
         alt: "A loop: a fixed amount of $111 mints an Homage; burning it returns the $111 and frees the ID to mint again.",
@@ -199,7 +195,7 @@ export const ABOUT: {h: string | null; blocks: Block[]}[] = [
       },
       {
         t: "p",
-        node: "Each Homage mint buys $111 through its official market. Trading fees from that market feed the Permanent Collection live bid. At launch, a portion of each Homage mint and redemption fee will also contribute to the bid.",
+        node: "Each Homage mint buys $111 through its official market. Trading fees from that market feed the Permanent Collection live bid. 25% of each Homage mint and redemption fee also goes to the bid.",
       },
       {t: "p", node: "Homage maps all 10,000 Punk IDs."},
       {t: "p", node: "Permanent Collection builds toward one Punk for each of the 111 traits."},

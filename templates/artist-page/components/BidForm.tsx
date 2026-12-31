@@ -194,7 +194,7 @@ export function BidForm({ houseAddress, houseVersion, auctionId, initial, ensMap
     return (
       <Panel statusDot="bg-status-upcoming" statusLabel="Auction complete">
         <p className="text-[11px] font-mono text-gray-500">
-          Refreshing the final on-chain result…
+          Refreshing the final onchain result…
         </p>
       </Panel>
     )
@@ -214,9 +214,20 @@ export function BidForm({ houseAddress, houseVersion, auctionId, initial, ensMap
     return (
       <Panel statusDot="bg-gray-400" statusLabel="Listing expired">
         <p className="text-[11px] font-mono text-gray-500">
-          This listing&rsquo;s no-bid window closed with no bids. The token stays
-          escrowed until the seller cancels or relists it.
+          Expired with no bids. Anyone can return the work to the seller.
         </p>
+        <CloseButton
+          houseAddress={houseAddress}
+          abi={sovereignAuctionHouseV2Abi}
+          functionName="expireAuction"
+          label="Return to seller"
+          auctionId={auctionId}
+          isConnected={isConnected}
+          isPending={isPending}
+          confirming={confirming}
+          writeContract={writeContract}
+        />
+        {writeError ? <ErrorLine error={writeError} /> : null}
       </Panel>
     )
   }
@@ -234,9 +245,11 @@ export function BidForm({ houseAddress, houseVersion, auctionId, initial, ensMap
               : undefined
           }
         />
-        <SettleButton
+        <CloseButton
           houseAddress={houseAddress}
           abi={abi}
+          functionName="endAuction"
+          label="Settle auction"
           auctionId={auctionId}
           isConnected={isConnected}
           isPending={isPending}
@@ -484,9 +497,12 @@ function BidInput({
   )
 }
 
-function SettleButton({
+/** Closes an auction that is over. Anyone can call either function. */
+function CloseButton({
   houseAddress,
   abi,
+  functionName,
+  label,
   auctionId,
   isConnected,
   isPending,
@@ -495,6 +511,8 @@ function SettleButton({
 }: {
   houseAddress: Address
   abi: HouseAbi
+  functionName: "endAuction" | "expireAuction"
+  label: string
   auctionId: string
   isConnected: boolean
   isPending: boolean
@@ -511,7 +529,7 @@ function SettleButton({
               onClick={openConnectModal}
               className="block w-full text-center text-[11px] font-mono font-medium uppercase tracking-wider py-3 bg-fg text-bg hover:opacity-80 transition-opacity"
             >
-              Connect wallet to settle
+              Connect wallet
             </button>
           )}
         </RKConnectButton.Custom>
@@ -524,8 +542,9 @@ function SettleButton({
       onClick={() =>
         writeContract({
           address: houseAddress,
-          abi,
-          functionName: "endAuction",
+          // expireAuction exists only on V2, where the caller passes its ABI.
+          abi: abi as typeof sovereignAuctionHouseV2Abi,
+          functionName,
           args: [BigInt(auctionId)],
         })
       }
@@ -536,7 +555,7 @@ function SettleButton({
         ? "Waiting for confirmation…"
         : isPending
           ? "Confirm in wallet…"
-          : "Settle auction"}
+          : label}
     </button>
   )
 }
