@@ -453,6 +453,7 @@ function normalizePlatform(p: string): import("./platforms/types").PlatformId | 
 
 const MARKET_ADDRESS = NFT_MARKET[MAINNET_CHAIN_ID]
 const ZERO_ADDRESS = "0x0000000000000000000000000000000000000000" as const
+const AUCTION_RANK: Record<string, number> = { active: 0, ending: 1, listed: 2 }
 
 export type GalleryItem = ReturnType<typeof tokenToDisplayData> & {
   thumbnailKey?: string
@@ -491,7 +492,29 @@ export async function getArtistGalleryPage(
   page: number,
   pageSize: number,
 ): Promise<GalleryPage> {
-  const refs = await getCachedTokenRefs(artistAddress)
+  const [mintOrder, auctionMap, fndAuctionMap] = await Promise.all([
+    getCachedTokenRefs(artistAddress),
+    getArtistSovereignAuctionMap(artistAddress).catch(
+      (): Record<string, SovereignAuctionLite> => ({}),
+    ),
+    getArtistFndAuctionMap(artistAddress).catch(
+      (): Record<string, SovereignAuctionLite> => ({}),
+    ),
+  ])
+  // Sovereign (PND's own house) takes precedence; a token is escrowed in at
+  // most one auction contract, so both maps won't hold the same key.
+  const auctionOf = (ref: { contract: string; tokenId: string }) => {
+    const key = `${ref.contract.toLowerCase()}:${ref.tokenId}`
+    return auctionMap[key] ?? fndAuctionMap[key] ?? null
+  }
+  // Works on auction lead the whole gallery (live, ending, listed), newest
+  // mint first within each group, so every page boundary stays fixed.
+  const rank = (ref: { contract: string; tokenId: string }) =>
+    AUCTION_RANK[auctionOf(ref)?.bucket ?? "none"] ?? 3
+  const refs = mintOrder
+    .map((ref, i) => ({ ref, i, r: rank(ref) }))
+    .sort((a, b) => a.r - b.r || a.i - b.i)
+    .map((entry) => entry.ref)
   const total = refs.length
   const start = page * pageSize
   const slice = refs.slice(start, start + pageSize)
@@ -500,17 +523,11 @@ export async function getArtistGalleryPage(
     return { tokens: [], total, page, pageSize, hasMore: false }
   }
 
-  const [enriched, prices, auctionMap, fndAuctionMap, muriCounts, deliveries] = await Promise.all([
+  const [enriched, prices, muriCounts, deliveries] = await Promise.all([
     // Failed enrichment must reach the retry UI, not render an empty gallery.
     getCachedEnrichedPage(slice),
     // Live prices are an extra. Without them the works still show.
     within(fetchBuyPrices(slice), 2_000).catch((): Awaited<ReturnType<typeof fetchBuyPrices>> => new Map()),
-    getArtistSovereignAuctionMap(artistAddress).catch(
-      (): Record<string, SovereignAuctionLite> => ({}),
-    ),
-    getArtistFndAuctionMap(artistAddress).catch(
-      (): Record<string, SovereignAuctionLite> => ({}),
-    ),
     // Postgres-only MURI preservation counts for this page (no RPC).
     getMuriUriCounts(slice.map((r) => ({ contract: r.contract, tokenId: r.tokenId }))).catch(
       (): Map<string, number> => new Map(),
@@ -533,11 +550,7 @@ export async function getArtistGalleryPage(
       thumbnailKey: delivery === null ? key : undefined,
       imageUrl: thumbnail ?? display.imageUrl,
       buyPrice: prices.get(key) ?? null,
-      // Sovereign (PND's own house) takes precedence; a token is escrowed
-      // in at most one auction contract, so both maps won't hold the same
-      // key. FND fills in Foundation listings the gallery previously
-      // ignored.
-      auction: auctionMap[key] ?? fndAuctionMap[key] ?? null,
+      auction: auctionOf(token),
       muriUriCount: muriCounts.get(key) ?? null,
     }
   })
