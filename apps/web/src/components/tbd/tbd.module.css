@@ -204,17 +204,17 @@
   overflow-wrap: anywhere;
 }
 .terms .amount { margin-bottom: .22em; }
-.finish {
-  display: flex;
+.titleRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 34%;
+  gap: clamp(22px, 5vw, 48px);
   align-items: center;
-  gap: 1.3em;
-  margin-top: 2em;
-  padding-top: 1.6em;
-  border-top: var(--line);
 }
-.finish .card { flex: none; width: clamp(90px, 20vw, 132px); margin: 0; }
-.shuffle { text-decoration: underline; text-underline-offset: .22em; }
-.finish .primary { margin-left: auto; min-width: 9em; }
+.titleField { min-width: 0; padding-bottom: 44px; }
+.token .card { width: 100%; margin: 0; }
+.shuffle { display: block; margin: auto; font-size: var(--small); text-decoration: underline; text-underline-offset: .22em; }
+.finish { margin-top: 2em; padding-top: 1.6em; border-top: var(--line); }
+.finish .primary { display: block; margin-left: auto; }
 .editor .saved { display: block; min-height: 1.5em; margin: .6em 0 2.5em; text-align: right; }
 .connect { display: flex; align-items: center; gap: .4em; white-space: nowrap; text-decoration: underline; text-underline-offset: .25em; }
 .connect span { max-width: 12em; overflow: hidden; text-overflow: ellipsis; }
@@ -299,7 +299,9 @@
 @media (max-width: 520px) {
   .toolbar { padding-block: .45em; }
   .connect span { max-width: 9em; }
-  .finish { flex-wrap: wrap; gap: 1em; }
+  .titleRow { grid-template-columns: minmax(0, 1fr) 42%; gap: 1em; }
+  .heading .title { font-size: clamp(24px, 6.8vw, 34px); }
+  .titleRow + .text { margin-top: .75em; }
   .finish .primary { width: 100%; }
   .editor .saved { text-align: center; }
   .setting input { width: 27vw; }

@@ -248,9 +248,17 @@ export function ProjectEditor({ address, displayName, guest }: {
     {preview ? <CollectorView draft={draft} artist={displayName} address={address} /> : <>
       <fieldset disabled={!!incoming} className={styles.draft}>
         <div className={styles.heading}>
-          <label htmlFor="tbd-title">Project title</label>
-          <textarea id="tbd-title" className={styles.title} aria-label="Project title" placeholder="Untitled" rows={1}
-            maxLength={100} value={d.title} onChange={e => update("title", e.target.value.replace(/\n/g, " "))} />
+          <div className={styles.titleRow}>
+            <div className={styles.titleField}>
+              <label htmlFor="tbd-title">Project title</label>
+              <textarea id="tbd-title" className={styles.title} aria-label="Project title" placeholder="Untitled" rows={1}
+                maxLength={100} value={d.title} onChange={e => update("title", e.target.value.replace(/\n/g, " "))} />
+            </div>
+            <div className={styles.token}>
+              <Card title={d.title} artist={displayName} seed={d.mountSeed} />
+              <button type="button" className={styles.shuffle} onClick={() => update("mountSeed", newSeed(d.mountSeed))}>New layout</button>
+            </div>
+          </div>
           <label className={styles.text}>What are you making?
             <textarea rows={1} maxLength={180} value={d.work} onChange={e => update("work", e.target.value)} />
           </label>
@@ -286,9 +294,7 @@ export function ProjectEditor({ address, displayName, guest }: {
           </details>
         </section>
         <div className={styles.finish}>
-          <Card title={d.title} artist={displayName} seed={d.mountSeed} />
-          <button type="button" className={styles.shuffle} onClick={() => update("mountSeed", newSeed(d.mountSeed))}>New layout</button>
-          <button type="button" className={styles.primary} onClick={togglePreview}>Preview <span aria-hidden>→</span></button>
+          <button type="button" className={styles.primary} onClick={togglePreview}>Review collector page <span aria-hidden>→</span></button>
         </div>
       </fieldset>
       <small className={styles.saved} role="status">{status === savedMessage ? status : ""}</small>
