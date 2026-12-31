@@ -431,3 +431,11 @@
 @media (max-width: 760px) {
   .campaign .card img { max-height: 29svh; }
 }
+.terms details>label {display:flex;gap:.6em;align-items:center;padding:.5em 0}
+.terms details>label input[type=checkbox]{width:1em;height:1em;appearance:auto;accent-color:currentColor}
+.collect figure a:hover img{opacity:.82}
+.campaign .token {position:relative;align-self:stretch;justify-content:flex-start}
+@media(min-width:801px){.campaign .token .card{position:sticky;top:5vh}}
+.campaign .card dialog img {width:auto;height:auto;max-height:86svh;max-width:94vw}
+.campaign .card dialog img:not([width]){height:85svh;width:92vw}
+.terms details>label input[type=checkbox]{display:block;flex:none}

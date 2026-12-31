@@ -3,6 +3,7 @@
 import { campaignMedia } from "@/lib/tbd-campaign"
 import { type RefObject, useEffect, useMemo, useRef, useState } from "react"
 import { CreateHeading, CreateLoading } from "./CreateHeading"
+import { Review } from "./Review"
 import { CampaignLaunch } from "./CampaignLaunch"
 import { CampaignPage, days, supply } from "./CampaignPage"
 import { numberKeys } from "./numberKeys"
@@ -62,6 +63,9 @@ export function ProjectEditor({ address, displayName, guest, reviewing, setPrevi
   displayName: string
   guest: RefObject<Draft | null>
 }) {
+  const [cap,setCap]=useState<boolean>()
+  const [reserved,setReserved]=useState<boolean>()
+  const [missing,setMissing]=useState(false)
   const [draft, setDraft] = useState<Draft | null>(null)
   const [incoming, setIncoming] = useState<{ kind: "guest" | "idea"; draft: Draft } | null>(null)
   const preview = reviewing && !incoming
@@ -180,6 +184,7 @@ export function ProjectEditor({ address, displayName, guest, reviewing, setPrevi
   }
 
   function togglePreview() {
+    if(!preview&&!d.title.trim()){setMissing(true);titleInput.current?.focus();return}
     if (!preview && invalid.length) {
       const input = document.getElementById("tbd-" + invalid[0])
       const group = input?.closest("details")
@@ -192,6 +197,7 @@ export function ProjectEditor({ address, displayName, guest, reviewing, setPrevi
   }
 
   if (preview) return <>
+    <Review fields={d}/>
     <div className={styles.review} ref={panel}>
       <CampaignLaunch resolvingName={resolvingName} fields={d} artist={displayName} back={togglePreview} />
       {status && status !== savedMessage && <p className={styles.error} role="alert">{status}</p>}
@@ -226,6 +232,7 @@ export function ProjectEditor({ address, displayName, guest, reviewing, setPrevi
             <label htmlFor="tbd-title">Project title</label>
             <button type="button" className={styles.showToken} onClick={() => tokenDialog.current?.showModal()}>View token</button>
           </div>
+          {missing&&!d.title.trim()&&<p role="alert">Enter a project title.</p>}
           <textarea ref={titleInput} id="tbd-title" className={styles.title} aria-label="Project title" placeholder="Untitled" rows={1}
             maxLength={100} value={d.title} onChange={e => update("title", e.target.value.replace(/\n/g, " "))} />
         </div>
@@ -234,7 +241,7 @@ export function ProjectEditor({ address, displayName, guest, reviewing, setPrevi
           {token}
         </dialog>
         <label className={styles.text}>Description
-          <textarea rows={4} placeholder="Describe the work you want to make and what collectors can expect." maxLength={4364} value={d.description} onChange={e => update("description", e.target.value)} />
+          <textarea rows={4} placeholder="What are you making, and what will collectors receive?" maxLength={4364} value={d.description} onChange={e => update("description", e.target.value)} />
         </label>
         <section className={styles.terms} aria-label="Funding">
           <h2>Funding goal</h2>
@@ -249,12 +256,17 @@ export function ProjectEditor({ address, displayName, guest, reviewing, setPrevi
             <p>Marking the work complete can shorten the payout period.</p>
             <Payout fields={d} />
           </details>
+          {!errors.limit&&!errors.reserve&&<p className={styles.saved}>{supply(d)}</p>}
           <details>
-            <summary>Supply and later sales</summary>
-            {number("limit", "Early sale limit", "", "No limit")}
-            {number("reserve", "Additional tokens for later", "", "0")}
+            <summary>Edition size and later sales</summary>
+            <label><input type="checkbox" checked={cap??!!Number(d.limit)} onChange={e=>{setCap(e.target.checked);update("limit",e.target.checked?d.minimum:"")}}/> Limit early copies</label>
+            {(cap??!!Number(d.limit))&&number("limit", "Maximum early copies")}
+            <label><input type="checkbox" checked={reserved??!!Number(d.reserve)} onChange={e=>{setReserved(e.target.checked);update("reserve",e.target.checked?"1":"")}}/> Reserve copies for later</label>
+            {(reserved??!!Number(d.reserve))&&number("reserve", "Additional copies")}
             {number("floor", "Minimum later price", "ETH", d.price)}
-            {!errors.limit && !errors.reserve && <p>{supply(d)} Unused slots and tokens given up by holders can be offered again.</p>}
+            {!errors.limit && !errors.reserve && <p>Unused slots and tokens given up by holders can be offered again.</p>}
+            </details>
+          <details><summary>Advanced settings</summary>
             {number("wallet", "Wallet limit across sales", "", "No limit")}
             {number("royalty", "Resale royalty", "%", "0")}
             <p>Marketplaces decide whether to honor it.</p>

@@ -535,3 +535,11 @@ transfer one copy, verify the new holder's refund and return it while streaming.
 Check a reopened spot, a public sale copy with no refund, a note, and artwork
 publication independently from completion. Verify the original link throughout.
 Never use mainnet funds for this rehearsal.
+
+### Rehearsing the campaign flow
+
+Use the Sepolia build. Apply migrations 034 through 036 before starting the history worker with `TBD_SEPOLIA_RPC_URL`. Restart it after the migration. The activity migration replays the factory history once. Totals and alerts use finalized events, so they can lag the balances read directly from the campaign. Review onchain prices, exits, and the remaining capacity before sending a transaction. A wallet may finalize a closed sale. The worker has no signing key.
+
+Set `NEXT_PUBLIC_TBD_EXAMPLES` to up to three comma separated Sepolia campaign addresses with the stock SVG mount. Hosted uploads require a server only `TBD_PINATA_JWT`. Artists can also supply a media URL or their own temporary Pinata credential. The hosted upload requires an artist signature over the project, image digest, and timestamp.
+
+Email is optional. Keep the alert listener on a private network. Set `TBD_ALERT_PORT`, `TBD_ALERT_ORIGIN` (public HTTPS web origin), `TBD_RESEND_KEY`, `TBD_ALERT_FROM` (verified sender) and a random `TBD_ALERT_SECRET` on the worker. Set `TBD_ALERT_ENDPOINT` to the authenticated private listener URL, the same server only secret, and `NEXT_PUBLIC_TBD_ALERTS=1` on web. Keep the secret out of client builds. Test with a dedicated inbox. Verify confirmation, an artist note, completion, the deadline warning, and unsubscribe. The worker only emails confirmed subscriptions. Confirmation links expire after 24 hours. Calendar downloads are snapshots and do not sync deadline changes.

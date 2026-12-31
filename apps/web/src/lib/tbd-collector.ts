@@ -181,8 +181,13 @@ export async function readCampaign(client: PublicClient, project: Address, snaps
 }
 
 export type Action = "mint" | "mintPublic" | "remint" | "finalize" | "refund" | "exit"
-export function transaction(c: Campaign, action: Action, id = 0n) {
+export function transaction(c: Campaign, action: Action, id = 0n, quantity = 1n) {
   const current = offer(c.fields, c.sale)
+  const remaining = action==="mintPublic"?c.sale.capacity:BigInt(c.fields.limit||0)-c.sale.sold
+  if(quantity<1n || (quantity!==1n&&action!=="mint"&&action!=="mintPublic") ||
+      ((action==="mintPublic"||action==="mint"&&Number(c.fields.limit)>0)&&quantity>remaining) ||
+      ((action==="mint"||action==="mintPublic")&&Number(c.fields.wallet)>0&&quantity>BigInt(c.fields.wallet)))
+    throw Error("Check the quantity.")
   const abi = collectorAbi
   const to = c.project
   if (action === "exit" || action === "refund") {
@@ -196,6 +201,6 @@ export function transaction(c: Campaign, action: Action, id = 0n) {
   }
   if (current?.method !== action) throw Error("Sale changed")
   const data = action === "remint" ? encodeFunctionData({ abi, functionName: action })
-    : encodeFunctionData({ abi, functionName: action, args: [1n] })
-  return { to, data, value: current.price }
+    : encodeFunctionData({ abi, functionName: action, args: [quantity] })
+  return { to, data, value: current.price*quantity }
 }

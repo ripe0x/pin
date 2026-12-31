@@ -36,3 +36,9 @@
   .row > span:first-of-type { text-align:right; }
   .row > span small { display:block; }
 }
+.panel .money{margin-top:1.5em}
+.bar {display:flex;gap:2px;height:8px;margin:1em 0;background:#ddd}
+.bar i:nth-child(1){background:#171715}
+.bar i:nth-child(2){background:#2948c2}
+.bar i:nth-child(3){background:#bbb}
+.bar i:nth-child(4){background:#eee}

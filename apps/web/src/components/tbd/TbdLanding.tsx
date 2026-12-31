@@ -74,9 +74,9 @@ export function TbdLanding({ children, editions }: { children: ReactNode; editio
     <form id="project" tabIndex={-1} aria-label="Start a project" onSubmit={event => { event.preventDefault(); start() }}
       onChange={() => setError("")} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}>
       <div className={styles.sentence}>
-        <span>If {input("minimum", "Minimum early sales")} {idea.minimum === "1" ? "person" : "people"} collected</span>
+        <span>If {input("minimum", "Minimum early sales")} {idea.minimum === "1" ? "copy" : "copies"} of</span>
         <label>{input("work", "What I’d make", hints[index][0])}</label>
-        <span>in advance, I could</span>
+        <span>{idea.minimum==="1"?"was":"were"} collected in advance, I could</span>
         <label>{input("purpose", "What the money would let me do", hints[index][1])}</label>
       </div>
       <div className={styles.bottom}>

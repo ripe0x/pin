@@ -6,7 +6,7 @@ import { useAccount, useConfig, usePublicClient, useSendTransaction, useSwitchCh
 import { useConnectModal } from "@rainbow-me/rainbowkit"
 import { sepolia } from "viem/chains"
 import { campaignKey, campaignStep, type CampaignProgress } from "@/lib/tbd-campaign"
-import { calculate, type Fields } from "@/lib/tbd-draft"
+import { draftKey, calculate, type Fields } from "@/lib/tbd-draft"
 import styles from "./tbd.module.css"
 
 const labels = {
@@ -27,8 +27,21 @@ export function CampaignLaunch({ fields, artist, back, resolvingName }: { resolv
   const lock = useRef(false)
   const invalid = !fields.title.trim() || Object.keys(calculate(fields).errors).length > 0
   const key = address && !invalid ? campaignKey(fields, address) : ""
-  const load = (): CampaignProgress => JSON.parse(localStorage.getItem(key) || "{}")
-  const save = (progress: CampaignProgress) => localStorage.setItem(key, JSON.stringify(progress))
+  const recovery = "tbd:resume:"+address?.toLowerCase()+":"+fields.mountSeed
+  const load = (): CampaignProgress => {
+    const previous=localStorage.getItem(recovery)
+    if(previous&&previous!==key&&localStorage.getItem(previous))throw Error("Unfinished campaign")
+    return JSON.parse(localStorage.getItem(key) || "{}")
+  }
+  const save = (progress: CampaignProgress) => {
+    if(progress.creation||progress.pending){
+      localStorage.setItem(key,JSON.stringify(progress))
+      localStorage.setItem(recovery,key)
+    }else{
+      localStorage.removeItem(key)
+      localStorage.removeItem(recovery)
+    }
+  }
   const check = async () => {
     if (!client || !enabled) throw Error("Sepolia unavailable")
     const progress = key ? load() : {}
@@ -51,6 +64,13 @@ export function CampaignLaunch({ fields, artist, back, resolvingName }: { resolv
     if (!address || !step || !("project" in step) || !step.project) return
     try { localStorage.setItem("tbd:recent:" + address.toLowerCase(), step.project) } catch {}
     if (step.stage !== "activated") return
+    try {
+      const draft=draftKey(address)
+      if(JSON.stringify(JSON.parse(localStorage.getItem(draft)||"{}").fields)===JSON.stringify(fields))localStorage.removeItem(draft)
+      sessionStorage.setItem("tbd:live",step.project.toLowerCase())
+      localStorage.removeItem(key)
+      localStorage.removeItem(recovery)
+    }catch{}
     window.location.replace("/tbd/" + step.project.toLowerCase())
   }, [step, address])
 
@@ -95,19 +115,21 @@ export function CampaignLaunch({ fields, artist, back, resolvingName }: { resolv
   const message = !enabled ? "Campaign creation is available only in the Sepolia build."
     : invalid ? "Return to editing to check the project title and sale terms."
     : resolvingName ? "Checking artist name…"
+    : state.error?.message==="Unfinished campaign" ? "This layout belongs to an unfinished campaign. Resume it in Studio or choose a new layout for a separate campaign."
     : state.isError ? "Couldn’t verify the campaign on Sepolia."
     : !step ? "Checking Sepolia…"
     : step.stage === "paused" ? "Campaign creation is paused on Sepolia."
     : step.stage === "changed" ? "The Sepolia factory settings changed. Creation is unavailable."
     : step.stage === "connect" ? "Connect your wallet to create this campaign on Sepolia."
-    : step.stage === "create" ? "Sale terms are final once created. You’ll confirm details and start the sale separately on Sepolia."
+    : step.stage === "create" ? "Create the contract, save details, then start the sale. Each step requires a wallet confirmation."
     : step.stage === "details" ? "Campaign created. Save the text and token image publicly on Sepolia."
     : step.stage === "activate" ? "Start the sale now on Sepolia. Payouts go to " + address + "."
     : "Campaign activated on Sepolia."
   return <section aria-label="Campaign creation" className={styles.launch}>
-    <button type="button" className={styles.back} disabled={!!busy} onClick={back}>← Back to editing</button>
+    <button type="button" className={styles.back} disabled={!!busy||state.isFetching||!!(step&&"project" in step)} onClick={back}>← Back to editing</button>
     <div>
-      <p role="status">{message}</p>
+      <p role="status">{step?.stage==="details"?"2 of 3 · ":step?.stage==="activate"?"3 of 3 · ":step?.stage==="create"?"1 of 3 · ":""}{message}</p>
+      {address&&state.isError&&<a href={"/studio/"+address.toLowerCase()+"/tbd"}>Open Studio ↗</a>}
       {step?.stage === "activated" && <a href={`/tbd/${step.project}`}>View campaign ↗</a>}{" "}
       {step && "project" in step && <a href={"https://sepolia.etherscan.io/address/" + step.project}>View contract ↗</a>}
       {error && <p role="alert" className={styles.error}>{error}</p>}

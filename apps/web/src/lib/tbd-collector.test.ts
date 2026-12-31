@@ -69,3 +69,17 @@ test("generate the social card locally and reject unsafe links", async () => {
   assert.deepEqual([meta.width, meta.height], [1200, 630])
   assert.notDeepEqual(png, await shareImage(fields.title, "ripe", campaignMedia({...fields, mountSeed:"123"}, "ripe").image))
 })
+
+test("batch collections use total consideration and respect inventory",()=>{
+  const c=example()
+  const request=transaction(c,"mint",0n,3n)
+  assert.equal(request.value,120000000000000000n)
+  assert.deepEqual(decodeFunctionData({abi:collectorAbi,data:request.data}).args,[3n])
+  assert.throws(()=>transaction(c,"mint",0n,24n))
+  assert.throws(()=>transaction(c,"mint",0n,0n))
+  Object.assign(c.sale,{phase:"streaming",spots:1n})
+  assert.throws(()=>transaction(c,"remint",0n,2n))
+  Object.assign(c.sale,{publicOpen:true,capacity:3n,publicPrice:7n})
+  assert.equal(transaction(c,"mintPublic",0n,3n).value,21n)
+  assert.throws(()=>transaction(c,"mintPublic",0n,4n))
+})

@@ -50,6 +50,7 @@ export default function HeaderWallet({ requested = false }: { requested?: boolea
     </summary>
     <div onClick={() => { if (menu.current) menu.current.open = false }}>
       <Link prefetch={false} href={studioToolHref(address)}>Artist studio</Link>
+      <Link href="/tbd/collected">Collected</Link>
       <Link prefetch={false} href={`/artist/${address.toLowerCase()}`}>Profile</Link>
       {openChainModal && <button type="button" onClick={openChainModal}>
         Switch network {chain && <span>{chain.name}</span>}

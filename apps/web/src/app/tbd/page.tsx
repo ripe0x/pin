@@ -1,3 +1,4 @@
+import { sql } from "@/lib/db"
 import { tokenPreview } from "@/components/tbd/token-preview"
 import { TbdLanding } from "@/components/tbd/TbdLanding"
 import glyphs from "@/components/tbd/token-glyphs.js"
@@ -27,18 +28,25 @@ function Letterpress() {
   </defs>
 }
 
-function Editions() {
+function Editions({projects}:{projects:string[]}) {
   const examples = [
     ["Intervals", "ripe", "3", 0],
     ["Soft Focus", "luca.eth", "7", 7],
     ["The Shape of an Absence", "northwindow", "9", 6],
   ] as const
-  return <>{examples.map(([title, artist, id, seed]) =>
+  return <>{examples.map(([title, artist, id, seed],i) => projects[i]?
+    <a key={projects[i]} href={"/tbd/"+projects[i].toLowerCase()+"/"}><img loading="lazy" src={"/tbd/"+projects[i]+"/cover"} alt="Explore campaign" width={400} height={520}/></a>:
     <img key={title} width={400} height={520} loading="lazy" alt={title + " by " + artist + ", #" + id}
       src={"data:image/svg+xml;charset=utf-8," + encodeURIComponent(tokenPreview(title, artist, id, seed))} />
   )}</>
 }
 
-export default function Page() {
-  return <TbdLanding editions={<Editions />}><Letterpress /></TbdLanding>
+export const dynamic="force-dynamic"
+export default async function Page() {
+  const projects=(process.env.NEXT_PUBLIC_TBD_EXAMPLES||"").split(",").filter(x=>/^0x[a-fA-F0-9]{40}$/.test(x))
+  if(!projects.length&&sql&&process.env.NEXT_PUBLIC_USE_SEPOLIA==="1"){
+    const rows=await sql`select project from tbd_sepolia_activity where kind='start' group by project order by max(height) desc limit 3`.catch(()=>[])
+    projects.push(...rows.map(r=>r.project))
+  }
+  return <TbdLanding editions={<Editions projects={projects} />}><Letterpress /></TbdLanding>
 }

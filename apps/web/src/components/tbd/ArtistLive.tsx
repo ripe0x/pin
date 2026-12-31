@@ -1,9 +1,11 @@
 "use client"
 
 import { useState, useEffect, useRef } from "react"
-import { useAccount, usePublicClient, useSendTransaction, useSwitchChain } from "wagmi"
+import { useSignMessage, useAccount, usePublicClient, useSendTransaction, useSwitchChain } from "wagmi"
 import { sepolia } from "viem/chains"
 import { isAddressEqual, parseEventLogs, type Address, type Hash } from "viem"
+import type { Ledger } from "@/lib/tbd-activity"
+import { imageChallenge } from "@/lib/tbd-media"
 import { rendererImplementation } from "@/lib/tbd-campaign"
 import { artistAbi, artistRequest, readProject, type Project, type Change } from "@/lib/tbd-artist"
 import type { Note } from "./CampaignPage"
@@ -11,9 +13,10 @@ import { ArtistCampaign } from "./ArtistCampaign"
 import s from "./artist.module.css"
 
 export function ArtistLive({campaign:c, account, incoming, artist, history, stale, refresh, onView}: {
-  campaign:Project; account:Address; incoming:boolean; artist:string; history?:{notes:Note[];claimed?:string}
+  campaign:Project; account:Address; incoming:boolean; artist:string; history?:{ledger?:Ledger;notes:Note[];claimed?:string}
   stale:boolean; refresh:()=>Promise<void>; onView:()=>void
 }) {
+  const {signMessageAsync}=useSignMessage()
   const { chainId } = useAccount()
   const client = usePublicClient({chainId:sepolia.id})
   const { sendTransactionAsync } = useSendTransaction()
@@ -84,7 +87,16 @@ export function ArtistLive({campaign:c, account, incoming, artist, history, stal
   }
   const wrong = chainId !== sepolia.id
   const indexed = history?.notes ?? []
-  return <ArtistCampaign campaign={c} artist={artist} incoming={incoming} onChange={execute} onView={onView}
+  async function uploadFile(file:File) {
+    const time=Date.now()
+    const signature=await signMessageAsync({account,message:await imageChallenge(c.project,file,time)})
+    const data=new FormData()
+    data.set("signature",signature);data.set("file",file);data.set("time",String(time))
+    const result=await fetch("/tbd/"+c.project+"/media",{method:"POST",body:data})
+    if(!result.ok)throw Error("Upload unavailable")
+    return "ipfs://"+(await result.json()).cid
+  }
+  return <ArtistCampaign campaign={c} ledger={history?.ledger} uploadFile={uploadFile} artist={artist} incoming={incoming} onChange={execute} onView={onView}
     notes={[...notes.filter(n=>!indexed.some(i=>i.id===n.id)),...indexed]} studio={'/studio/'+account.toLowerCase()+'/tbd'}
     claimed={history?.claimed ? BigInt(history.claimed) : undefined} disabled={!client || stale || wrong || !!hash}
     notice={<>

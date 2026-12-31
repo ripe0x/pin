@@ -108,7 +108,7 @@ export function HowItWorks({ estimate, children }: { estimate: Fields; children:
       </div>
       <figure>
         <div>{children}</div>
-        <figcaption>Example editions. The artist chooses a layout for the edition. Each copy gets its own number.</figcaption>
+        <figcaption>Explore the editions. Each copy has its own number.</figcaption>
       </figure>
     </section>
     <Timeline estimate={estimate} />
