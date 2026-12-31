@@ -16,6 +16,7 @@ import postgres from "postgres"
 import { migrate } from "../../../db/migrate.mjs"
 import { startHealthServer } from "./health.ts"
 import { startScheduler } from "./scheduler.ts"
+import { startTbdHistory } from "./tbd-sepolia.ts"
 import { sql } from "./db.ts"
 import { rebuildKnownArtistsView } from "./known-artists.ts"
 
@@ -35,6 +36,7 @@ async function main(): Promise<void> {
   await migrate(postgres, url, { log: (line) => console.log(`[migrate] ${line.trim()}`) })
 
   await startHealthServer(PORT)
+  if (process.env.TBD_SEPOLIA_RPC_URL) startTbdHistory(process.env.TBD_SEPOLIA_RPC_URL)
   await rebuildKnownArtistsView()
   await startScheduler()
 

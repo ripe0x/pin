@@ -234,7 +234,7 @@ export function ProjectEditor({ address, displayName, guest, reviewing, setPrevi
           {token}
         </dialog>
         <label className={styles.text}>Description
-          <textarea rows={4} maxLength={4364} value={d.description} onChange={e => update("description", e.target.value)} />
+          <textarea rows={4} placeholder="Describe the work you want to make and what collectors can expect." maxLength={4364} value={d.description} onChange={e => update("description", e.target.value)} />
         </label>
         <section className={styles.terms} aria-label="Funding">
           <h2>Funding goal</h2>

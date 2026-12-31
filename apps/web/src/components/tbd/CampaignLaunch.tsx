@@ -101,6 +101,7 @@ export function CampaignLaunch({ fields, artist, back, resolvingName }: { resolv
     <button type="button" className={styles.back} disabled={!!busy} onClick={back}>← Back to editing</button>
     <div>
       <p role="status">{message}</p>
+      {step?.stage === "activated" && <a href={`/tbd/${step.project}`}>View campaign ↗</a>}{" "}
       {step && "project" in step && <a href={"https://sepolia.etherscan.io/address/" + step.project}>View contract ↗</a>}
       {error && <p role="alert" className={styles.error}>{error}</p>}
     </div>

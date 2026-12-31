@@ -511,3 +511,27 @@ python3 -I test/tbd/reference/gen_fixtures.py
 The mutation run tries one targeted test file per mutant first, then every unit suite, then the invariant suites. A full run takes about 50 minutes on two cores. To split it, give a shard as the third argument on copies of the tree: `python3 -I script/test/mutate-tbd.py . "" 0/2` and `1/2`.
 
 See the [reviewer brief](pnd-tbd-audit-brief.md) for prior runs, their scope and their limits.
+
+### Sepolia collector rehearsal
+
+The creation confirmation links to `/tbd/<project address>`. Build web with
+`NEXT_PUBLIC_USE_SEPOLIA=1`. Set `NEXT_PUBLIC_SEPOLIA_RPC_URL` to a client-safe
+Sepolia endpoint if overriding the default. The server may separately use
+`TBD_SEPOLIA_RPC_URL`. Share metadata and the PNG at `/tbd/<project address>/share`
+use the campaign title, artist identity and pending edition image.
+
+Set `TBD_SEPOLIA_RPC_URL` on the worker to enable the independent Sepolia cursor
+(migration 034). The worker follows the factory from block 12444639, stores
+finalized transfers and notes, and needs historical logs in 2,000 block ranges.
+The holder panel verifies IDs against current ownership and value. New transfers
+can take until finality and the next sync to appear. Until then, enter the token
+number or use the receipt on the device where it was collected. The history
+endpoint returns up to 100 indexed tokens and the 100 latest notes.
+
+Rehearse with two campaigns on Sepolia. On one, collect below the minimum,
+settle after closing, then return the copy for its full price. On the other,
+reach the minimum, check continued availability until close or sellout, settle,
+transfer one copy, verify the new holder's refund and return it while streaming.
+Check a reopened spot, a public sale copy with no refund, a note, and artwork
+publication independently from completion. Verify the original link throughout.
+Never use mainnet funds for this rehearsal.
