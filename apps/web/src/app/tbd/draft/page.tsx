@@ -1,7 +1,5 @@
-import { DraftWorkspace } from "@/components/tbd/DraftWorkspace"
-
-export const metadata = { title: "TBD · Create", robots: { index: false } }
+import { redirect } from "next/navigation"
 
 export default function Page() {
-  return <DraftWorkspace />
+  redirect("/tbd/create")
 }

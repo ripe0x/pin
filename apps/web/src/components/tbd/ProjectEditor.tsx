@@ -2,6 +2,7 @@
 
 import { campaignMedia } from "@/lib/tbd-campaign"
 import { type RefObject, useEffect, useMemo, useRef, useState } from "react"
+import { CreateHeading, CreateLoading } from "./CreateHeading"
 import { CampaignLaunch } from "./CampaignLaunch"
 import { CampaignPage, days, supply } from "./CampaignPage"
 import { numberKeys } from "./numberKeys"
@@ -52,7 +53,9 @@ function Payout({ fields: d }: { fields: Fields }) {
   </div>
 }
 
-export function ProjectEditor({ address, displayName, guest, reviewing, setPreview }: {
+export function ProjectEditor({ address, displayName, guest, reviewing, setPreview, titleSelected, resolvingName }: {
+  titleSelected: RefObject<boolean>
+  resolvingName: boolean
   reviewing: boolean
   setPreview: (value: boolean) => void
   address: string
@@ -65,6 +68,7 @@ export function ProjectEditor({ address, displayName, guest, reviewing, setPrevi
   const [status, setStatus] = useState("")
   const [allowSave, setAllowSave] = useState(true)
   const edited = useRef(false)
+  const titleInput = useRef<HTMLTextAreaElement>(null)
   const tokenDialog = useRef<HTMLDialogElement>(null)
   const panel = useRef<HTMLDivElement>(null)
   const key = draftKey(address)
@@ -144,7 +148,16 @@ export function ProjectEditor({ address, displayName, guest, reviewing, setPrevi
     return () => window.removeEventListener("resize", resize)
   }, [draft, preview])
 
-  if (!draft) return <p role="status">Opening your draft…</p>
+  useEffect(() => {
+    const field = titleInput.current
+    if (!draft || incoming || !field || titleSelected.current) return
+    titleSelected.current = true
+    if (document.activeElement !== document.body && document.activeElement !== field) return
+    field.focus({ preventScroll: true })
+    field.select()
+  }, [draft, incoming, titleSelected])
+
+  if (!draft) return <CreateLoading />
   const d = draft.fields
   const { errors, total } = calculate(d)
   const invalid = Object.keys(errors) as Field[]
@@ -185,7 +198,7 @@ export function ProjectEditor({ address, displayName, guest, reviewing, setPrevi
 
   if (preview) return <>
     <div className={styles.review} ref={panel}>
-      <CampaignLaunch fields={d} artist={displayName} back={togglePreview} />
+      <CampaignLaunch resolvingName={resolvingName} fields={d} artist={displayName} back={togglePreview} />
       {status && status !== savedMessage && <p className={styles.error} role="alert">{status}</p>}
     </div>
     <CampaignPage fields={d} artist={displayName} address={address === "guest" ? undefined : address}
@@ -200,10 +213,7 @@ export function ProjectEditor({ address, displayName, guest, reviewing, setPrevi
   return <div className={`${gallery.split} ${styles.workspace}`}>
     <aside className={`${gallery.showpiece} ${styles.token}`} aria-label="Token preview">{token}</aside>
     <div className={styles.editor} ref={panel}>
-      <header className={styles.toolbar}>
-        <h1>Create a campaign</h1>
-        <p>Sell an edition in advance to fund a new artwork. When you publish, the finished work appears on each collector’s token.</p>
-      </header>
+      <CreateHeading />
       {status && status !== savedMessage && <p className={styles.error} role="alert">{status}</p>}
       {incoming && <div className={styles.prompt}>
         <p>{incoming.kind === "guest"
@@ -221,7 +231,7 @@ export function ProjectEditor({ address, displayName, guest, reviewing, setPrevi
             <label htmlFor="tbd-title">Project title</label>
             <button type="button" className={styles.showToken} onClick={() => tokenDialog.current?.showModal()}>View token</button>
           </div>
-          <textarea id="tbd-title" className={styles.title} aria-label="Project title" placeholder="Untitled" rows={1}
+          <textarea ref={titleInput} id="tbd-title" className={styles.title} aria-label="Project title" placeholder="Untitled" rows={1}
             maxLength={100} value={d.title} onChange={e => update("title", e.target.value.replace(/\n/g, " "))} />
         </div>
         <dialog ref={tokenDialog} className={styles.tokenDialog} aria-label="Token preview">

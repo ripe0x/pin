@@ -50,7 +50,7 @@ export function CampaignPage({ fields: d, artist, address, image, description, b
       {backing ?? <button type="button" className={gallery.prime} aria-disabled="true">
         <span>Back this work</span><span>{eth(unit)}</span>
       </button>}
-      <small>You get a numbered token now. When the artist publishes the work, it appears on your token. Delivery isn’t guaranteed.</small>
+      <small>You get a numbered token now. The artist can add the finished work to your token later. Delivery isn’t guaranteed.</small>
       <Question title="Can I get my money back?">
         <p>If the sale falls short, you can return your token for the full {eth(unit)} after settlement.</p>
         <p>After funding, you can burn your token for its unreleased balance. It starts at {eth(locked)} and falls to zero over {days(d.stream)}.</p>

@@ -52,7 +52,7 @@ export function TbdLanding({ children }: { children: ReactNode }) {
         return
       }
     }
-    router.push("/tbd/draft")
+    router.push("/tbd/create")
   }
 
   function input(field: typeof ideaFields[number], label: string, placeholder = "") {

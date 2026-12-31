@@ -15,7 +15,7 @@ const labels = {
   activate: "Start sale",
 }
 
-export function CampaignLaunch({ fields, artist, back }: { fields: Fields; artist: string; back: () => void }) {
+export function CampaignLaunch({ fields, artist, back, resolvingName }: { resolvingName: boolean; fields: Fields; artist: string; back: () => void }) {
   const { address, chainId } = useAccount()
   const enabled = useConfig().chains.some(chain => chain.id === sepolia.id)
   const client = usePublicClient({ chainId: sepolia.id })
@@ -43,12 +43,12 @@ export function CampaignLaunch({ fields, artist, back }: { fields: Fields; artis
   }
   const state = useQuery({
     queryKey: ["tbd-launch", key, artist, fields.work, fields.purpose, fields.notes],
-    queryFn: check, enabled: enabled && !!client && !invalid, retry: false,
+    queryFn: check, enabled: enabled && !!client && !invalid && !resolvingName, retry: false,
     staleTime: 0, refetchInterval: busy ? false : 30000,
   })
   const step = state.data
   async function proceed() {
-    if (lock.current || !client || !step) return
+    if (resolvingName || lock.current || !client || !step) return
     if (!address) return openConnectModal?.()
     lock.current = true
     setError("")
@@ -87,6 +87,7 @@ export function CampaignLaunch({ fields, artist, back }: { fields: Fields; artis
   const ready = step?.stage === "create" || step?.stage === "details" || step?.stage === "activate"
   const message = !enabled ? "Campaign creation is available only in the Sepolia build."
     : invalid ? "Return to editing to check the project title and sale terms."
+    : resolvingName ? "Checking artist name…"
     : state.isError ? "Couldn’t verify the campaign on Sepolia."
     : !step ? "Checking Sepolia…"
     : step.stage === "paused" ? "Campaign creation is paused on Sepolia."
@@ -105,7 +106,7 @@ export function CampaignLaunch({ fields, artist, back }: { fields: Fields; artis
     </div>
     {state.isError ? <button disabled={state.isFetching} onClick={() => state.refetch()}>Retry</button>
       : step?.stage !== "activated" && <button type="button" className={styles.primary}
-        disabled={!!busy || invalid || (!ready && step?.stage !== "connect")} onClick={proceed}>
+        disabled={!!busy || resolvingName || invalid || (!ready && step?.stage !== "connect")} onClick={proceed}>
         {busy || (ready && wrongChain ? "Switch to Sepolia" : ready ? labels[step.stage] : step?.stage === "connect" ? "Connect wallet" : "Create campaign")}
       </button>}
   </section>
