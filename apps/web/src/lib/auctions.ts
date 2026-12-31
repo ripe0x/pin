@@ -107,30 +107,6 @@ export function auctionTokenTag(nftContract: string, tokenId: string): string {
   return `auction:${nftContract.toLowerCase()}:${tokenId}`
 }
 
-// pnd_auctions gained version/standard/quantity with the V2 indexer
-// schema. Until that schema bump reaches prod, selecting them errors the
-// whole query, so probe once per process and degrade to V1 defaults.
-let v2ColumnsPromise: Promise<boolean> | null = null
-function hasV2AuctionColumns(): Promise<boolean> {
-  if (!sql) return Promise.resolve(false)
-  const db = sql
-  if (!v2ColumnsPromise) {
-    v2ColumnsPromise = db
-      .unsafe(
-        `SELECT 1 FROM information_schema.columns
-         WHERE table_schema = $1 AND table_name = 'pnd_auctions'
-           AND column_name = 'version'`,
-        [schema],
-      )
-      .then((rows) => (rows as unknown[]).length > 0)
-      .catch(() => {
-        v2ColumnsPromise = null
-        return false
-      })
-  }
-  return v2ColumnsPromise
-}
-
 type V2Cols = {
   version?: number
   standard?: string
@@ -207,15 +183,14 @@ async function readPndAuctionForToken(
   contract: string, tokenId: string,
 ): Promise<AuctionState | null> {
   if (!sql) return null
-  const v2Cols = await hasV2AuctionColumns()
   const rows = (await sql.unsafe(
     `SELECT id, lower(house) AS house, auction_id::text AS auction_id,
             lower(seller) AS seller, lower(bidder) AS bidder,
             amount::text AS amount, reserve_price::text AS reserve,
             duration::text AS duration, end_time::text AS end_time,
-            first_bid_time::text AS first_bid_time, status
-            ${v2Cols ? `, version, standard, quantity::text AS quantity,
-            funds_recipient, listing_expiry::text AS listing_expiry` : ""}
+            first_bid_time::text AS first_bid_time, status,
+            version, standard, quantity::text AS quantity,
+            funds_recipient, listing_expiry::text AS listing_expiry
      FROM ${schema}.pnd_auctions
      WHERE lower(token_contract) = $1 AND token_id::text = $2
        AND status = 'active'
@@ -509,6 +484,25 @@ function mapFndStatus(s: string): AuctionDetailStatus {
       : "active"
 }
 
+export type AuctionLot = { contract: string; tokenId: string; seller: string }
+
+/**
+ * Which work an auction is for. An auction id never changes its lot, so the
+ * page can show the artwork while the auction's own state is unavailable.
+ */
+export async function readAuctionLot(house: string, auctionId: string): Promise<AuctionLot | null> {
+  if (!sql) throw new Error("No database")
+  const [lot] = house.toLowerCase() === FND_MARKET.toLowerCase()
+    ? await sql.unsafe<AuctionLot[]>(
+        `SELECT lower(nft_contract) AS contract, token_id::text AS "tokenId", lower(seller) AS seller
+         FROM ${schema}.fnd_auctions WHERE auction_id::text = $1 LIMIT 1`, [auctionId])
+    : await sql.unsafe<AuctionLot[]>(
+        `SELECT lower(token_contract) AS contract, token_id::text AS "tokenId", lower(seller) AS seller
+         FROM ${schema}.pnd_auctions WHERE lower(house) = $1 AND auction_id::text = $2 LIMIT 1`,
+        [house.toLowerCase(), auctionId])
+  return lot ?? null
+}
+
 /**
  * Resolve one auction by its route identity. `house === FND_MARKET` selects
  * the Foundation lookup; any other address is treated as a PND sovereign
@@ -535,7 +529,6 @@ async function getPndAuctionDetailById(
   auctionId: string,
 ): Promise<AuctionDetail | null> {
   if (!sql) return null
-  const v2Cols = await hasV2AuctionColumns()
   const rows = (await sql.unsafe(
     `SELECT id, lower(house) AS house, auction_id::text AS auction_id,
             lower(token_contract) AS contract, token_id::text AS token_id,
@@ -544,11 +537,11 @@ async function getPndAuctionDetailById(
             seller_proceeds::text AS seller_proceeds,
             protocol_fee::text AS protocol_fee,
             settled_at_time::text AS settled_at_time,
-            lifecycle_tx_hash, status
-            ${v2Cols ? `, version, standard, quantity::text AS quantity,
+            lifecycle_tx_hash, status,
+            version, standard, quantity::text AS quantity,
             funds_recipient, listing_expiry::text AS listing_expiry,
             deferred_at_time::text AS deferred_at_time,
-            refund_amount::text AS refund_amount, claim_recipient` : ""}
+            refund_amount::text AS refund_amount, claim_recipient
      FROM ${schema}.pnd_auctions
      WHERE lower(house) = $1 AND auction_id::text = $2 LIMIT 1`,
     [house.toLowerCase(), auctionId],

@@ -229,7 +229,7 @@ export async function getCollectionCover(address: Address): Promise<string> {
       })
       .then((uri) => (uri as string) ?? "")
       .catch(ifDeclined(""))
-  }).catch(() => "")
+  })
 }
 
 /**
@@ -1404,5 +1404,5 @@ export async function getContractMetadata(address: Address, renderer: Address): 
   return pgCache(`sc-contract-uri:${lc(address)}:${lc(renderer)}`, 3600, () =>
     getClient().readContract({ address, abi: surfaceAbi, functionName: "contractURI" })
       .then((uri) => decodeContractURI(uri as string), ifDeclined(none)),
-  ).catch(() => none)
+  )
 }

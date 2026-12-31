@@ -161,32 +161,6 @@ export type SettledAuction = {
   quantity: bigint
 }
 
-// pnd_auctions gained version/standard/quantity/funds_recipient/
-// listing_expiry with the V2 indexer schema. Mirrors the same probe in
-// lib/auctions.ts (kept separate, that module's promise cache is private)
-// so a database not yet migrated to those columns degrades to V1 defaults
-// instead of erroring the whole query.
-let v2ColumnsPromise: Promise<boolean> | null = null
-function hasV2AuctionColumns(schema: string): Promise<boolean> {
-  if (!sql) return Promise.resolve(false)
-  const db = sql
-  if (!v2ColumnsPromise) {
-    v2ColumnsPromise = db
-      .unsafe(
-        `SELECT 1 FROM information_schema.columns
-         WHERE table_schema = $1 AND table_name = 'pnd_auctions'
-           AND column_name = 'version'`,
-        [schema],
-      )
-      .then((rows) => (rows as unknown[]).length > 0)
-      .catch(() => {
-        v2ColumnsPromise = null
-        return false
-      })
-  }
-  return v2ColumnsPromise
-}
-
 export async function getSettledAuctionForToken(
   tokenContract: string,
   tokenId: string,
@@ -197,12 +171,11 @@ export async function getSettledAuctionForToken(
   return withTimeout(async () => {
     const contract = tokenContract.toLowerCase()
     const schema = INDEXER_SCHEMA
-    const v2Cols = await hasV2AuctionColumns(schema)
 
     const rows = (await db.unsafe(
       `SELECT id, seller, winner, amount::text AS amount,
-              settled_at_time::text AS settled_at_time
-              ${v2Cols ? ", standard, quantity::text AS quantity" : ""}
+              settled_at_time::text AS settled_at_time,
+              standard, quantity::text AS quantity
        FROM ${schema}.pnd_auctions
        WHERE token_contract = $1
          AND token_id = $2::numeric
@@ -381,7 +354,7 @@ export type ActivePndAuction = {
   endTime: number
   firstBidTime: number
   createdAtTime: number
-  // V2-only; "erc721" / 1n for every V1 row (see hasV2AuctionColumns).
+  // V2-only; "erc721" / 1n for every V1 row.
   tokenStandard: "erc721" | "erc1155"
   quantity: bigint
 }

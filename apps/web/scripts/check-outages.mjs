@@ -106,11 +106,11 @@ async function visit(path, { wantArt = true, settle = 0 } = {}) {
   const response = await page.goto(origin + path, { waitUntil: "commit" })
   const root = path === "/" ? "#available-now" : /^\/0x/.test(path) ? "section" : "main, body"
   // The shelf is below the fold and its images are lazy: scroll as a visitor would.
-  if (wantArt && path === "/") await page.locator(root).scrollIntoViewIfNeeded({ timeout: 20_000 })
-  const art = wantArt ? await page.waitForFunction((selector) =>
-    [...(document.querySelector(selector)?.querySelectorAll("img, video") ?? [])].some((m) =>
-      m.tagName === "VIDEO" ? m.poster || m.readyState > 0 : m.complete && m.naturalWidth > 1 && !m.src.includes("placehold")),
-  root, { timeout: 20_000, polling: 25 }).then(() => Math.round(performance.now() - began), () => null) : undefined
+  const art = wantArt ? await page.waitForFunction((selector) => {
+    if (selector.startsWith("#")) document.querySelector(selector)?.scrollIntoView()
+    return [...(document.querySelector(selector)?.querySelectorAll("img, video") ?? [])].some((m) =>
+      m.tagName === "VIDEO" ? m.poster || m.readyState > 0 : m.complete && m.naturalWidth > 1 && !m.src.includes("placehold"))
+  }, root, { timeout: 20_000, polling: 25 }).then(() => Math.round(performance.now() - began), () => null) : undefined
   if (settle) await page.waitForTimeout(settle)
   const text = await page.evaluate(() => document.body.innerText)
   const title = await page.evaluate(() => document.querySelector("h1")?.innerText ?? "")
@@ -145,6 +145,11 @@ const pathOf = (w) => `/${w.contract}/${w.token_id}`
 const [artist] = await db.unsafe(`SELECT artist FROM works_directory WHERE preview AND artist LIKE '0x%' AND platform = 'foundation'
   GROUP BY artist HAVING count(*) BETWEEN 30 AND 200 ORDER BY artist LIMIT 1`)
 const lists = ["/", "/works", "/artists", "/auctions", "/auctions?view=settled", `/artist/${artist.artist}`]
+const [lot] = await db.unsafe(`SELECT a.house, a.auction_id::text, m.name FROM ${schema}.pnd_auctions a
+  JOIN token_metadata m ON m.contract = lower(a.token_contract) AND m.token_id = a.token_id::text
+  JOIN token_media_delivery d ON d.contract = m.contract AND d.token_id = m.token_id
+  WHERE a.status = 'active' AND m.name <> '' AND d.status = 'ready' AND d.thumbnail_url IS NOT NULL ORDER BY a.id LIMIT 1`)
+const auctionPath = `/auction/${lot.house}/${lot.auction_id}`
 // A price beside its label. A work may be titled "0.03 ETH".
 const price = /(Reserve|bid|settlement)[\s·]*[\d.,]+ ETH/i
 const actions = /Place bid|Settle auction|Start auction/i
@@ -180,7 +185,7 @@ try {
     return `1 visitor: ${one} database trips, 40 at once: ${trips}`
   })
 
-  for (const path of [...lists, pathOf(work), pathOf(doomed)]) await visit(path, { wantArt: false, settle: 1_500 }).then((v) => v.close())
+  for (const path of [...lists, auctionPath, pathOf(work), pathOf(doomed)]) await visit(path, { wantArt: false, settle: 1_500 }).then((v) => v.close())
 
   for (const mode of ["down", "hang"]) {
     await check(`database ${mode}, new instance, copies an hour old: art stays, terms go`, async () => {
@@ -189,16 +194,16 @@ try {
       setUpstreams("hang")
       await coldStart()
       const seen = []
-      for (const path of [...lists, pathOf(work)]) {
-        const v = await visit(path, { settle: path === "/" || path.startsWith("/0x") ? 5_500 : 500 })
+      for (const path of [...lists, auctionPath, pathOf(work)]) {
+        const v = await visit(path, { settle: path === "/" || /^\/(0x|auction\/)/.test(path) ? 5_500 : 500 })
         assert.equal(v.status, 200, path)
         assert.ok(v.art !== null && v.art < 9_000, `${path}: art after ${v.art} ms`)
         // A settled sale is history, so its price stays.
         if (!path.includes("settled")) assert.doesNotMatch(v.text, price, `${path} shows a price`)
         assert.doesNotMatch(v.text, actions, `${path} offers an action`)
         if (path === "/auctions") assert.match(v.text, /temporarily unavailable/)
-        if (path.startsWith("/0x")) {
-          assert.equal(v.title, work.name)
+        if (/^\/(0x|auction\/)/.test(path)) {
+          assert.equal(v.title, path === auctionPath ? lot.name : work.name)
           assert.match(v.text, /Auction status didn.t load/)
         }
         seen.push(`${path.slice(0, 12)} ${v.art}ms`)
@@ -208,12 +213,16 @@ try {
     })
 
     await check(`database ${mode}: a work nobody has opened offers a retry, not a 404 or a blank`, async () => {
-      const [unseen] = await db`SELECT contract, token_id FROM token_metadata WHERE NOT burned AND image_url IS NOT NULL ORDER BY md5(token_id) LIMIT 1`
-      const v = await visit(pathOf(unseen), { wantArt: false, settle: 9_000 })
+      const [unseen] = await db`SELECT contract, token_id FROM works_directory WHERE preview AND platform = ${mode === "down" ? "foundation" : "manifold"} ORDER BY md5(token_id) LIMIT 1`
+      const began = performance.now()
+      const v = await visit(pathOf(unseen), { wantArt: false })
+      const said = await v.page.waitForFunction(() => /Could not load this token/.test(document.body.innerText), null, { timeout: 15_000 }).then(() => true, () => false)
+      const took = Math.round(performance.now() - began)
       const text = await v.page.evaluate(() => document.body.innerText)
-      assert.match(text, /Could not load this token/)
-      assert.notEqual(v.status, 404)
       await v.close()
+      assert.ok(said, `status ${v.status}, page says: ${text.replaceAll("\n", " ").slice(0, 300)}`)
+      assert.notEqual(v.status, 404)
+      return `after ${took} ms`
     })
 
     await check(`database back after ${mode}: everything returns without a restart`, async () => {

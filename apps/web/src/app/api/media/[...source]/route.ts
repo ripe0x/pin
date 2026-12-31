@@ -33,7 +33,19 @@ function notFound() {
   })
 }
 
+/** A read that could not be answered is not a missing image: never cache it. */
 export async function GET(
+  request: Request,
+  context: { params: Promise<{ source: string[] }> },
+) {
+  try {
+    return await respond(request, context)
+  } catch {
+    return unavailable()
+  }
+}
+
+async function respond(
   _request: Request,
   { params }: { params: Promise<{ source: string[] }> },
 ) {
@@ -45,7 +57,7 @@ export async function GET(
   if (kind === "token" && tokenId && /^\d+$/.test(tokenId)) {
     const images = await getTokenImagesFromMetadata([
       { contract: address, tokenId },
-    ]).catch(() => null)
+    ])
     if (!images) return unavailable()
     uri = images.get(`${address.toLowerCase()}:${tokenId}`) ?? null
   } else if (kind === "collection" && tokenId === undefined) {
@@ -54,9 +66,9 @@ export async function GET(
     const indexed = await isCollectionInIndexer(address)
     if (indexed === null) return unavailable()
     if (!indexed) return notFound()
-    uri = (await getCollectionCover(address).catch(() => "")) || null
+    uri = (await getCollectionCover(address)) || null
     if (!uri) {
-      const collection = await getCollection(address).catch(() => null)
+      const collection = await getCollection(address)
       uri = (collection && (await getContractMetadata(address, collection.renderer)).image) || null
     }
   } else if (
@@ -67,14 +79,14 @@ export async function GET(
     const indexed = await isCollectionInIndexer(address)
     if (indexed === null) return unavailable()
     if (!indexed) return notFound()
-    const collection = await getCollection(address).catch(() => null)
+    const collection = await getCollection(address)
     if (!collection) return notFound()
     if (kind === "renderer") {
       const rendered = await getRendererTokenPreview(
         address,
         collection.renderer,
         BigInt(tokenId),
-      ).catch(() => null)
+      )
       uri = rendered?.image ?? null
     } else {
       if (Number(tokenId) > MAX_SEED_INDEX) return notFound()
@@ -83,7 +95,7 @@ export async function GET(
         collection.renderer,
         collection.minted + 1n,
         Number(tokenId),
-      ).catch(() => null)
+      )
       uri = preview?.image ?? null
     }
   } else {

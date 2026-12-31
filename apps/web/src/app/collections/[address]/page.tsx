@@ -232,7 +232,7 @@ export default async function CollectionPage({
     getRecentTokenMarks(addr, c.minted, c.cfg.idMode),
     homageSkin
       ? ({ description: null, image: null } as ContractMetadata)
-      : getContractMetadata(addr, c.renderer),
+      : getContractMetadata(addr, c.renderer).catch((): ContractMetadata => ({ description: null, image: null })),
     isEscapeRenderer(c.renderer),
     homageSkin ? false : isBatchRenderRouter(c.renderer),
   ])
