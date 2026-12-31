@@ -62,8 +62,15 @@ async function auctionWorks(): Promise<GalleryWork[]> {
 export async function featuredAuctions() {
   if (!sql || process.env.INDEXER_DISABLED === "1") return null
   const start = Date.now()
+  const cpu = process.cpuUsage()
+  const lag = setTimeout(() => {
+    const usage = process.cpuUsage(cpu)
+    console.info("[pg-start] loop", Date.now() - start, "cpu", Math.round((usage.user + usage.system) / 1000))
+  }, 100)
   console.info("[pg-start] shelf start")
   const result = await withTimeout(auctionWorks, 2_500)
-  console.info("[pg-start] shelf result", result?.length ?? -1, Date.now() - start)
+  clearTimeout(lag)
+  const usage = process.cpuUsage(cpu)
+  console.info("[pg-start] shelf result", result?.length ?? -1, Date.now() - start, "cpu", Math.round((usage.user + usage.system) / 1000))
   return result
 }
