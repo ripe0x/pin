@@ -14,11 +14,20 @@ const MIGRATIONS_DIR = join(HERE, "migrations")
 // Any fixed number: it only has to be the same for everyone who migrates.
 const LOCK = 7_163_033
 
+// ALTER TABLE waits for every open read of the table, and new reads wait behind
+// it. A paused serverless function can hold a read open for minutes, so waiting
+// would take the site down with it. Give up quickly and try again instead. The
+// total stays under Railway's five minute health check, which keeps the previous
+// worker running if this never gets through.
+const LOCK_WAIT = "1s"
+const LOCK_RETRIES = 20
+const LOCK_PAUSE_MS = 10_000
+
 /**
  * `postgres` is the driver, passed in so that callers use their own copy.
  * Throws if a migration fails; the ones before it stay applied.
  */
-export async function migrate(postgres, url, { dir = MIGRATIONS_DIR, log = console.log } = {}) {
+export async function migrate(postgres, url, { dir = MIGRATIONS_DIR, log = console.log, pauseMs = LOCK_PAUSE_MS } = {}) {
   // One connection, so the lock below covers every statement.
   const sql = postgres(url, {
     ssl: "prefer",
@@ -45,12 +54,23 @@ export async function migrate(postgres, url, { dir = MIGRATIONS_DIR, log = conso
 
     for (const filename of pending) {
       const body = await readFile(join(dir, filename), "utf8")
-      await sql.begin(async (tx) => {
+      const apply = () => sql.begin(async (tx) => {
+        await tx.unsafe(`SET LOCAL lock_timeout = '${LOCK_WAIT}'`)
         await tx.unsafe(body)
         await tx`INSERT INTO _migrations (filename) VALUES (${filename})`
-      }).catch((cause) => {
-        throw new Error(`Migration ${filename} failed: ${cause.message}`, { cause })
       })
+      for (let tries = 1; ; tries++) {
+        try {
+          await apply()
+          break
+        } catch (cause) {
+          if (cause.code !== "55P03" || tries > LOCK_RETRIES) {
+            throw new Error(`Migration ${filename} failed: ${cause.message}`, { cause })
+          }
+          log(`  wait   ${filename}: a table is in use, trying again`)
+          await new Promise((resolve) => setTimeout(resolve, pauseMs))
+        }
+      }
       log(`  apply  ${filename}`)
     }
     log(pending.length ? `Applied ${pending.length} migration(s).` : "Migrations up to date.")
