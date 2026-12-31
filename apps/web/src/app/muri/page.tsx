@@ -6,10 +6,9 @@ export default function MuriPage() {
     <ToolPage>
       <ToolHeader title="Preserve onchain">
         <p>
-          Mint a new token through the MURI protocol on your existing Manifold
-          contract. Its artwork is pinned to IPFS across several gateways, and a
-          SHA-256 integrity hash plus the fallback links are stored onchain, so
-          the piece stays verifiable even if one source disappears.
+          Mint a new token on your Manifold contract, with a file hash and
+          backup links stored onchain through MURI. Every link leads to the
+          same IPFS file, so keep it pinned.
         </p>
         <p className="mt-2 text-xs text-gray-500">
           This mints a new piece. Tokens you&rsquo;ve already minted can&rsquo;t

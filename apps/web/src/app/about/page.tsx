@@ -83,14 +83,12 @@ export default function AboutPage() {
           Fees
         </h2>
         <p className="text-base text-fg-muted leading-relaxed">
-          PND&apos;s contracts take no protocol fee, and auctions have no
-          PND fee at all.
+          Auctions have no PND fee.
         </p>
         <p className="text-base text-fg-muted leading-relaxed">
-          On Surface V2 fixed-price sales, the referrer receives 5% of the
-          mint price. If there’s no referrer, the full price goes to the
-          artist’s payout address. Earlier Surface sales can have different
-          referral rates.
+          When a collection sells through PND, PND receives part of the
+          mint price: up to 10% for collections launched in Studio, 5% for
+          Surface V2 sales. PND receives nothing from sales made elsewhere.
         </p>
       </section>
 

@@ -1,7 +1,7 @@
 import { pageMetadata } from "@/lib/page-metadata"
 
 const description =
-  "Mint a new token whose media is preserved onchain: multiple fallback links plus an integrity hash, so the artwork stays verifiable even if a source goes offline."
+  "Mint a new token on your Manifold contract with a file hash and backup links stored onchain."
 
 export const metadata = pageMetadata({
   title: "Preserve onchain",

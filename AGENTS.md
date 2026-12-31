@@ -9,6 +9,42 @@ For product decisions and site reviews, start with the
 [PND decision guide](docs/pnd-product-guide.md). It connects the artist's
 choices to the design of Studio, public pages and independent sites.
 
+## Interface copy
+
+Default to no copy. Add a sentence only if you can name the decision it
+helps or the mistake it prevents, at that step.
+
+Always state, before the button that causes it:
+
+- what someone pays, as the total their wallet will ask for
+- what a permission allows, in full
+- what can't be undone
+- how many signatures, when it's more than one
+
+Never:
+
+- repeat a heading, label, button or status in a sentence
+- explain how Ethereum, a wallet or an indexer works
+- show function names, basis points, roots or contract file names
+- reassure ("usually clears in a moment", "no refresh needed")
+- describe a limit the person hasn't hit
+- offer a field or step that can't work on this network
+
+Fix the interaction before explaining it. Calculate the number, choose the
+safer default, or hide the step.
+
+States:
+
+- Empty: one line, plus an action if there is one. No header help.
+- Error: what happened and the next step. Use `formatWriteError`.
+- Partial success: what finished, what didn't, and a button that resumes.
+  Never report success while anything is unfinished.
+
+Every claim about fees, permissions or permanence must match the deployed
+contract. Link the contract line in the PR.
+
+Fix repeated copy in the shared component, not the page.
+
 ## Monorepo layout
 
 ```
