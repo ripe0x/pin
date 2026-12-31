@@ -1,5 +1,6 @@
 "use client"
 
+import Link from "next/link"
 import { useEffect, useRef, useState, type ReactNode } from "react"
 import { beatMs, compactWidth, score, turn, turnMs, wideWidth, type Pose } from "./poster"
 import styles from "./tbd.module.css"
@@ -107,33 +108,18 @@ export function TbdPoster({ children }: { children: ReactNode }) {
     return () => preference.removeEventListener("change", sync)
   }, [])
 
-  function begin() {
-    const form = document.getElementById("project")
-    form?.focus({ preventScroll: true })
-    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches
-    form?.scrollIntoView({ behavior: reduced ? "instant" : "smooth", block: "start" })
-  }
   return <section className={styles.cover}>
     <div className={styles.stage} ref={stage} aria-hidden="true">
       <Film playing={playing && onCover}>{children}</Film>
     </div>
     <div className={styles.caption}>
       <h1><span>TBD. </span>What would you make<br /><em>if it was already collected?</em></h1>
-      <div className={styles.actions}>
-        <button type="button" className={styles.play} aria-label={playing ? "Pause animation" : "Play animation"}
-          onClick={() => setPlaying(!playing)}>
-          <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true" fill="currentColor">
-            <path d={playing ? "M4 2H8V18H4ZM12 2H16V18H12Z" : "M4 1L18 10L4 19Z"} />
-          </svg>
-        </button>
-        <a href="#how-it-works" className={styles.explain}>How it works</a>
-        <button type="button" className={styles.begin} onClick={begin}>
-          Start a project
-          <svg viewBox="0 0 22 22" fill="none" stroke="currentColor" strokeWidth="1.65" aria-hidden="true">
-            <path d="M11 2V20 M3 12L11 20L19 12" />
-          </svg>
-        </button>
-      </div>
+      <Link className={styles.begin} href="/tbd/create">
+        Start a project
+        <svg viewBox="0 0 22 22" fill="none" stroke="currentColor" strokeWidth="1.65" aria-hidden="true">
+          <path d="M2 11h18M12 3l8 8-8 8" />
+        </svg>
+      </Link>
     </div>
   </section>
 }

@@ -36,7 +36,7 @@
   .square { display: none; }
   .stage { aspect-ratio: 3.2; }
 }
-.caption, .actions, .begin { display: flex; align-items: center; }
+.caption, .begin { display: flex; align-items: center; }
 .caption { justify-content: space-between; align-items: end; gap: 2em; }
 .caption h1 {
   margin-left: -.045em;
@@ -54,11 +54,9 @@
   clip-path: inset(50%);
 }
 .caption em { font: italic 400 1.09em/1 var(--serif); letter-spacing: -.036em; white-space: nowrap; }
-.actions { gap: clamp(16px, 2.1vw, 44px); flex: none; }
-.play { display: grid; place-items: center; min-width: 44px; min-height: 44px; }
-.play:hover, .explain:hover { color: var(--blue); }
-.explain { white-space: nowrap; text-decoration: underline; text-underline-offset: .22em; }
 .begin {
+  flex: none;
+  text-decoration: none;
   white-space: nowrap;
   padding: 1em 1.2em;
   gap: 1.2em;
@@ -71,10 +69,7 @@
 @media (max-width: 960px), (max-aspect-ratio: 1/1) {
   .caption { align-items: stretch; flex-direction: column; }
   .caption h1 { font-size: min(7.85vw, 72px); }
-  .actions { width: 100%; position: relative; gap: 1em; }
-  .explain { margin-right: auto; }
-  .play { margin-left: -.75em; }
-  .begin { gap: .8em; padding: .9em 1em; }
+  .begin { align-self: flex-start; gap: .8em; padding: .9em 1em; }
 }
 @media (min-width: 681px) and (max-aspect-ratio: 1/1) {
   .stage { max-width: max(440px, 100svh - var(--head) - 20vw - 21svh); }
@@ -86,9 +81,8 @@
   .stage { max-width: 185svh; }
 }
 @media (max-width: 359px) {
-  .actions .begin { padding-inline: .7em; }
-  .actions .begin svg { display: none; }
-  .actions { font-size: 15px; }
+  .begin { padding-inline: .7em; font-size: 15px; }
+  .begin svg { display: none; }
 }
 .review { padding-inline: var(--pad); }
 .editor { min-width: 0; padding: var(--block) var(--pad) var(--block) calc(var(--gap) / 2); }
@@ -291,8 +285,7 @@
 @media (max-width: 680px) {
   .cover { gap: 2em; padding-block: max(24px, 3svh) 1.5em; }
   .caption { gap: 1.5em; }
-  .caption h1 { font-size: 9.2vw; }
-  .actions { gap: .5em; }
+  .caption h1 { font-size: 8.45vw; }
   .begin { gap: .55em; padding: .85em .78em; }
   .sentence { display: block; font-size: clamp(23px, 6.5vw, 35px); }
   .sentence label input { font-size: clamp(16px, 5.2vw, 25px); }
