@@ -1,3 +1,4 @@
+import { profileStart } from "./profile-start"
 import "server-only"
 import { formatEther, zeroAddress } from "viem"
 import { sql } from "@/lib/db"
@@ -62,6 +63,7 @@ async function auctionWorks(): Promise<GalleryWork[]> {
 export async function featuredAuctions() {
   if (!sql || process.env.INDEXER_DISABLED === "1") return null
   const start = Date.now()
+  const stop = await profileStart().catch(() => undefined)
   const cpu = process.cpuUsage()
   const lag = setTimeout(() => {
     const usage = process.cpuUsage(cpu)
@@ -70,6 +72,7 @@ export async function featuredAuctions() {
   console.info("[pg-start] shelf start")
   const result = await withTimeout(auctionWorks, 2_500)
   clearTimeout(lag)
+  await stop?.().catch(() => undefined)
   const usage = process.cpuUsage(cpu)
   console.info("[pg-start] shelf result", result?.length ?? -1, Date.now() - start, "cpu", Math.round((usage.user + usage.system) / 1000))
   return result

@@ -1,5 +1,6 @@
 import { pageMetadata } from "@/lib/page-metadata"
 import Link from "next/link"
+import { Suspense } from "react"
 import { Arrow, WorkCard } from "@/components/discovery/Artwork"
 import { AuctionDiagram } from "@/components/discovery/AuctionDiagram"
 import { Solitude } from "@/components/discovery/Features"
@@ -51,7 +52,7 @@ export default function HomePage() {
           </div>
         </section>
         {solitude && <Solitude work={solitude} />}
-        <Auctions />
+        <Suspense fallback={null}><Auctions /></Suspense>
       </div>
     </>
   )
