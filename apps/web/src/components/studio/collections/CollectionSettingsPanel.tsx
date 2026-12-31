@@ -13,7 +13,7 @@
  * the collection owner specifically, not an admin.
  */
 
-import { useCallback, useEffect, useState } from "react"
+import { useEffect, useState } from "react"
 import { isAddress, type Address } from "viem"
 import { useAccount, useBytecode, useWaitForTransactionReceipt, useWriteContract } from "wagmi"
 import { surfaceAbi, surfaceV2Abi, renderAssetsAbi } from "@pin/abi"
@@ -50,7 +50,7 @@ export function collectionAbi(protocolVersion: number) {
   return protocolVersion === 2 ? surfaceV2Abi : surfaceAbi
 }
 
-async function fetchSettings(collection: string): Promise<Settings | "primitiveV2" | null> {
+export async function fetchSettings(collection: string): Promise<Settings | "primitiveV2" | null> {
   try {
     const res = await fetch(`/api/collections/${collection.toLowerCase()}/settings`, {
       cache: "no-store",
@@ -108,20 +108,11 @@ function Section({
   )
 }
 
-export function CollectionSettingsPanel({ collection }: { collection: `0x${string}` }) {
-  const [s, setS] = useState<Settings | "primitiveV2" | null | undefined>(undefined)
-  const refetch = useCallback(() => {
-    setS(undefined)
-    void fetchSettings(collection).then(setS)
-  }, [collection])
-  useEffect(() => {
-    refetch()
-  }, [refetch])
-
-  if (s === undefined) return <p className="text-sm text-gray-500">Loading settings…</p>
-  if (s === "primitiveV2") return <p className={ERROR}>Collection settings do not support Surface V2.</p>
-  if (s === null) return <p className={ERROR}>Could not load this collection.</p>
-
+export function CollectionSettingsPanel({ collection, s, refetch }: {
+  collection: Address
+  s: Settings
+  refetch: () => void
+}) {
   return (
     <div className="space-y-4">
       {s.sealed && (
@@ -324,7 +315,7 @@ function LocksSection({
   return (
     <Section
       title="Permanence locks"
-      help="One-way promises. Locking the renderer pins how tokens render forever; locking supply fixes the cap forever."
+      help="Locks are permanent. A locked renderer cannot be replaced and a locked supply cap cannot be changed."
     >
       <div className={`grid grid-cols-1 gap-4 ${isV2 ? "sm:grid-cols-3" : "sm:grid-cols-2"}`}>
         <div className="space-y-1.5">

@@ -117,10 +117,10 @@ export function PriceSupplyWindowFields({
           disabled={disabled}
         />
         <p className={HELP}>
-          0 = gas only (never called free). The artist always keeps at least{" "}
-          {formatBps(10_000 - REFERRAL_SHARE_BPS)} of a paid mint; the fixed{" "}
-          {formatBps(REFERRAL_SHARE_BPS)} referral share goes to PND when minted here, and
-          you keep 100% by minting on your own site.
+          {price.wei === 0n ? "Collectors pay gas only." : price.wei !== null && (
+            <>You keep {formatBps(10_000 - REFERRAL_SHARE_BPS)} on PND and 100% on your own site.
+              PND receives a {formatBps(REFERRAL_SHARE_BPS)} referral fee on mints here.</>
+          )}
         </p>
         {price.error && <p className={ERROR}>{price.error}</p>}
       </div>

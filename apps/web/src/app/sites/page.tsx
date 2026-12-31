@@ -22,12 +22,8 @@ export default function SitesPage() {
         <h1>Run <em>your own site</em></h1>
         <div>
           <p>
-            You can start running auctions on PND before you have a website. From the first listing,
-            your auction house is a contract you own on Ethereum.
-          </p>
-          <p>
-            When you add a site on your own domain, collectors can bid there and on PND.
-            Both sites use the same auction house. Your site can keep taking bids even if PND goes offline.
+            Collectors can bid on the same auction here and on your own site.
+            Both use your auction house on Ethereum. Your site can keep taking bids if PND goes offline.
           </p>
         </div>
       </section>

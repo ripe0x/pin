@@ -1543,21 +1543,15 @@ function SubmitBar({
               <span className="font-mono">{artistAddress}</span>.
             </span>
           )}
-          {walletMatches && phase.kind === "idle" && (
-            <span>
-              Ready to sign. Each transaction adds up to {OPS_PER_TX} pointers
-              to your onchain Catalog.
-            </span>
-          )}
           {phase.kind === "signing" && (
             <span>
-              Waiting for wallet signature — tx {phase.index + 1} of{" "}
+              Confirm transaction {phase.index + 1} of{" "}
               {phase.total}.
             </span>
           )}
           {phase.kind === "mining" && (
             <span>
-              Broadcast — mining tx {phase.index + 1} of {phase.total}.
+              Confirming transaction {phase.index + 1} of {phase.total}.
             </span>
           )}
           {phase.kind === "chunk-done" && (

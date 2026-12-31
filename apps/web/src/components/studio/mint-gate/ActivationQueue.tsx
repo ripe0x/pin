@@ -20,7 +20,6 @@ import { BTN, BTN_SECONDARY, ERROR, INPUT } from "@/components/studio/create/wiz
 import { type DerivedGate, ZERO_ROOT } from "./gate-api"
 
 function WriteStep({
-  step,
   title,
   description,
   ctaLabel,
@@ -32,7 +31,6 @@ function WriteStep({
   isMining,
   error,
 }: {
-  step: number
   title: string
   description: string
   ctaLabel: string
@@ -48,15 +46,9 @@ function WriteStep({
     <div className="rounded border border-gray-200 p-3 space-y-2">
       <div className="flex items-start justify-between gap-3">
         <div className="space-y-0.5 min-w-0">
-          <p className="text-[11px] font-mono uppercase tracking-wider text-gray-400">Step {step}</p>
           <p className="text-sm font-medium">{title}</p>
           <p className="text-xs text-gray-500 leading-relaxed">{description}</p>
         </div>
-        {done && (
-          <span className="shrink-0 text-[11px] font-mono uppercase tracking-wider text-status-available">
-            Done ✓
-          </span>
-        )}
       </div>
       {!done && (
         <button type="button" onClick={onRun} disabled={disabled || isPending || isMining} className={BTN}>
@@ -72,10 +64,12 @@ export function ActivationQueue({
   derived,
   publishedRoot,
   onConfirmed,
+  refreshing,
 }: {
   derived: DerivedGate | null
   publishedRoot: `0x${string}` | null
   onConfirmed: () => void
+  refreshing: boolean
 }) {
   const minter = derived?.minter ?? null
 
@@ -83,18 +77,18 @@ export function ActivationQueue({
   const activate = useWriteContract()
   const activateReceipt = useWaitForTransactionReceipt({ hash: activate.data })
   useEffect(() => {
-    if (activateReceipt.isSuccess) onConfirmed()
+    if (activateReceipt.data?.status === "success") onConfirmed()
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activateReceipt.isSuccess])
+  }, [activateReceipt.data?.transactionHash, activateReceipt.data?.status])
 
   // Step 2: set the per-wallet cap.
   const [capInput, setCapInput] = useState("0")
   const setCapWrite = useWriteContract()
   const setCapReceipt = useWaitForTransactionReceipt({ hash: setCapWrite.data })
   useEffect(() => {
-    if (setCapReceipt.isSuccess) onConfirmed()
+    if (setCapReceipt.data?.status === "success") onConfirmed()
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [setCapReceipt.isSuccess])
+  }, [setCapReceipt.data?.transactionHash, setCapReceipt.data?.status])
   const capNum = Number(capInput)
   const capValid = capInput.trim() !== "" && Number.isInteger(capNum) && capNum >= 0
 
@@ -106,31 +100,25 @@ export function ActivationQueue({
   const clear = useWriteContract()
   const clearReceipt = useWaitForTransactionReceipt({ hash: clear.data })
   useEffect(() => {
-    if (clearReceipt.isSuccess) {
+    if (clearReceipt.data?.status === "success") {
       setClearArmed(false)
       onConfirmed()
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [clearReceipt.isSuccess])
+  }, [clearReceipt.data?.transactionHash, clearReceipt.data?.status])
   useEffect(() => {
     if (!clearArmed) return
     const t = setTimeout(() => setClearArmed(false), 6000)
     return () => clearTimeout(t)
   }, [clearArmed])
 
-  if (!minter) {
-    return (
-      <p className={ERROR}>
-        No canonical minter is on record for this collection yet. The mint
-        gate lives on the minter FixedPriceMinter wired at deploy — a
-        bring-your-own minter, or a collection not yet indexed, has no gate
-        to activate here.
-      </p>
-    )
-  }
+  if (!derived) return null
+  if (!minter) return <p className={ERROR}>No supported minter found for this collection.</p>
 
   const activeRoot = derived?.root ?? ZERO_ROOT
   const rootActive = !!publishedRoot && publishedRoot.toLowerCase() === activeRoot.toLowerCase()
+  const busy = refreshing || activate.isPending || activateReceipt.isLoading ||
+    setCapWrite.isPending || setCapReceipt.isLoading || clear.isPending || clearReceipt.isLoading
   const gateSet = activeRoot !== ZERO_ROOT
 
   return (
@@ -138,24 +126,18 @@ export function ActivationQueue({
       <header className="space-y-1.5">
         <h3 className="text-sm font-medium">Activate onchain</h3>
         <p className="text-xs text-gray-500 leading-relaxed">
-          Each step is its own transaction, signed by this collection&apos;s
-          owner or an admin, written directly to the minter. Nothing above is
-          granted until it lands here.
+          Each change requires a separate transaction and gas. Only the owner or an admin can sign.
         </p>
       </header>
 
       <WriteStep
-        step={1}
-        title="Activate the published list"
-        description={
-          publishedRoot
-            ? "Set the published root as the minter's active allowlist."
-            : "Publish a list above first."
-        }
-        ctaLabel="Activate published list"
+        title="Allowlist"
+        description={rootActive ? "Active" : refreshing ? "Updating…" : publishedRoot
+          ? "Published, awaiting activation" : gateSet ? "Active" : "No active list"}
+        ctaLabel="Activate list"
         pendingLabel="Activating…"
         done={rootActive}
-        disabled={!publishedRoot}
+        disabled={!publishedRoot || busy}
         onRun={() => {
           if (!publishedRoot) return
           activate.writeContract({
@@ -167,23 +149,20 @@ export function ActivationQueue({
         }}
         isPending={activate.isPending}
         isMining={activateReceipt.isLoading}
-        error={activate.error}
+        error={activate.error ?? activateReceipt.error}
       />
 
       <div className="rounded border border-gray-200 p-3 space-y-2">
         <div className="space-y-0.5">
-          <p className="text-[11px] font-mono uppercase tracking-wider text-gray-400">Step 2</p>
           <p className="text-sm font-medium">Per-wallet limit</p>
           <p className="text-xs text-gray-500 leading-relaxed">
-            Maximum tokens any one wallet may mint while the cap is set. 0
-            means no limit.
+            Enter 0 for no limit.
           </p>
         </div>
         <div className="flex items-stretch gap-2">
           <input
             type="number"
             min={0}
-            step={1}
             inputMode="numeric"
             value={capInput}
             onChange={(e) => setCapInput(e.target.value)}
@@ -200,7 +179,7 @@ export function ActivationQueue({
                 args: [BigInt(capNum)],
               })
             }
-            disabled={!capValid || setCapWrite.isPending || setCapReceipt.isLoading}
+            disabled={!capValid || busy || String(capNum) === derived.cap}
             className={BTN_SECONDARY}
           >
             {setCapWrite.isPending ? "Confirm in wallet…" : setCapReceipt.isLoading ? "Setting…" : "Set cap"}
@@ -220,8 +199,7 @@ export function ActivationQueue({
           <div className="space-y-0.5">
             <p className="text-[11px] font-mono uppercase tracking-wider text-gray-400">Remove the gate</p>
             <p className="text-xs text-gray-500 leading-relaxed">
-              Resets the allowlist root to zero. The mint opens to anyone,
-              subject to any other sale settings.
+              Anyone can mint after removal, subject to the sale settings.
             </p>
           </div>
           <button
@@ -238,7 +216,7 @@ export function ActivationQueue({
                 args: [ZERO_ROOT],
               })
             }}
-            disabled={clear.isPending || clearReceipt.isLoading}
+            disabled={busy}
             className={BTN_SECONDARY}
           >
             {clear.isPending

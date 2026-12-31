@@ -17,7 +17,8 @@ import { isAddress } from "viem"
 import type { IndexedCollectionRow } from "@/lib/indexer-queries"
 import { shortAddress } from "@/lib/collection"
 import { BTN, ERROR, HELP, INPUT, LABEL } from "@/components/studio/create/wizard-ui"
-import { CollectionSettingsPanel } from "./CollectionSettingsPanel"
+import { useQuery } from "@tanstack/react-query"
+import { CollectionSettingsPanel, fetchSettings } from "./CollectionSettingsPanel"
 
 export function CollectionSettingsTool({
   initialSection = "Contract",
@@ -35,6 +36,13 @@ export function CollectionSettingsTool({
   const [section, setSection] = useState(initialSection)
   const [input, setInput] = useState("")
   const [collection, setCollection] = useState<`0x${string}` | null>(initialCollection)
+
+  const settings = useQuery({
+    queryKey: ["studio-collection-settings", collection?.toLowerCase()],
+    enabled: !!collection,
+    queryFn: () => fetchSettings(collection!),
+    refetchOnWindowFocus: false,
+  })
 
   const trimmed = input.trim()
   const valid = isAddress(trimmed)
@@ -122,22 +130,36 @@ export function CollectionSettingsTool({
               </button>
             </div>
           </div>
-          <div className="flex flex-wrap gap-5" role="group" aria-label="Manage collection">
-            {(["Contract", "Sale", "Mint access"] as const).map(label => (
-              <button key={label} type="button" aria-pressed={section === label}
-                className="py-2 aria-pressed:underline underline-offset-8" onClick={() => setSection(label)}>
-                {label}
-              </button>
-            ))}
-          </div>
-          {section === "Contract" && (
+          {settings.isPending || settings.isFetching ? (
+            <p role="status">Loading settings…</p>
+          ) : settings.data === "primitiveV2" ? (
+            <p className={HELP}>
+              Studio settings are unavailable for Surface V2.{" "}
+              <Link href="/docs/surface/guides/surface-v2" className="underline">Surface V2 guide</Link>
+            </p>
+          ) : !settings.data ? (
+            <p className={ERROR}>
+              Couldn’t load collection settings.{" "}
+              <button type="button" className="underline" onClick={() => void settings.refetch()}>Try again</button>
+            </p>
+          ) : (
             <>
-              <p className={HELP}>Locks are permanent. Review the settings before you sign.</p>
-              <CollectionSettingsPanel key={collection} collection={collection} />
+              <div className="flex flex-wrap gap-5" role="group" aria-label="Manage collection">
+                {(["Contract", "Sale", "Mint access"] as const).map(label => (
+                  <button key={label} type="button" aria-pressed={section === label}
+                    className="py-2 aria-pressed:underline underline-offset-8" onClick={() => setSection(label)}>
+                    {label}
+                  </button>
+                ))}
+              </div>
+              {section === "Contract" && (
+                <CollectionSettingsPanel key={collection} collection={collection}
+                  s={settings.data} refetch={() => void settings.refetch()} />
+              )}
+              {section === "Sale" && <SaleSettingsPanel key={collection} collection={collection} />}
+              {section === "Mint access" && <MintGatePanel key={collection} collection={collection} />}
             </>
           )}
-          {section === "Sale" && <SaleSettingsPanel key={collection} collection={collection} />}
-          {section === "Mint access" && <MintGatePanel key={collection} collection={collection} />}
         </div>
       )}
     </div>
