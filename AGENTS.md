@@ -81,8 +81,7 @@ scanners, and the Ponder config in sync when you add a platform.
 
 ### MURI (preservation overlay, NOT a mint platform)
 
-MURI is the on-chain media-permanence protocol PND surfaces and lets
-artists mint into. It is a **fixed shared singleton**
+MURI is the onchain media-permanence protocol PND shows badges for. It is a **fixed shared singleton**
 (`0x0000000000C2A0B63ab4aA971B08B905E5875b01`), so it's indexed in Ponder
 (`MURIProtocol` subscription in `ponder.config.ts`, handlers in
 `apps/indexer/src/MURI.ts` → `muri_tokens` + `muri_contracts`), not the
