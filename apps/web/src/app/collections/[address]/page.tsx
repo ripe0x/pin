@@ -409,12 +409,15 @@ export default async function CollectionPage({
         }
         history={<CollectionMintHistory collection={addr} history={history} chainId={PND_CHAIN_ID} />}
         about={
-          batches.length > 0 ? (
-            <p>
-              Minted in batches: every token in a batch shares that batch&rsquo;s
-              artwork. See the batch grid for the full release.
-            </p>
-          ) : undefined
+          <div className="space-y-4">
+            {batches.length > 0 && (
+              <p>
+                Minted in batches: every token in a batch shares that batch&rsquo;s
+                artwork.
+              </p>
+            )}
+            <ChangeNote rendererLocked={c.isRendererLocked} supplyLocked={c.isSupplyLocked} />
+          </div>
         }
         facts={[
           { label: "Contract", value: addressLink(addr) },
@@ -486,9 +489,7 @@ export default async function CollectionPage({
         }
         history={<CollectionMintHistory collection={addr} history={history} chainId={PND_CHAIN_ID} />}
         about={
-          <div className="space-y-4">
-            <ChangeNote rendererLocked={c.isRendererLocked} supplyLocked={c.isSupplyLocked} />
-          </div>
+          <ChangeNote rendererLocked={c.isRendererLocked} supplyLocked={c.isSupplyLocked} />
         }
         facts={[
           { label: "Contract", value: addressLink(addr) },
