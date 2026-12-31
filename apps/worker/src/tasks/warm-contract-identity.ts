@@ -12,6 +12,7 @@
  * defaults to true if any read returns non-null; we only mark false on
  * explicit empty-code address.
  */
+import { ifDeclined } from "@pin/token-metadata/contract-error"
 import { sql } from "../db.ts"
 import { client } from "../rpc.ts"
 import type { TaskResult } from "../scheduler.ts"
@@ -57,23 +58,24 @@ export async function warmContractIdentity(): Promise<TaskResult> {
   let rowsWritten = 0
 
   for (const { address } of candidates) {
+    // Rows are permanent. If any read fails, store nothing and try again.
     try {
       const addr = getAddress(address) as Address
       const [name, symbol, is721, is1155] = await Promise.all([
-        client.readContract({ address: addr, abi: erc721Abi, functionName: "name" }).catch(() => null),
-        client.readContract({ address: addr, abi: erc721Abi, functionName: "symbol" }).catch(() => null),
+        client.readContract({ address: addr, abi: erc721Abi, functionName: "name" }).catch(ifDeclined(null)),
+        client.readContract({ address: addr, abi: erc721Abi, functionName: "symbol" }).catch(ifDeclined(null)),
         client.readContract({
           address: addr, abi: erc165SupportsInterfaceAbi, functionName: "supportsInterface",
           args: [ERC721_INTERFACE_ID],
-        }).catch(() => false),
+        }).catch(ifDeclined(false)),
         client.readContract({
           address: addr, abi: erc165SupportsInterfaceAbi, functionName: "supportsInterface",
           args: [ERC1155_INTERFACE_ID],
-        }).catch(() => false),
+        }).catch(ifDeclined(false)),
       ])
       rpcCalls += 4
 
-      const bytecode = await client.getCode({ address: addr }).catch(() => null)
+      const bytecode = await client.getCode({ address: addr })
       rpcCalls += 1
       const hasBytecode = (bytecode ?? "0x") !== "0x"
 

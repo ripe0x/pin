@@ -14,6 +14,7 @@ import { normalize } from "viem/ens"
 import { INDEXER_SCHEMA } from "../indexer-schema.ts"
 
 const BATCH_SIZE = 20
+const RECHECK_SIZE = 5
 
 export async function warmEns(): Promise<TaskResult> {
   const rows = (await sql.unsafe(
@@ -29,6 +30,14 @@ export async function warmEns(): Promise<TaskResult> {
     LIMIT ${BATCH_SIZE}`,
   )) as Array<{ address: string }>
 
+  // People set names later, and older versions of this task stored a failed
+  // lookup as "no name". Look again at the oldest of those, a few at a time.
+  const nameless = await sql<{ address: string }[]>`
+    SELECT address FROM ens_identities
+    WHERE ens_name IS NULL AND resolved_at < NOW() - INTERVAL '30 days'
+    ORDER BY resolved_at LIMIT ${RECHECK_SIZE}`
+  rows.push(...nameless)
+
   if (rows.length === 0) return { scopeCount: 0, rpcCalls: 0, rowsWritten: 0 }
 
   let rpcCalls = 0
@@ -37,7 +46,8 @@ export async function warmEns(): Promise<TaskResult> {
   for (const { address } of rows) {
     try {
       const addr = getAddress(address) as Address
-      const name = await client.getEnsName({ address: addr }).catch(() => null)
+      // A failed lookup throws and stores nothing, so it is tried again.
+      const name = await client.getEnsName({ address: addr })
       rpcCalls += 1
 
       let avatar: string | null = null
