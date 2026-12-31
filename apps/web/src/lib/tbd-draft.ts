@@ -28,6 +28,19 @@ export function conflictsWithDraft(saved: Fields, patch: Partial<Fields>) {
     saved[field] !== emptyDraft[field] && saved[field] !== patch[field])
 }
 
+const projectFields = (Object.keys(emptyDraft) as Field[]).filter(key => key !== "mountSeed")
+
+// Every visit generates a layout, even if the artist never touched the form.
+// Keep two independent projects separate instead of merging their terms.
+export function connectDraft(saved: Draft, guest: Draft | null) {
+  const edited = (d: Draft) => projectFields.some(key => d.fields[key] !== emptyDraft[key])
+  if (!guest) return { draft: saved, choice: null }
+  if (!edited(saved)) return { draft: guest, choice: null }
+  if (!edited(guest)) return { draft: saved, choice: null }
+  const different = projectFields.some(key => saved.fields[key] !== guest.fields[key])
+  return { draft: saved, choice: different ? guest : null }
+}
+
 export const eth = (n: bigint) => formatEther(n) + " ETH"
 
 export function readDraft(raw: string | null): Draft {

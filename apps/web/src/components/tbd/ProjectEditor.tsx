@@ -7,7 +7,7 @@ import { type RefObject, useEffect, useMemo, useRef, useState } from "react"
 import { PreviousWork } from "./PreviousWork"
 import { numberKeys } from "./numberKeys"
 import {
-  calculate, conflictsWithDraft, draftKey, emptyDraft, eth, EXIT_GRACE_DAYS, FEE_BPS, ideaFields, ideaKey,
+  calculate, conflictsWithDraft, connectDraft, draftKey, emptyDraft, eth, EXIT_GRACE_DAYS, FEE_BPS, ideaFields, ideaKey,
   readDraft, type Draft, type Field, type Fields, type NumericField,
 } from "@/lib/tbd-draft"
 import { Amount } from "./Amount"
@@ -16,6 +16,7 @@ import styles from "./tbd.module.css"
 
 const days = (value: string) => value + (value === "1" ? " day" : " days")
 const feePercent = Number(FEE_BPS) / 100
+const savedMessage = "Saved on this device"
 
 function newSeed(previous: string) {
   const seed = crypto.getRandomValues(new Uint32Array(1))[0]
@@ -121,7 +122,7 @@ export function ProjectEditor({ address, displayName, guest }: {
   guest: RefObject<Draft | null>
 }) {
   const [draft, setDraft] = useState<Draft | null>(null)
-  const [incoming, setIncoming] = useState<Partial<Fields> | null>(null)
+  const [incoming, setIncoming] = useState<{ kind: "guest" | "idea"; draft: Draft } | null>(null)
   const [preview, setPreview] = useState(false)
   const [status, setStatus] = useState("")
   const [allowSave, setAllowSave] = useState(true)
@@ -137,12 +138,6 @@ export function ProjectEditor({ address, displayName, guest }: {
       setStatus("Couldn’t restore this draft. Changes won’t be saved.")
     }
     let patch: Partial<Fields> = {}
-    if (address !== "guest" && guest.current) {
-      const fields = guest.current.fields
-      if (Object.keys(fields).some(k => k !== "mountSeed" && fields[k as Field] !== emptyDraft[k as Field])) {
-        patch = { ...fields }
-      }
-    }
     try {
       const raw = sessionStorage.getItem(ideaKey("landing")) ?? sessionStorage.getItem(ideaKey(address))
       const idea = JSON.parse(raw || "null")
@@ -152,24 +147,41 @@ export function ProjectEditor({ address, displayName, guest }: {
         }
       }
     } catch { /* Drafting works even when session storage is disabled. */ }
-    const conflict = conflictsWithDraft(saved.fields, patch)
     if (!saved.fields.mountSeed) saved.fields.mountSeed = newSeed("")
-    if (conflict) setIncoming(patch)
-    setDraft(conflict ? saved : { fields: { ...saved.fields, ...patch } })
+    if (Object.keys(patch).length) {
+      const idea = { fields: { ...saved.fields, ...patch } }
+      const conflict = conflictsWithDraft(saved.fields, patch)
+      if (conflict) setIncoming({ kind: "idea", draft: idea })
+      setDraft(conflict ? saved : idea)
+    } else {
+      const { draft, choice } = connectDraft(saved, address === "guest" ? null : guest.current)
+      if (choice) setIncoming({ kind: "guest", draft: choice })
+      setDraft(draft)
+    }
   }, [address, key, guest])
 
   useEffect(() => {
-    if (!draft || incoming) return
+    if (incoming) {
+      panel.current?.scrollIntoView({ block: "start" })
+      return
+    }
+    if (!draft) return
+    const transferring = address !== "guest" && guest.current === draft
     guest.current = address === "guest" ? draft : null
     if (!allowSave) return
+    const serialized = JSON.stringify(draft)
     try {
-      localStorage.setItem(key, JSON.stringify(draft))
-      setStatus("Saved on this device")
+      localStorage.setItem(key, serialized)
+      setStatus(savedMessage)
     } catch {
       setStatus("Browser storage unavailable. Edits only last in this tab.")
       return
     }
     try {
+      // Only consume the guest copy we saved, never newer work in another tab.
+      if (transferring && localStorage.getItem(draftKey("guest")) === serialized) {
+        localStorage.removeItem(draftKey("guest"))
+      }
       sessionStorage.removeItem(ideaKey("landing"))
       sessionStorage.removeItem(ideaKey(address))
     } catch { /* Already saved locally. */ }
@@ -217,20 +229,25 @@ export function ProjectEditor({ address, displayName, guest }: {
     <div className={styles.toolbar}>
       <div className={styles.identity}>
         <Link href="/tbd">TBD</Link>
-        <span>{preview ? "Collector preview" : "Project draft"}</span>
+        <span>{preview ? "Collector preview" : "Create"}</span>
       </div>
       <HowItWorks />
-      <small role="status">{incoming ? "Choose a draft" : status}</small>
+      <small role="status" className={incoming || !status || status === savedMessage ? styles.quietStatus : undefined}>
+        {incoming ? "Choose a draft" : status}
+      </small>
       <button type="button" className={styles.switchView} onClick={togglePreview} disabled={!!incoming}>
         {preview ? "← Back to editing" : "Collector preview →"}
       </button>
+      <div className={styles.wallet}><WalletButton className={styles.connect} /></div>
     </div>
     {incoming && <div className={styles.prompt}>
-      <p>Update your saved draft with this idea?</p>
+      <p>{incoming.kind === "guest"
+        ? "This wallet has a saved draft. Replace it with the form you just edited?"
+        : "Update your saved draft with this idea?"}</p>
       <button onClick={() => {
-        setDraft({ fields: { ...d, ...incoming } })
+        setDraft(incoming.draft)
         setIncoming(null)
-      }}>Use new idea</button>
+      }}>{incoming.kind === "guest" ? "Replace saved draft" : "Use new idea"}</button>
       <button onClick={() => setIncoming(null)}>Keep saved draft</button>
     </div>}
     {preview ? <CollectorView draft={draft} artist={displayName} address={address} /> : <>
@@ -243,10 +260,6 @@ export function ProjectEditor({ address, displayName, guest }: {
         <div className={styles.author}>
           <Card title={d.title} artist={displayName} limit={d.limit} seed={d.mountSeed}
             shuffle={incoming ? undefined : () => update("mountSeed", newSeed(d.mountSeed))} />
-          <div>
-            {address === "guest" && <p>Include your artist profile and previous work in the preview.</p>}
-            <WalletButton className={styles.connect} />
-          </div>
         </div>
         <section className={styles.terms} aria-label="Funding">
           <h2>Funding goal</h2>

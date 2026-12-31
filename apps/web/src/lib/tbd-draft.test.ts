@@ -1,6 +1,6 @@
 import { test } from "node:test"
 import { strict as assert } from "node:assert"
-import { calculate, conflictsWithDraft, landingIdea, draftKey, emptyDraft, eth, readDraft, stepNumber } from "./tbd-draft.ts"
+import { calculate, conflictsWithDraft, connectDraft, landingIdea, draftKey, emptyDraft, eth, readDraft, stepNumber } from "./tbd-draft.ts"
 import { tokenPreview } from "../components/tbd/token-preview.js"
 
 test("the default early minimum pays an advance, stream and fee per token", () => {
@@ -40,6 +40,34 @@ test("drafts separate artists and ignore legacy artwork selections", () => {
   assert.deepEqual(saved, { fields: { ...emptyDraft, title: "Test" } })
   assert.deepEqual(readDraft(JSON.stringify(saved)), saved)
   assert.deepEqual(readDraft(null), { fields: emptyDraft })
+})
+
+test("connecting to an empty wallet keeps the form, including the chosen layout and unfinished inputs", () => {
+  const guest = { fields: { ...emptyDraft, title: "Intervals", price: "0.", minimum: "", mountSeed: "42" } }
+  for (const mountSeed of ["", "17"]) {
+    const result = connectDraft({ fields: { ...emptyDraft, mountSeed } }, guest)
+    assert.equal(result.draft, guest)
+    assert.equal(result.choice, null)
+  }
+  const layoutOnly = { fields: { ...emptyDraft, mountSeed: "54" } }
+  assert.equal(connectDraft(readDraft(null), layoutOnly).draft, layoutOnly)
+})
+
+test("opening an untouched guest form, reconnecting, or switching wallets resumes the saved project", () => {
+  const saved = { fields: { ...emptyDraft, title: "Intervals", notes: "Keep", mountSeed: "7" } }
+  for (const guest of [null, { fields: { ...emptyDraft, mountSeed: "3" } }, readDraft(JSON.stringify(saved))]) {
+    assert.deepEqual(connectDraft(saved, guest), { draft: saved, choice: null })
+  }
+})
+
+test("different wallet and guest projects require a choice even if they edited different fields", () => {
+  const saved = { fields: { ...emptyDraft, title: "Intervals", notes: "Keep", mountSeed: "7" } }
+  const guest = { fields: { ...emptyDraft, work: "A photograph", minimum: "40", mountSeed: "5" } }
+  const { draft, choice } = connectDraft(saved, guest)
+  assert.equal(draft, saved)
+  assert.equal(choice, guest)
+  assert.equal(draft.fields.minimum, "25")
+  assert.equal(choice.fields.notes, "")
 })
 
 test("card escapes artist text and varies with token number", () => {

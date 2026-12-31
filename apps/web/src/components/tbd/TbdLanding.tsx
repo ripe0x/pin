@@ -78,7 +78,7 @@ export function TbdLanding({ children }: { children: ReactNode }) {
       </div>
       <div className={styles.bottom}>
         <div>{idea.minimum || "…"} {idea.minimum === "1" ? "collector" : "collectors"} × {input("price", "Price per token in ETH")} ETH = <Amount wei={total} /></div>
-        <button className={styles.primary}>Draft my project →</button>
+        <button className={styles.primary}>Create <span aria-hidden>→</span></button>
       </div>
       {error && <p role="alert">{error}</p>}
     </form>
