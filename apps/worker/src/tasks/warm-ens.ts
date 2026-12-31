@@ -31,11 +31,12 @@ export async function warmEns(): Promise<TaskResult> {
   )) as Array<{ address: string }>
 
   // People set names later, and older versions of this task stored a failed
-  // lookup as "no name". Look again at the oldest of those, a few at a time.
+  // lookup as "no name". Look again at a few of those each run, at random so an
+  // address that always fails cannot block the rest.
   const nameless = await sql<{ address: string }[]>`
     SELECT address FROM ens_identities
     WHERE ens_name IS NULL AND resolved_at < NOW() - INTERVAL '30 days'
-    ORDER BY resolved_at LIMIT ${RECHECK_SIZE}`
+    ORDER BY random() LIMIT ${RECHECK_SIZE}`
   rows.push(...nameless)
 
   if (rows.length === 0) return { scopeCount: 0, rpcCalls: 0, rowsWritten: 0 }

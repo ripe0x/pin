@@ -30,8 +30,11 @@ type Policy<T> = {
   staleMs: number
   /** How long a visitor waits for the source before getting the older copy. */
   waitMs: number
-  /** Return false to show a result once without keeping it. */
-  keep?: (value: T) => boolean
+  /**
+   * Return false to show a result once without keeping it. `replaces` is true
+   * when an earlier copy exists, which stays in use if this one is not kept.
+   */
+  keep?: (value: T, replaces: boolean) => boolean
 }
 
 export type DisplayBackend = {
@@ -74,13 +77,13 @@ export function createDisplay({ backend, background }: Runtime) {
     const cooling = Date.now() < (coolUntil.get(key) ?? 0)
     if (held && !held.expired && age < policy.staleMs) {
       if (!cooling) {
-        background(refresh(key, load, policy).catch(() => undefined))
+        background(refresh(key, load, policy, true).catch(() => undefined))
       }
       return held
     }
     const usable = held && age < MAX_AGE_MS ? held : null
     if (usable && cooling) return usable
-    const next = refresh(key, load, policy)
+    const next = refresh(key, load, policy, !!held)
     if (!usable) return within(next, NO_COPY_WAIT_MS)
     return within(next, policy.waitMs).catch(() => usable)
   }
@@ -97,7 +100,7 @@ export function createDisplay({ backend, background }: Runtime) {
     if (held) await write(key, { ...held, expired: true })
   }
 
-  function refresh<T>(key: string, load: () => Promise<T>, policy: Policy<T>): Promise<Shown<T>> {
+  function refresh<T>(key: string, load: () => Promise<T>, policy: Policy<T>, replaces: boolean): Promise<Shown<T>> {
     const running = inFlight.get(key) as Promise<Shown<T>> | undefined
     if (running) return running
     let work: Promise<Shown<T>> | undefined
@@ -109,7 +112,7 @@ export function createDisplay({ backend, background }: Runtime) {
         coolUntil.delete(key)
         // Skip a read that was overtaken by expireDisplay.
         const current = inFlight.get(key) === work
-        if (current && (!policy.keep || policy.keep(shown.value))) await write(key, shown)
+        if (current && (!policy.keep || policy.keep(shown.value, replaces))) await write(key, shown)
         return shown
       } catch (error) {
         if (coolUntil.size > 1_000) coolUntil.clear()

@@ -127,3 +127,21 @@ test("with the store down too, the source alone decides", async () => {
   assert.equal((await instance().display("work", async () => "live", policy)).value, "live")
   await assert.rejects(instance().display("work", down, policy), /database down/)
 })
+
+test("an unknown id leaves nothing behind, but a removal replaces its copy", async () => {
+  const { instance, age, settle } = await setup()
+  const keep = (row: string | null, replaces: boolean) => row !== null || replaces
+  const read = (row: string | null) =>
+    instance().display("share", async () => row, { ...policy, keep }).then((shown) => shown.value)
+  let reads = 0
+  const count = async () => { reads++; return null }
+  await instance().display<string | null>("share", count, { ...policy, keep })
+  await instance().display<string | null>("share", count, { ...policy, keep })
+  assert.equal(reads, 2, "nothing was stored")
+  assert.equal(await read("art"), "art")
+  await age(60_000)
+  assert.equal(await read(null), null)
+  await settle()
+  await age(60_000)
+  assert.equal((await instance().display("share", down, policy)).value, null, "an outage does not bring it back")
+})

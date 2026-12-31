@@ -1155,7 +1155,7 @@ export async function getRendererPreview(
       image: meta.image ?? null,
       animationUrl: meta.animation_url ?? null,
     }
-  }).catch(() => null)
+  })
 }
 
 /** A decoded sample renderable by the pre-mint hero: an inline HTML
@@ -1266,7 +1266,7 @@ export async function getRendererTokenPreview(
     const meta = await fetchMetadataForUri(uri, tokenId, 8_000)
     if (!meta) throw new Error("preview metadata unavailable")
     return { image: meta.image ?? null, animationUrl: meta.animation_url ?? null }
-  }).catch(() => null)
+  })
 }
 
 // A token's render is deterministic for a fixed (collection, renderer,

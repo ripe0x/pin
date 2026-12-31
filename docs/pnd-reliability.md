@@ -1,14 +1,15 @@
 # PND reliability: record and decisions
 
-Branch `claude/pnd-reliability`, based on `4e00fe4` (main, #460). Local only.
-Not pushed, not deployed, no production change made. Written 2026-12-31.
+Branch `claude/pnd-reliability`, based on `4e00fe4` (main, #460). Draft PR
+#467. No production release, migration or setting changed. Written 2026-12-31.
 
 ## How it works now
 
 | Kind of data | Source | When the database is slow or down |
 | --- | --- | --- |
 | Artwork, title, artist | Postgres, with a last good copy (`apps/web/src/lib/display-copies.ts`) | The copy is shown |
-| Prices, bids, owners, actions | Always read live, each section with a deadline | Hidden, with a retry |
+| Bids, owners and actions on a work or auction page | Always read live, each section with a deadline | Hidden, with a retry |
+| Prices on the home, directory and artist pages | Stored with the page, normally under a minute old | Hidden once five minutes old |
 | Provenance not yet indexed | Archive node, only when someone opens the panel | Retry in the panel |
 | Token metadata | One writer: `packages/token-metadata/src/store.ts` | An outage is recorded as an attempt, never as an answer |
 | /works, /artists | Pages stored by the worker, rebuilt only when a source table changed | Copy, or the live query if the pages are missing |
@@ -47,20 +48,25 @@ database (Ohio to Amsterdam), "near" is 10 ms.
 Database trips for a work page: 58 to 70 on main, 19 to 21 here. The artist page
 is not faster on a cold visit. Repeat visits are.
 
+On the PR preview, against the production database, a stored page answers in
+0.2 to 0.3 s. Requests that start a new Netlify function take about 3 s, on every
+route. This branch does not change that.
+
 ## Checks
 
 - `apps/web/scripts/check-outages.mjs`: real Chrome, production build, database
-  dropped and frozen, upstreams hanging, restarts, recovery. 12 of 12, twice.
-- `check-media-recovery.cjs` 6 of 6, `check-cold-start.cjs` 1 of 1.
+  dropped and frozen, upstreams hanging, restarts, recovery. 12 of 12.
+- `check-media-recovery.cjs` 6 of 6, `check-cold-start.cjs` and `check-cache-writes.cjs` 1 of 1.
 - Lint, typecheck, unit tests, web build.
 - Directory results match the live query for every platform, sort and page.
 - `browse.test.ts` with `TEST_BROWSE_DB=1` fails one query plan assertion on the
   lab copy. Unmodified main fails it the same way.
 
-Not demonstrated: 99.9% over 14 days, p95 under 2 s for real visitors, Netlify
-Blobs against the real service, any page on a real deployment, mint pages with a
-live RPC, a costed Railway trial, `check-cache-writes.cjs` and
-`check-surface-cache.cjs`. No independent review has been done.
+Not demonstrated: 99.9% over 14 days, p95 under 2 s for real visitors, an outage
+on a real deployment, mint pages with a live RPC, or a costed Railway trial.
+
+The author reviewed the full diff a second time and fixed five defects. Nobody
+else has reviewed it.
 
 ## Release (needs approval)
 

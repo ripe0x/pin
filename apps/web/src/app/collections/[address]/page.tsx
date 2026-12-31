@@ -335,7 +335,7 @@ export default async function CollectionPage({
   // for an unminted id) so batch cards and the hero show art before any mint.
   let firstBatchArt: Awaited<ReturnType<typeof getRendererTokenPreview>> = null
   if (batches.length > 0) {
-    const imgs = await Promise.all(batches.map((b) => getRendererTokenPreview(addr, c.renderer, b.startId)))
+    const imgs = await Promise.all(batches.map((b) => getRendererTokenPreview(addr, c.renderer, b.startId).catch(() => null)))
     batches.forEach((b, i) => {
       batchImages[b.index] = linkedRender(addr, b.startId, imgs[i])?.image ?? ""
     })
@@ -351,7 +351,7 @@ export default async function CollectionPage({
     // the piece itself, not a one-card grid.
     const sharedArt = batches.length > 0
       ? firstBatchArt
-      : linkedRender(addr, 1n, await getRendererTokenPreview(addr, c.renderer, 1n))
+      : linkedRender(addr, 1n, await getRendererTokenPreview(addr, c.renderer, 1n).catch(() => null))
     const fallbackLine = (
       <p className="pnd-tool-label">
         Artwork renders per token

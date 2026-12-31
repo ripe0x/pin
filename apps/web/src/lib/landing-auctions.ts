@@ -9,7 +9,9 @@ import { getActivePndAuctions } from "./indexer-queries"
 
 /**
  * View model for the landing auction shelf. JSON-safe so the shelf caches
- * as one entry with batched metadata, delivery and ENS reads.
+ * as one entry with batched metadata, delivery and ENS reads. Every visitor
+ * loads that entry, so it holds only what a card shows: an onchain work's
+ * original can be hundreds of kilobytes, and belongs on the work's own page.
  */
 export type AuctionShelfCard = {
   house: string
@@ -18,18 +20,8 @@ export type AuctionShelfCard = {
   tokenContract: string
   tokenId: string
   title: string | null
-  /** Metadata image URL (raw, may be ipfs://); the hero's static fallback. */
-  imageUrl: string | null
-  /** Metadata animation_url (raw, may be ipfs://); the hero plays it when set. */
-  animationUrl: string | null
-  /** Token metadata description; shown under the byline on the hero. */
-  description: string | null
-  /** Seller address, for the byline avatar fallback (zorb). */
-  seller: string
   /** ENS name when resolved, else a truncated address. */
   sellerLabel: string
-  /** ENS avatar URL when set, else null (byline falls back to a zorb). */
-  sellerAvatarUrl: string | null
   hasBid: boolean
   /** Wei as a decimal string: the current bid when there is one, else the reserve. */
   priceWei: string
@@ -77,13 +69,8 @@ async function toShelfCards(live: ActiveAuction[]): Promise<AuctionShelfCard[]> 
       tokenContract: a.tokenContract,
       tokenId: a.tokenId,
       title: a.metadata.name,
-      imageUrl: a.metadata.imageUrl,
-      animationUrl: a.metadata.animationUrl,
-      description: a.metadata.description,
-      seller: a.seller,
       sellerLabel:
         identity?.ensName ?? `${a.seller.slice(0, 6)}…${a.seller.slice(-4)}`,
-      sellerAvatarUrl: identity?.avatarUrl ?? null,
       hasBid,
       priceWei: (hasBid ? a.amount : a.reservePrice).toString(),
       endTime: a.endTime,

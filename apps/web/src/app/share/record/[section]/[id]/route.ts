@@ -51,7 +51,11 @@ async function artwork(contract: string, id: string) {
     if (!sql) throw Error("No database")
     const [found] = await sql.unsafe(storedArtworkSql, [contract, id], { prepare: true })
     return found ?? null
-  }, { freshMs: 5 * 60_000, staleMs: 60 * 60_000, waitMs: 2_000 })
+  }, {
+    freshMs: 5 * 60_000, staleMs: 60 * 60_000, waitMs: 2_000,
+    // Anyone can ask for any id, so store "not found" only over an earlier copy.
+    keep: (row, replaces) => row !== null || replaces,
+  })
   if (!row) return unavailable(404)
   const path = "/" + contract + "/" + id
   const title = (row.name || "#" + id) + (row.artist ? " by " + (row.ens_name || shortAddress(row.artist)) : "")
