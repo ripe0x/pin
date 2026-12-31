@@ -97,7 +97,7 @@ function Card({
         <TxSuccessBanner
           txHash={txHash}
           chainId={PREFERRED_CHAIN.id}
-          message="Refund withdrawn."
+          message="Withdrawn."
           onDismiss={reset}
         />
       </div>
@@ -107,12 +107,7 @@ function Card({
   return (
     <div className="rounded-lg border border-gray-200 bg-surface p-5 space-y-3">
       <div>
-        <h3 className="text-sm font-semibold">Refund available</h3>
-        <p className="text-[11px] font-mono text-gray-500 mt-0.5">
-          {formatEthAmount(amount)} ETH, from an outbid refund, an unwound
-          sale, or a payout credited here because the recipient is a
-          contract.
-        </p>
+        <h3 className="text-sm font-semibold">{formatEthAmount(amount)} ETH available</h3>
       </div>
 
       <button

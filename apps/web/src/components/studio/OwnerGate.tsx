@@ -70,8 +70,7 @@ export function OwnerGate({
     <div className="max-w-xl space-y-4">
       <h2 className="pnd-tool-heading">Open your studio</h2>
       <p className="text-base text-gray-600 leading-relaxed">
-        Connect the wallet that owns this studio to manage listings,
-        auctions, your catalog, and your site.
+        Connect the wallet that owns this studio.
       </p>
       <WalletButton className="pnd-tool-action" />
     </div>

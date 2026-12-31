@@ -1,4 +1,5 @@
-import { ToolPage } from "@/components/artist-page/ToolPage"
+import { ToolHeader, ToolPage } from "@/components/artist-page/ToolPage"
+import { DependencyScanForm } from "@/components/dependency/DependencyScanForm"
 import type { Metadata } from "next"
 import { redirect } from "next/navigation"
 import { getArtistIdentity, resolveEnsAddress } from "@/lib/artist-queries"
@@ -38,12 +39,10 @@ export default async function StudioLayout({
 
   if (!address) {
     return (
-      <div className="pnd-tools pnd-tool-page text-center">
-        <h1 className="pnd-tool-heading">Not Found</h1>
-        <p className="text-gray-500 mt-2">
-          Could not resolve &ldquo;{decoded}&rdquo; to an Ethereum address.
-        </p>
-      </div>
+      <ToolPage>
+        <ToolHeader title={`No address found for ${decoded}.`} />
+        <DependencyScanForm studio />
+      </ToolPage>
     )
   }
 

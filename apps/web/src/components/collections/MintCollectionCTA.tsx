@@ -364,10 +364,7 @@ export function MintCollectionCTA({
               <p className={label}>Price</p>
               <p className={gallery ? "text-3xl font-medium tabular-nums tracking-tight" : "text-2xl font-mono font-medium tabular-nums tracking-tight leading-none"}>
                 {isGasOnly(perTokenPrice) && !strategy ? (
-                  <>
-                    Gas only{" "}
-                    <span className={gallery ? "text-base text-gray-500" : "text-sm font-mono text-gray-500"}>· you pay network gas</span>
-                  </>
+                  "Gas only"
                 ) : (
                   <>
                     {formatEther(perTokenPrice)}{" "}
@@ -583,7 +580,7 @@ export function MintCollectionCTA({
                                     : !amountValid
                                       ? "Mint"
                                       : isGasOnly(total)
-                                      ? "Mint (gas only)"
+                                      ? "Mint"
                                       : `Mint for ${formatEther(total)} ETH`}
                   </button>
                   {isTxPending && txHash && (
@@ -610,28 +607,18 @@ export function MintCollectionCTA({
           {!mintable && !(isSuccess && txHash) && ready && (
             <>
               {notStarted ? (
-                <>
-                  <div className="block w-full text-center text-[11px] font-mono font-medium uppercase tracking-wider py-3 border border-gray-200 text-gray-400 tabular-nums select-none">
-                    Opens in <Countdown endTime={mintStart} nowSec={nowSec} />
-                  </div>
-                  <p className="text-[11px] font-mono text-gray-400 leading-relaxed">
-                    This page goes live automatically when the window opens. No
-                    refresh needed.
-                  </p>
-                </>
+                <div className="block w-full text-center text-[11px] font-mono font-medium uppercase tracking-wider py-3 border border-gray-200 text-gray-400 tabular-nums select-none">
+                  Opens in <Countdown endTime={mintStart} nowSec={nowSec} />
+                </div>
               ) : soldOut ? (
                 <p className="text-[11px] font-mono text-gray-600 leading-relaxed">
                   All {Number(effectiveCap)} are minted.
-                  {work && work.code.length > 0
-                    ? " The full collection lives on this page, every token rendering live from its onchain seed."
-                    : " The full collection lives on this page."}
                 </p>
               ) : (
                 <p className={gallery ? "text-sm text-gray-500 leading-relaxed" : "text-[11px] font-mono text-gray-500 leading-relaxed"}>
-                  The mint window has closed with {Number(minted)}
+                  Closed with {Number(minted)}
                   {effectiveCap > 0n ? ` of ${Number(effectiveCap)}` : ""} minted.
-                  Sale settings stay live until locked, so the artist can
-                  reopen it.
+                  The artist may reopen it.
                 </p>
               )}
             </>

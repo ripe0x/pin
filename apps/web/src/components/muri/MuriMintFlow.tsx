@@ -59,8 +59,7 @@ function MuriMintFlowInner() {
     return (
       <Panel>
         <p className="mb-4 text-sm text-gray-600">
-          Connect the wallet that administers your Manifold contract to mint a
-          MURI-preserved piece.
+          Connect the wallet that administers your Manifold contract.
         </p>
         <WalletButton className="pnd-tool-action" />
       </Panel>
@@ -79,18 +78,13 @@ function MuriMintFlowInner() {
   return (
     <Panel>
       <h2 className="pnd-tool-heading mb-3">Choose a collection</h2>
-      <p className="mb-4 text-xs text-gray-500">
-        Your indexed Manifold Creator Core contracts. MURI mints a new
-        onchain-preserved token on the one you pick. Existing tokens can&rsquo;t
-        be converted.
-      </p>
       {loadErr && <p className="text-xs text-red-600">{loadErr}</p>}
       {!contracts && !loadErr && (
         <p className="text-xs text-gray-500">Loading your contracts…</p>
       )}
       {contracts && contracts.length === 0 && (
         <p className="text-xs text-gray-500">
-          No Manifold Creator Core contracts found for this wallet. Deploy one at
+          No Manifold contracts found for this wallet. Deploy one at
           studio.manifold.xyz, then refresh.
         </p>
       )}
@@ -240,8 +234,6 @@ function MintForContract({
       {/* Compose + mint */}
       {setup.isReady && !mint.isSuccess && (
         <section className="flex flex-col gap-3">
-          <Note tone="ok">Contract is MURI-enabled. Mint a new piece below.</Note>
-
           {!uploaded ? (
             <>
               <label className="text-xs text-gray-600">
@@ -271,7 +263,7 @@ function MintForContract({
           ) : (
             <>
               <Note tone="ok">
-                Uploaded · {uploaded.uris.length} fallback URLs · SHA-256{" "}
+                Uploaded · {uploaded.uris.length} backup links · SHA-256{" "}
                 {uploaded.fileHash.slice(0, 10)}…
               </Note>
               <label className="text-xs text-gray-600">
@@ -297,15 +289,14 @@ function MintForContract({
                   checked={allowCollector}
                   onChange={(e) => setAllowCollector(e.target.checked)}
                 />
-                Let collectors add their own fallback URLs (collaborative
-                preservation)
+                Let collectors add their own backup links
               </label>
               <button
                 onClick={doMint}
                 disabled={!name.trim() || mint.busy}
                 className="self-start pnd-tool-action"
               >
-                {mint.busy ? "Minting…" : "Mint MURI-native token"}
+                {mint.busy ? "Minting…" : "Mint"}
               </button>
               {mint.txHash && !mint.isSuccess && (
                 <TxStatus
@@ -322,7 +313,7 @@ function MintForContract({
 
       {mint.isSuccess && (
         <Note tone="ok">
-          Minted. Your new token is preserved onchain via MURI.{" "}
+          Minted.{" "}
           {mint.txHash && (
             <a
               className="underline"

@@ -158,10 +158,6 @@ export const ABOUT: {h: string | null; blocks: Block[]}[] = [
         node: "Each Homage mint market-buys and holds a fixed amount of $111, and the value of those tokens determines the final mint price.",
       },
       {
-        t: "p",
-        node: "When minting multiples, each additional mint costs 1.1x more as a soft throttle on overminting.",
-      },
-      {
         t: "media",
         src: "06_mint_redeem_loop.png",
         alt: "A loop: a fixed amount of $111 mints an Homage; burning it returns the $111 and frees the ID to mint again.",

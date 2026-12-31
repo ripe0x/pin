@@ -12,9 +12,9 @@
 
 import { useCallback, useEffect, useState } from "react"
 import { formatEther, parseEther, isAddress, type Address } from "viem"
-import { useWaitForTransactionReceipt, useWriteContract } from "wagmi"
+import { useReadContract, useWaitForTransactionReceipt, useWriteContract } from "wagmi"
 import { fixedPriceMinterAbi } from "@pin/abi"
-import { formatWriteError } from "@/components/tx/tx-ui"
+import { PREFERRED_CHAIN, formatWriteError } from "@/components/tx/tx-ui"
 import { BTN_SECONDARY, ERROR, HELP, INPUT, LABEL } from "@/components/studio/create/wizard-ui"
 import { fetchSaleState, type SaleState } from "./sale-api"
 
@@ -95,27 +95,43 @@ export function SaleSettingsPanel({ collection }: { collection: `0x${string}` })
     setPrice(formatEther(BigInt(sale.price)))
     setStart(toLocalInput(BigInt(sale.mintStart)))
     setEnd(toLocalInput(BigInt(sale.mintEnd)))
-    setMaxMints(sale.maxMints === "0" ? "" : sale.maxMints)
     setPayout(sale.payout)
-    setReferral(String(sale.referralShareBps))
+    setReferral(String(sale.referralShareBps / 100))
   }, [sale])
+
+  // Mints through this sale contract, which is what its limit counts. The
+  // collection's own total also includes mints made elsewhere.
+  const { data: mintedHere, refetch: refetchMinted } = useReadContract({
+    address: minter ?? undefined,
+    abi: fixedPriceMinterAbi,
+    functionName: "totalMinted",
+    chainId: PREFERRED_CHAIN.id,
+    query: { enabled: !!minter },
+  })
+  const saleLimit = sale?.maxMints
+  useEffect(() => {
+    if (saleLimit === undefined || mintedHere === undefined) return
+    const left = BigInt(saleLimit) - mintedHere
+    setMaxMints(saleLimit === "0" || left <= 0n ? "" : left.toString())
+  }, [saleLimit, mintedHere])
 
   const priceSetter = useSetter(minter, refetch)
   const windowSetter = useSetter(minter, refetch)
-  const maxSetter = useSetter(minter, refetch)
+  const maxSetter = useSetter(minter, () => {
+    refetch()
+    void refetchMinted()
+  })
   const payoutSetter = useSetter(minter, refetch)
   const referralSetter = useSetter(minter, refetch)
 
   if (loading) {
     return <p className="text-[11px] font-mono text-gray-400">Reading current sale settings…</p>
   }
-  if (state === "primitiveV2") return <p className={ERROR}>Sale settings do not support Surface V2.</p>
+  if (state === "primitiveV2") return <p className={ERROR}>PND can’t edit sale settings for this collection yet.</p>
   if (!minter) {
     return (
       <p className={ERROR}>
-        No canonical minter is on record for this collection. Sale settings
-        live on the FixedPriceMinter wired at deploy — a bring-your-own minter
-        has its own configuration surface.
+        This collection uses its own sale contract. Change its settings there.
       </p>
     )
   }
@@ -124,21 +140,22 @@ export function SaleSettingsPanel({ collection }: { collection: `0x${string}` })
   const startU = fromLocalInput(start)
   const endU = fromLocalInput(end)
   const windowValid = endU === 0n || startU === 0n || endU > startU
-  const maxValid = maxMints.trim() === "" || (Number.isInteger(Number(maxMints)) && Number(maxMints) >= 0)
+  // The contract stores a lifetime total, where 0 means no limit.
+  const more = /^\d+$/.test(maxMints.trim()) ? BigInt(maxMints.trim()) : null
+  const maxTotal =
+    maxMints.trim() === "" ? 0n : more && mintedHere !== undefined ? mintedHere + more : null
+  const maxValid = maxTotal !== null
   const payoutValid = payout.trim() === "" || isAddress(payout.trim())
   const referralValid =
-    referral.trim() !== "" && Number.isInteger(Number(referral)) && Number(referral) >= 0 && Number(referral) <= 10_000
+    /^\d+(\.\d{1,2})?$/.test(referral.trim()) && Number(referral) <= 10
 
   return (
     <div className="space-y-4">
       <p className="text-xs text-gray-500 leading-relaxed">
-        Each setting is its own transaction, signed by this collection&apos;s
-        owner or an admin and written to the canonical minter. Changes are
-        live immediately; the current values above may take up to twenty
-        seconds to reflect a tx you just confirmed.
+        Each change is a separate transaction.
       </p>
 
-      <Field title="Price" help="Price per token, in ETH. 0 is a gas-only mint.">
+      <Field title="Price" help="0 means collectors pay gas only.">
         <div className="flex items-stretch gap-2">
           <input
             value={price}
@@ -163,7 +180,7 @@ export function SaleSettingsPanel({ collection }: { collection: `0x${string}` })
 
       <Field
         title="Mint window"
-        help="When the mint is open. Leave a field empty for open-now / no-end. For a batch, reopen the window here."
+        help="Leave a field empty for no start or no end."
       >
         <div className="flex flex-wrap items-end gap-2">
           <label className="block">
@@ -188,8 +205,8 @@ export function SaleSettingsPanel({ collection }: { collection: `0x${string}` })
       </Field>
 
       <Field
-        title="Total allowed through this minter"
-        help="A running total, not a per-batch number: it counts every mint this minter has ever made. To open another batch, set this to the number already minted plus the size of the new batch. Empty means no limit. Separate from the collection's supply cap."
+        title="How many more can be minted?"
+        help="Leave empty for no limit."
       >
         <div className="flex items-stretch gap-2">
           <input
@@ -202,30 +219,28 @@ export function SaleSettingsPanel({ collection }: { collection: `0x${string}` })
           <button
             type="button"
             disabled={!maxValid || maxSetter.busy}
-            onClick={() => maxSetter.run("setMaxMints", [maxMints.trim() === "" ? 0n : BigInt(Number(maxMints))])}
+            onClick={() => maxTotal !== null && maxSetter.run("setMaxMints", [maxTotal])}
             className={BTN_SECONDARY}
           >
             {maxSetter.label}
           </button>
         </div>
-        {!maxValid && <p className={ERROR}>Enter a whole number, or leave empty.</p>}
-        {sale && (
+        {maxMints.trim() !== "" && !maxValid && mintedHere !== undefined && (
+          <p className={ERROR}>Enter a whole number, 1 or more. To stop minting now, set an end time above.</p>
+        )}
+        {mintedHere !== undefined && (
           <p className={HELP}>
-            {state?.minted ?? "0"} minted so far, currently{" "}
-            {sale.maxMints === "0"
-              ? "uncapped"
-              : `capped at ${sale.maxMints} (${Math.max(
-                  0,
-                  Number(sale.maxMints) - Number(state?.minted ?? "0"),
-                )} still mintable)`}
-            . To release N more, set this to {state?.minted ?? "0"} + N.
-            Collection supply cap: {state?.supplyCap === "0" ? "open" : state?.supplyCap}.
+            {mintedHere.toString()} minted so far.
+            {more && maxTotal ? ` Minting stops at ${maxTotal}.` : ""}
+            {saleLimit !== "0" && saleLimit !== undefined && BigInt(saleLimit) <= mintedHere
+              ? " The current limit has been reached."
+              : ""}
           </p>
         )}
         {maxSetter.error && <p className={ERROR}>{formatWriteError(maxSetter.error, "Set max mints")}</p>}
       </Field>
 
-      <Field title="Payout recipient" help="Where mint proceeds go. Defaults to the collection owner when set to the zero address.">
+      <Field title="Payout address" help="Mint proceeds go here.">
         <div className="flex items-stretch gap-2">
           <input
             value={payout}
@@ -249,7 +264,7 @@ export function SaleSettingsPanel({ collection }: { collection: `0x${string}` })
 
       <Field
         title="Referral share"
-        help="Basis points of the price paid to a referrer on referred mints (100 = 1%). Capped by the minter; an over-cap value reverts."
+        help="Paid to the site that refers a mint, including PND. Up to 10%."
       >
         <div className="flex items-stretch gap-2">
           <input
@@ -259,23 +274,22 @@ export function SaleSettingsPanel({ collection }: { collection: `0x${string}` })
             placeholder="0"
             className={`${INPUT} w-40`}
           />
-          <span className="flex items-center text-[11px] font-mono uppercase tracking-wider text-gray-400">bps</span>
+          <span className="flex items-center text-[11px] font-mono uppercase tracking-wider text-gray-400">%</span>
           <button
             type="button"
             disabled={!referralValid || referralSetter.busy}
-            onClick={() => referralSetter.run("setReferralShareBps", [Number(referral)])}
+            onClick={() => referralSetter.run("setReferralShareBps", [Math.round(Number(referral) * 100)])}
             className={BTN_SECONDARY}
           >
             {referralSetter.label}
           </button>
         </div>
-        {!referralValid && <p className={ERROR}>Enter a whole number of basis points, 0–10000.</p>}
+        {!referralValid && <p className={ERROR}>Enter a percentage from 0 to 10.</p>}
         {referralSetter.error && <p className={ERROR}>{formatWriteError(referralSetter.error, "Set referral share")}</p>}
       </Field>
 
       <p className="text-[11px] font-mono text-gray-400 leading-relaxed border-t border-gray-100 pt-4">
-        Allowlist and per-wallet cap live in the Mint gate tool. Supply cap and
-        royalty are set on the collection at deploy.
+        Allowlist and limit per wallet are under Mint access.
       </p>
     </div>
   )

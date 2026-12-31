@@ -1,6 +1,6 @@
 import { test } from "node:test"
 import assert from "node:assert/strict"
-import { fileSource, sourcesFor, uniqueWorks } from "./work-sources"
+import { fileSource, sourceGroup, sourcesFor, uniqueWorks } from "./work-sources"
 
 test("group recorded locations without treating gateways as copies or exposing query strings", () => {
   assert.equal(fileSource("https://example.org/ipfs/abc?q=1"), "example.org")
@@ -8,6 +8,11 @@ test("group recorded locations without treating gateways as copies or exposing q
   assert.equal(fileSource("ar://abc"), "Arweave")
   assert.equal(fileSource("data:image/svg+xml,"), "Inline")
   assert.equal(fileSource("bad uri"), "Unknown")
+})
+
+test("group locations by whether an artist may need to act", () => {
+  assert.deepEqual(["Inline", "IPFS", "Arweave", "art.example", "Unknown"].map(sourceGroup),
+    ["Onchain", "IPFS or Arweave", "IPFS or Arweave", "Other server", "Not found"])
 })
 
 test("separate a playable asset from its still and leave missing data unknown", () => {

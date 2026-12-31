@@ -88,7 +88,7 @@ export default async function CollectionsHome() {
         eyeline: state,
         about: metas[i]?.description ?? null,
         images: image ? [ipfsToHttp(image)] : [],
-        count: cap > 0n ? `${c.minted} of ${cap} minted` : `${c.minted} minted`,
+        count: cap > 0n ? `${c.minted.toLocaleString("en-US")} of ${cap.toLocaleString("en-US")} minted` : `${c.minted.toLocaleString("en-US")} minted`,
       }
     }),
   ]
@@ -111,9 +111,6 @@ export default async function CollectionsHome() {
             )}
             {row.about && <p>{row.about}</p>}
             <div className={s.tail}>
-              <Link href={row.href} prefetch={false} className={s.text}>
-                View collection <Icon name="arrow" />
-              </Link>
               <small>{row.count}</small>
             </div>
           </div>

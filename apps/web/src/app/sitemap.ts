@@ -12,7 +12,7 @@ export const dynamic = "force-dynamic"
 
 const PAGES = [
   "", "/works", "/artists", "/collections", "/auctions", "/collections/homage", "/about",
-  "/sites", "/catalog", "/preserve", "/muri", "/delist", "/dependency", "/guides", "/guides/delist",
+  "/sites", "/catalog", "/preserve", "/muri", "/delist", "/dependency", "/guides",
   "/log", "/archive/singularity",
 ]
 

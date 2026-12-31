@@ -10,16 +10,8 @@ export function Faq() {
         <details>
           <summary>What happens if PND goes offline?</summary>
           <p>
-            Your site reads your auction house directly from Ethereum. Collectors can keep bidding
-            as long as your site and its connection to Ethereum are available. Artwork files may
-            depend on other services. Check them in <Link href="/studio">Studio</Link>.
-          </p>
-        </details>
-        <details>
-          <summary>What does the open-source site show?</summary>
-          <p>
-            The template reads auctions from your Sovereign V1 and V2 houses on Ethereum.
-            It displays current and past auctions and supports bidding.
+            Bidding on your site keeps working. Artwork files may depend on other services.
+            Check them in <Link href="/studio">Studio</Link>.
           </p>
         </details>
         <details>
