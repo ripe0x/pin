@@ -58,7 +58,7 @@ export function TbdLanding() {
   function input(field: typeof ideaFields[number], label: string, placeholder = "") {
     const numeric = field === "minimum" || field === "price"
     return <input aria-label={label} value={idea[field]} autoComplete="off"
-      placeholder={placeholder}
+      placeholder={idea.work || idea.purpose ? "" : placeholder}
       inputMode={numeric ? field === "price" ? "decimal" : "numeric" : "text"}
       maxLength={numeric ? field === "price" ? 26 : 7 : 180}
       style={numeric ? { width: Math.max(2, idea[field].length + .7) + "ch" } : undefined}
@@ -74,7 +74,18 @@ export function TbdLanding() {
     <form onSubmit={event => { event.preventDefault(); start() }}
       onChange={() => setError("")} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}>
       <div>
-        <h1>What would<span> you make</span><br />if you could <em>sell it first?</em></h1>
+        <h1>
+          <span className={styles.question}>What would<br /> you make</span>{" "}
+          <span aria-hidden="true" className={styles.space} data-layout={index}>
+            <span className={styles.mount}>
+              <i /><i /><i /><i />
+            </span>
+            {["top", "bottom"].map(edge => <span key={edge} className={styles.repeat}>
+              {[0, 1, 2, 3, 4].map(i => <span key={i}>TBD</span>)}
+            </span>)}
+          </span>
+          <span className={styles.answer}>if you could <em>sell it first?</em></span>
+        </h1>
         <div className={styles.sentence}>
           <span>If {input("minimum", "Minimum early sales")} {idea.minimum === "1" ? "person" : "people"} collected</span>
           <label>{input("work", "What I’d make", hints[index][0])}</label>

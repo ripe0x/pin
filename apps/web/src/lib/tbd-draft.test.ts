@@ -77,3 +77,15 @@ test("an untouched calculator resumes the draft and a new estimate keeps both nu
   assert.equal(conflictsWithDraft({ ...emptyDraft, title: "Saved title" }, { ...emptyDraft, title: "Guest" }), true)
   assert.notEqual(draftKey("guest"), draftKey("0xAa"))
 })
+
+test("the mount seed persists independently of the edition number and calculator", () => {
+  for (const mountSeed of ["0", "32", "4294967295"]) {
+    const d = readDraft(JSON.stringify({ fields: { mountSeed } }))
+    assert.equal(d.fields.mountSeed, mountSeed)
+    assert.equal(landingIdea(d.fields), null)
+    assert.deepEqual(calculate(d.fields), calculate(emptyDraft))
+  }
+  for (const mountSeed of [null, "4294967296", "-1", "1.2", "1e7", "NaN"]) {
+    assert.equal(readDraft(JSON.stringify({ fields: { mountSeed } })).fields.mountSeed, "")
+  }
+})

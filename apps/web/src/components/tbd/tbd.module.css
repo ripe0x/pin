@@ -7,7 +7,13 @@
   color: var(--ink);
   scroll-margin-top: 1em;
 }
-.landing { padding: 0 var(--pad); }
+.landing {
+  --paper: #f6f4eb;
+  --ink: #171715;
+  --rule: #17171535;
+  background: var(--paper);
+  padding: 0 var(--pad);
+}
 .editor { width: min(100% - 2 * var(--pad), 1250px); margin: 0 auto; }
 .identity { display: flex; align-items: center; gap: 1em; }
 .identity a, .landing .toolbar strong { color: var(--ink); font-size: 1.6em; font-weight: 570; letter-spacing: -.055em; }
@@ -35,15 +41,60 @@
   flex-direction: column;
   justify-content: space-between;
 }
-.landing form > div:first-child { margin: auto 0; padding: 5vh 0 8vh; }
+.landing form > div:first-child { margin: auto 0; padding: 3.5svh 0 5svh; }
 .landing h1 {
-  font-size: min(10vw, 18svh, 235px);
-  font-weight: 425;
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  column-gap: .32em;
+  font-size: min(9.72vw, 15.5svh, 235px);
+  line-height: .992;
+  font-weight: 510;
   font-variation-settings: "opsz" 40;
-  line-height: 1;
-  letter-spacing: -.025em;
+  letter-spacing: -.028em;
 }
-.landing em { font: italic 400 1.09em/1 var(--serif); white-space: nowrap; }
+.question, .answer { margin-left: -.043em; }
+.answer { grid-column: 1 / -1; white-space: nowrap; }
+.landing em { font: italic 400 1.09em/.92 var(--serif); letter-spacing: -.018em; white-space: nowrap; }
+.space { position: relative; margin-block: .1em .15em; }
+.mount {
+  position: absolute;
+  inset: 0;
+  transition: inset .85s cubic-bezier(.65,0,.2,1);
+}
+.mount i {
+  position: absolute;
+  background: currentColor;
+  height: 17%;
+  aspect-ratio: 1;
+  clip-path: polygon(0 0,100% 0,0 100%);
+}
+.mount i:nth-child(1) { left: 0; top: 0; }
+.mount i:nth-child(2) { right: 0; top: 0; rotate: 90deg; }
+.mount i:nth-child(3) { right: 0; bottom: 0; rotate: 180deg; }
+.mount i:nth-child(4) { left: 0; bottom: 0; rotate: -90deg; }
+.space[data-layout="1"] .mount { inset: 0 0 0 60%; }
+.space[data-layout="2"] .mount { inset: 20% 0; }
+.space[data-layout="3"] .mount { inset: 0 31% 0 15%; }
+.space[data-layout="4"] .mount { inset: 40% 0 0 12%; }
+.repeat {
+  position: absolute;
+  left: 0;
+  right: 0;
+  opacity: 0;
+  font-size: .32em;
+  font-weight: 750;
+  letter-spacing: -.055em;
+  white-space: nowrap;
+  display: flex;
+  justify-content: space-between;
+  transition: opacity .18s;
+}
+.repeat:nth-child(2) { top: -.08em; }
+.repeat:last-child { bottom: -.08em; }
+.space[data-layout="2"] .repeat { opacity: 1; transition-delay: .6s; }
+@media (prefers-reduced-motion: reduce) {
+  .mount, .repeat { transition: none; }
+}
 .landing input {
   min-width: 0;
   max-width: 100%;
@@ -136,11 +187,14 @@
   padding: 0 0 .2em;
 }
 .terms .amount { border-bottom: var(--line); margin-bottom: .25em; }
-.author { display: flex; align-items: center; gap: 2.4em; border-top: var(--line); padding: 2.5em 0; }
-.author .card { flex: none; width: min(180px, 30vw); margin: 0; }
+.author { display: flex; grid-column: 1 / -1; grid-row: 3; gap: 1.6em; align-items: center; margin-top: 2em; }
+.author .card { flex: none; width: min(315px, 45vw); margin: 0; }
 .author .card figcaption { margin-top: 0; }
 .author .card button { width: 32px; }
 .author .card .line { gap: .2em; }
+.author .card .shuffle { width: auto; font-size: 1em; text-decoration: underline; text-underline-offset: .18em; }
+.paging { display: inline-flex; align-items: center; }
+.paging button:disabled { opacity: .3; }
 .author p { margin: .5em 0 1em; color: var(--quiet); max-width: 42ch; }
 .connect { text-decoration: underline; text-underline-offset: .25em; min-height: 44px; }
 
@@ -224,13 +278,30 @@
 .tiles span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-top: .45em; }
 .tiles a:hover { color: var(--blue); }
 .media { height: clamp(84px, 10vw, 155px); background: var(--soft); }
+@media (min-width: 1100px) {
+  .draft {
+    grid-template-columns: minmax(0, 1.13fr) minmax(0, 1fr) minmax(240px, .8fr);
+    column-gap: clamp(32px, 3.8vw, 68px);
+  }
+  .author {
+    grid-column: 3;
+    grid-row: 1 / 3;
+    margin: 0;
+    flex-direction: column;
+    align-items: start;
+    gap: .75em;
+  }
+  .author .card { width: 100%; }
+  .author p { font-size: var(--small); margin: 0; }
+  .heading .title, .terms .amount { font-size: clamp(36px, 3.6vw, 48px); }
+}
 @media (max-width: 1000px) {
   .sentence { grid-template-columns: auto minmax(0,1fr); row-gap: 1em; }
 }
 @media (max-width: 800px) {
   .facts { grid-template-columns: 1fr 1fr; margin-block: 1.4em; }
   .tiles { grid-template-columns: 1fr 1fr; }
-  .hero { grid-template-columns: minmax(0, 1fr) 22%; align-items: start; }
+  .hero { grid-template-columns: minmax(0, 1fr) 31%; align-items: start; }
   .hero h2 { font-size: clamp(34px, 8vw, 52px); }
   .hero .card { width: 100%; }
   .hero .by { font-size: 19px; }
@@ -249,23 +320,28 @@
   .editor .help > div { right: 0; text-align: left; }
   .editor .toolbar small { grid-row: 2; grid-column: 1; }
   .landing .toolbar { gap: .35em; }
-  .author { gap: 1.2em; }
+  .author { flex-direction: column; align-items: start; gap: .6em; margin-top: 1.4em; }
+  .author > div:empty { display: none; }
+  .author .card { width: min(80%, 260px); margin-inline: auto; }
   .heading .title, .terms .amount { font-size: clamp(34px, 9vw, 48px); }
   .author .card .line { flex-wrap: wrap; }
   .draft { padding-block: 1.35em; }
   .toolbar small { order: 3; width: 100%; margin: 0; }
 }
 @media (max-width: 680px) {
-  .landing h1 { font-size: min(16.2vw, 6.7svh); }
-  .landing h1 br { display: none; }
+  .landing h1 { display: block; font-size: min(16vw, 7svh); }
+  .question, .answer { display: block; }
+  .space { display: block; height: clamp(84px, 13svh, 170px); margin-block: .33em .3em; }
+  .repeat { font-size: min(5.2vw, 2.5svh); }
   .landing .bottom { padding: .85em 0; gap: .65em; }
   .landing .bottom > div:first-child { font-size: clamp(16px, 4.6vw, 21px); }
   .landing form { min-height: auto; }
   .landing .toolbar { padding: .65em 0; }
-  .landing h1 span, .landing h1 em { display: block; }
+  .landing h1 em { display: block; margin-top: .14em; }
   .landing form > div:first-child { padding: 2.5svh 0 1svh; }
   .sentence { display: block; margin-top: 2.5svh; }
   .sentence label { margin: .3em 0 .8em; }
+  .sentence label input { font-size: min(1.14em, 5.4vw); }
   .landing .primary { width: 100%; }
   .setting { gap: .35em; }
   .setting small { font-size: 13px; }

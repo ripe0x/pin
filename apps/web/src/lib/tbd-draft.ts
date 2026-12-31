@@ -5,7 +5,7 @@ import { formatEther, parseEther } from "viem"
 export const FEE_BPS = 300n
 export const EXIT_GRACE_DAYS = 3
 export const emptyDraft = {
-  title: "", work: "", purpose: "", notes: "",
+  mountSeed: "", title: "", work: "", purpose: "", notes: "",
   minimum: "25", price: "0.04", duration: "7", advance: "40", stream: "90",
   limit: "", reserve: "", floor: "", wallet: "", royalty: "",
 }
@@ -38,6 +38,8 @@ export function readDraft(raw: string | null): Draft {
   for (const k of Object.keys(emptyDraft) as Field[]) {
     if (typeof data.fields[k] === "string") result.fields[k] = data.fields[k]
   }
+  const seed = result.fields.mountSeed
+  if (!/^(0|[1-9]\d{0,9})$/.test(seed) || Number(seed) > 0xffffffff) result.fields.mountSeed = ""
   return result
 }
 
@@ -79,7 +81,7 @@ export function calculate(d: Fields) {
   return { errors, count, unit, total: unit * count, advance, fee, locked, floor }
 }
 
-export type NumericField = Exclude<Field, "title" | "work" | "purpose" | "notes">
+export type NumericField = Exclude<Field, "mountSeed" | "title" | "work" | "purpose" | "notes">
 
 // Keep ETH in wei so stepping never rounds a typed price through a JS float.
 export function stepNumber(d: Fields, field: NumericField, direction: 1 | -1) {

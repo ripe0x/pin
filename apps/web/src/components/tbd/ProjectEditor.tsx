@@ -17,25 +17,31 @@ import styles from "./tbd.module.css"
 const days = (value: string) => value + (value === "1" ? " day" : " days")
 const feePercent = Number(FEE_BPS) / 100
 
-function Card({ title, artist, limit, preview = false }: {
-  title: string; artist: string; limit: string; preview?: boolean
+function newSeed(previous: string) {
+  const seed = crypto.getRandomValues(new Uint32Array(1))[0]
+  return String(String(seed) === previous ? (seed + 1) >>> 0 : seed)
+}
+
+function Card({ title, artist, limit, seed, shuffle }: {
+  title: string; artist: string; limit: string; seed: string; shuffle?: () => void
 }) {
   const [index, setIndex] = useState(1)
-  const cap = Number(limit) > 0 ? Number(limit) : 9999999
+  const cap = /^[1-9]\d{0,6}$/.test(limit) ? Number(limit) : 9999999
   const id = Math.min(index, cap)
   const src = useMemo(() => {
-    const svg = tokenPreview(title.trim() || "Untitled", artist, String(id))
+    const svg = tokenPreview(title.trim() || "Untitled", artist, String(id), Number(seed))
     return "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg)
-  }, [title, artist, id])
+  }, [title, artist, id, seed])
 
   return <figure className={styles.card}>
     <img width={400} height={520} alt={`${title || "Untitled"} by ${artist}, token #${id}`} src={src} />
-    {!preview && <figcaption>
+    {shuffle && <figcaption>
       <div className={styles.line}>
-        <span>Token #{id}</span>
-        <div>
-          <button disabled={id <= 1} aria-label="Previous token" onClick={() => setIndex(id - 1)}>←</button>
-          <button disabled={id >= cap} aria-label="Next token" onClick={() => setIndex(id + 1)}>→</button>
+        <button className={styles.shuffle} type="button" onClick={shuffle}>New layout</button>
+        <div className={styles.paging}>
+          <button type="button" disabled={id <= 1} aria-label="Previous token" onClick={() => setIndex(id - 1)}>←</button>
+          <span>#{id}</span>
+          <button type="button" disabled={id >= cap} aria-label="Next token" onClick={() => setIndex(id + 1)}>→</button>
         </div>
       </div>
     </figcaption>}
@@ -58,7 +64,7 @@ function CollectorView({ draft, artist, address }: { draft: Draft; artist: strin
         <p className={styles.by}>by {artist}</p>
         {d.work && <p className={styles.lede}>{d.work}</p>}
       </div>
-      <Card title={d.title} artist={artist} limit={d.limit} preview />
+      <Card title={d.title} artist={artist} limit={d.limit} seed={d.mountSeed} />
     </header>
     <dl className={styles.facts}>
       <div><dt>Funding goal</dt><dd><Amount wei={total} /></dd></div>
@@ -133,7 +139,7 @@ export function ProjectEditor({ address, displayName, guest }: {
     let patch: Partial<Fields> = {}
     if (address !== "guest" && guest.current) {
       const fields = guest.current.fields
-      if (Object.keys(fields).some(k => fields[k as Field] !== emptyDraft[k as Field])) {
+      if (Object.keys(fields).some(k => k !== "mountSeed" && fields[k as Field] !== emptyDraft[k as Field])) {
         patch = { ...fields }
       }
     }
@@ -147,6 +153,7 @@ export function ProjectEditor({ address, displayName, guest }: {
       }
     } catch { /* Drafting works even when session storage is disabled. */ }
     const conflict = conflictsWithDraft(saved.fields, patch)
+    if (!saved.fields.mountSeed) saved.fields.mountSeed = newSeed("")
     if (conflict) setIncoming(patch)
     setDraft(conflict ? saved : { fields: { ...saved.fields, ...patch } })
   }, [address, key, guest])
@@ -233,6 +240,14 @@ export function ProjectEditor({ address, displayName, guest }: {
           <textarea id="tbd-title" className={styles.title} aria-label="Project title" placeholder="Untitled" rows={1}
             maxLength={100} value={d.title} onChange={e => update("title", e.target.value.replace(/\n/g, " "))} />
         </div>
+        <div className={styles.author}>
+          <Card title={d.title} artist={displayName} limit={d.limit} seed={d.mountSeed}
+            shuffle={incoming ? undefined : () => update("mountSeed", newSeed(d.mountSeed))} />
+          <div>
+            {address === "guest" && <p>Include your artist profile and previous work in the preview.</p>}
+            <WalletButton className={styles.connect} />
+          </div>
+        </div>
         <section className={styles.terms} aria-label="Funding">
           <h2>Funding goal</h2>
           <div className={styles.amount}><Amount wei={total} /></div>
@@ -269,13 +284,6 @@ export function ProjectEditor({ address, displayName, guest }: {
           </label>
         </div>
       </fieldset>
-      <div className={styles.author}>
-        <Card title={d.title} artist={displayName} limit={d.limit} />
-        <div>
-          {address === "guest" && <p>Include your artist profile and previous work in the preview.</p>}
-          <WalletButton className={styles.connect} />
-        </div>
-      </div>
     </>}
   </div>
 }
