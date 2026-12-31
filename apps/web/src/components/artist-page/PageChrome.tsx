@@ -92,15 +92,9 @@ const primary = [
   ["Auctions", "/auctions"],
   ["TBD", "/tbd"],
 ]
-// The creation form owns its masthead and closing action.
-function isTbdEditor(path: string) {
-  return path === "/tbd/draft" || path === "/tbd/draft/"
-}
-
 export function PageHeader() {
   const path = usePathname()
   const { address } = useWalletState()
-  if (isTbdEditor(path)) return null
   const inStudio = studioSection(path)
   const discovery = discoverSection(path)
   const tools = [
@@ -157,10 +151,8 @@ export function PageHeader() {
 }
 
 export function PageFooter() {
-  const path = usePathname()
+  const inStudio = studioSection(usePathname())
   const { loaded } = useWalletState()
-  if (isTbdEditor(path)) return null
-  const inStudio = studioSection(path)
   return (
     <footer className="pnd-shell pnd-footer">
       <Link prefetch={false} aria-label="PND home" href="/">
