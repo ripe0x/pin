@@ -9,7 +9,7 @@ test("every page has a share image and a canonical URL", () => {
 })
 
 test("artwork share images are public JPEGs", () => {
-  assert.match(shareImage("https://arweave.net/abc")!, /url=arweave\.net%2Fabc&w=1200&output=jpg/)
+  assert.match(shareImage(`https://arweave.net/${"a".repeat(43)}`)!, /^https:\/\/pnd\.fyi\/api\/media\/arweave\/1200\/a{43}$/)
   assert.match(shareImage("data:image/svg+xml,<svg/>", "/api/media/collection/0x1")!, /api%2Fmedia%2Fcollection%2F0x1&/)
   assert.match(shareImage("/api/media/token/0x1/2?bitmap")!, /token%2F0x1%2F2&/)
   assert.equal(shareImage("data:image/svg+xml,<svg/>"), null)

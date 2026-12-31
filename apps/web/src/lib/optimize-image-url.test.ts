@@ -7,9 +7,13 @@ import { optimizeImageUrl } from "./optimize-image-url.ts"
 
 const resized = (src: string) => new URL(optimizeImageUrl(src, 200)).searchParams.get("url")
 
-test("every Arweave gateway and the metadata CDN are resized", () => {
+test("every Arweave gateway shares one PND copy, and the metadata CDN is resized", () => {
+  const id = "a".repeat(43)
   for (const gateway of ARWEAVE_GATEWAYS) {
-    assert.equal(resized(`${gateway}/abc`), `${new URL(gateway).hostname}/abc`)
+    assert.equal(optimizeImageUrl(`${gateway}/${id}/1.png`, 800), `/api/media/arweave/800/${id}/1.png`)
+  }
+  for (const [asked, served] of [[96, 200], [600, 800], [1000, 1600], [1200, 1600], [2400, 1600]]) {
+    assert.equal(optimizeImageUrl(`https://arweave.net/${id}`, asked), `/api/media/arweave/${served}/${id}`)
   }
   assert.equal(resized("https://nft-cdn.alchemy.com/eth-mainnet/abc"), "nft-cdn.alchemy.com/eth-mainnet/abc")
 })
