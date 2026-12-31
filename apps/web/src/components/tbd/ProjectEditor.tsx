@@ -1,93 +1,39 @@
 "use client"
 
-import Link from "next/link"
-import { WalletButton } from "@/components/WalletButton"
-import { HowItWorks } from "./HowItWorks"
+import { tickName } from "@/lib/tbd-time"
+import { campaignMedia } from "@/lib/tbd-campaign"
 import { type RefObject, useEffect, useMemo, useRef, useState } from "react"
-import { PreviousWork } from "./PreviousWork"
+import { CreateHeading, CreateLoading } from "./CreateHeading"
+import { Review } from "./Review"
+import { CampaignLaunch } from "./CampaignLaunch"
+import { CampaignPage, days, supply } from "./CampaignPage"
 import { numberKeys } from "./numberKeys"
 import {
-  calculate, conflictsWithDraft, draftKey, emptyDraft, eth, EXIT_GRACE_DAYS, FEE_BPS, ideaFields, ideaKey,
+  calculate, conflictsWithDraft, connectDraft, draftKey, emptyDraft, eth, FEE_BPS, readIdea, ideaKey,
   readDraft, type Draft, type Field, type Fields, type NumericField,
 } from "@/lib/tbd-draft"
 import { Amount } from "./Amount"
 import { tokenPreview } from "./token-preview"
+import gallery from "../discovery/pages.module.css"
 import styles from "./tbd.module.css"
 
-const days = (value: string) => value + (value === "1" ? " day" : " days")
 const feePercent = Number(FEE_BPS) / 100
+const savedMessage = "Saved on this device"
 
-function Card({ title, artist, limit, preview = false }: {
-  title: string; artist: string; limit: string; preview?: boolean
-}) {
-  const [index, setIndex] = useState(1)
-  const cap = Number(limit) > 0 ? Number(limit) : 9999999
-  const id = Math.min(index, cap)
+function newSeed(previous: string) {
+  const seed = crypto.getRandomValues(new Uint32Array(1))[0]
+  return String(String(seed) === previous ? (seed + 1) >>> 0 : seed)
+}
+
+function Card({ title, artist, seed }: { title: string; artist: string; seed: string }) {
   const src = useMemo(() => {
-    const svg = tokenPreview(title.trim() || "Untitled", artist, String(id))
+    const svg = tokenPreview(title.trim() || "Untitled", artist, "0", Number(seed))
     return "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg)
-  }, [title, artist, id])
+  }, [title, artist, seed])
 
   return <figure className={styles.card}>
-    <img width={400} height={520} alt={`${title || "Untitled"} by ${artist}, token #${id}`} src={src} />
-    {!preview && <figcaption>
-      <div className={styles.line}>
-        <span>Token #{id}</span>
-        <div>
-          <button disabled={id <= 1} aria-label="Previous token" onClick={() => setIndex(id - 1)}>←</button>
-          <button disabled={id >= cap} aria-label="Next token" onClick={() => setIndex(id + 1)}>→</button>
-        </div>
-      </div>
-    </figcaption>}
+    <img width={400} height={520} alt={`${title || "Untitled"} by ${artist}`} src={src} />
   </figure>
-}
-
-function supply(d: Fields) {
-  if (+d.limit > 0) return `Up to ${d.limit} early sales. At most ${+d.limit + Number(d.reserve || 0)} tokens can exist at once.`
-  return "Supply is however many sell early" +
-    (+d.reserve > 0 ? ", plus " + d.reserve + " for later sales." : ".")
-}
-
-function CollectorView({ draft, artist, address }: { draft: Draft; artist: string; address: string }) {
-  const d = draft.fields
-  const { unit, total, fee, advance, locked, floor } = calculate(d)
-  return <article className={styles.article}>
-    <header className={styles.hero}>
-      <div>
-        <h2>{d.title || "Untitled"}</h2>
-        <p className={styles.by}>by {artist}</p>
-        {d.work && <p className={styles.lede}>{d.work}</p>}
-      </div>
-      <Card title={d.title} artist={artist} limit={d.limit} preview />
-    </header>
-    <dl className={styles.facts}>
-      <div><dt>Funding goal</dt><dd><Amount wei={total} /></dd></div>
-      <div><dt>Price per token</dt><dd>{eth(unit)}</dd></div>
-      <div><dt>Minimum sales</dt><dd>{d.minimum}</dd></div>
-      <div><dt>Sale length</dt><dd>{days(d.duration)}</dd></div>
-    </dl>
-    <section className={styles.sale}>
-      {d.purpose && <><h3>What the funding covers</h3><p>{d.purpose}</p></>}
-      {d.notes && <p>{d.notes}</p>}
-      <details open><summary>What do I get?</summary>
-        <p>You get a numbered token now. The finished work appears on it when the artist publishes. Delivery isn’t guaranteed.</p>
-      </details>
-      <details><summary>Supply and later sales</summary>
-        <p>{supply(d)} Any later sale must be priced at {eth(floor)} or more.</p>
-        {+d.wallet > 0 && <p>Limit of {d.wallet} per wallet across all primary sales.</p>}
-        {+d.royalty > 0 && <p>Requested resale royalty of {d.royalty}%.</p>}
-      </details>
-      <details><summary>Where does my money go?</summary>
-        <p>Per token, the artist can claim {eth(advance)} when the funded sale settles and up to {eth(locked)} over {days(d.stream)}. PND receives {eth(fee)}.</p>
-      </details>
-      <details><summary>Can I get my money back?</summary>
-        <p>If the sale falls short, you can return your token for the full {eth(unit)} once the sale is closed.</p>
-        <p>After funding, you can burn your token for its unreleased balance. It starts at {eth(locked)} and falls to zero over {days(d.stream)}.</p>
-        <p>Exits close when that period ends or {EXIT_GRACE_DAYS} days after the artist marks the work complete, whichever comes first. The artist can mark it complete before publishing.</p>
-      </details>
-    </section>
-    {address !== "guest" && <PreviousWork address={address} />}
-  </article>
 }
 
 function Payout({ fields: d }: { fields: Fields }) {
@@ -109,16 +55,26 @@ function Payout({ fields: d }: { fields: Fields }) {
   </div>
 }
 
-export function ProjectEditor({ address, displayName, guest }: {
+export function ProjectEditor({ address, displayName, guest, reviewing, setPreview, titleSelected, resolvingName }: {
+  titleSelected: RefObject<boolean>
+  resolvingName: boolean
+  reviewing: boolean
+  setPreview: (value: boolean) => void
   address: string
   displayName: string
   guest: RefObject<Draft | null>
 }) {
+  const [cap,setCap]=useState<boolean>()
+  const [reserved,setReserved]=useState<boolean>()
+  const [missing,setMissing]=useState(false)
   const [draft, setDraft] = useState<Draft | null>(null)
-  const [incoming, setIncoming] = useState<Partial<Fields> | null>(null)
-  const [preview, setPreview] = useState(false)
+  const [incoming, setIncoming] = useState<{ kind: "guest" | "idea"; draft: Draft } | null>(null)
+  const preview = reviewing && !incoming
   const [status, setStatus] = useState("")
   const [allowSave, setAllowSave] = useState(true)
+  const edited = useRef(false)
+  const titleInput = useRef<HTMLTextAreaElement>(null)
+  const tokenDialog = useRef<HTMLDialogElement>(null)
   const panel = useRef<HTMLDivElement>(null)
   const key = draftKey(address)
 
@@ -131,48 +87,82 @@ export function ProjectEditor({ address, displayName, guest }: {
       setStatus("Couldn’t restore this draft. Changes won’t be saved.")
     }
     let patch: Partial<Fields> = {}
-    if (address !== "guest" && guest.current) {
-      const fields = guest.current.fields
-      if (Object.keys(fields).some(k => fields[k as Field] !== emptyDraft[k as Field])) {
-        patch = { ...fields }
-      }
-    }
     try {
       const raw = sessionStorage.getItem(ideaKey("landing")) ?? sessionStorage.getItem(ideaKey(address))
-      const idea = JSON.parse(raw || "null")
-      if (idea) {
-        for (const field of ideaFields) {
-          if (typeof idea[field] === "string" && idea[field] !== "") patch = { ...patch, [field]: idea[field] }
-        }
-      }
+      patch = readIdea(raw)
     } catch { /* Drafting works even when session storage is disabled. */ }
-    const conflict = conflictsWithDraft(saved.fields, patch)
-    if (conflict) setIncoming(patch)
-    setDraft(conflict ? saved : { fields: { ...saved.fields, ...patch } })
+    if (!saved.fields.mountSeed) saved.fields.mountSeed = newSeed("")
+    if (Object.keys(patch).length) {
+      const idea = { fields: { ...saved.fields, ...patch } }
+      const conflict = conflictsWithDraft(saved.fields, patch)
+      if (conflict) setIncoming({ kind: "idea", draft: idea })
+      setDraft(conflict ? saved : idea)
+    } else {
+      const { draft, choice } = connectDraft(saved, address === "guest" ? null : guest.current)
+      if (choice) setIncoming({ kind: "guest", draft: choice })
+      setDraft(draft)
+    }
   }, [address, key, guest])
 
   useEffect(() => {
-    if (!draft || incoming) return
+    if (incoming) {
+      panel.current?.scrollIntoView({ block: "start" })
+      return
+    }
+    if (!draft) return
+    const transferring = address !== "guest" && guest.current === draft
     guest.current = address === "guest" ? draft : null
     if (!allowSave) return
+    const serialized = JSON.stringify(draft)
     try {
-      localStorage.setItem(key, JSON.stringify(draft))
-      setStatus("Saved on this device")
+      localStorage.setItem(key, serialized)
+      setStatus("")
     } catch {
       setStatus("Browser storage unavailable. Edits only last in this tab.")
       return
     }
     try {
+      // Only consume the guest copy we saved, never newer work in another tab.
+      if (transferring && localStorage.getItem(draftKey("guest")) === serialized) {
+        localStorage.removeItem(draftKey("guest"))
+      }
       sessionStorage.removeItem(ideaKey("landing"))
       sessionStorage.removeItem(ideaKey(address))
     } catch { /* Already saved locally. */ }
+    if (!edited.current) return
+    const show = window.setTimeout(() => setStatus(savedMessage), 450)
+    const hide = window.setTimeout(() => setStatus(""), 2400)
+    return () => { window.clearTimeout(show); window.clearTimeout(hide) }
   }, [draft, key, allowSave, address, guest, incoming])
 
-  if (!draft) return <p role="status">Opening your draft…</p>
+  // Older browsers lack field-sizing. Keep the entire title and prose visible.
+  useEffect(() => {
+    const root = panel.current
+    if (!root || preview || CSS.supports("field-sizing", "content")) return
+    const resize = () => root.querySelectorAll("textarea").forEach(field => {
+      field.style.height = "auto"
+      field.style.height = (field.scrollHeight + 1) + "px"
+    })
+    resize()
+    window.addEventListener("resize", resize)
+    return () => window.removeEventListener("resize", resize)
+  }, [draft, preview])
+
+  useEffect(() => {
+    const field = titleInput.current
+    if (!draft || incoming || !field || titleSelected.current) return
+    titleSelected.current = true
+    if (document.activeElement !== document.body && document.activeElement !== field) return
+    field.focus({ preventScroll: true })
+    field.select()
+  }, [draft, incoming, titleSelected])
+
+  if (!draft) return <CreateLoading />
   const d = draft.fields
   const { errors, total } = calculate(d)
   const invalid = Object.keys(errors) as Field[]
   function update(field: Field, value: string) {
+    edited.current = true
     setDraft(prev => prev && { ...prev, fields: { ...prev.fields, [field]: value } })
   }
 
@@ -195,7 +185,8 @@ export function ProjectEditor({ address, displayName, guest }: {
   }
 
   function togglePreview() {
-    if (invalid.length) {
+    if(!preview&&!d.title.trim()){setMissing(true);titleInput.current?.focus();return}
+    if (!preview && invalid.length) {
       const input = document.getElementById("tbd-" + invalid[0])
       const group = input?.closest("details")
       if (group) group.open = true
@@ -203,79 +194,90 @@ export function ProjectEditor({ address, displayName, guest }: {
       return
     }
     setPreview(!preview)
-    panel.current?.scrollIntoView({ block: "start" })
+    window.scrollTo(0, 0)
   }
 
-  return <div className={styles.editor} ref={panel}>
-    <div className={styles.toolbar}>
-      <div className={styles.identity}>
-        <Link href="/tbd">TBD</Link>
-        <span>{preview ? "Collector preview" : "Project draft"}</span>
-      </div>
-      <HowItWorks />
-      <small role="status">{incoming ? "Choose a draft" : status}</small>
-      <button type="button" className={styles.switchView} onClick={togglePreview} disabled={!!incoming}>
-        {preview ? "← Back to editing" : "Collector preview →"}
-      </button>
+  if (preview) return <>
+    <Review fields={d}/>
+    <div className={styles.review} ref={panel}>
+      <CampaignLaunch resolvingName={resolvingName} fields={d} artist={displayName} back={togglePreview} />
+      {status && status !== savedMessage && <p className={styles.error} role="alert">{status}</p>}
     </div>
-    {incoming && <div className={styles.prompt}>
-      <p>Update your saved draft with this idea?</p>
-      <button onClick={() => {
-        setDraft({ fields: { ...d, ...incoming } })
-        setIncoming(null)
-      }}>Use new idea</button>
-      <button onClick={() => setIncoming(null)}>Keep saved draft</button>
-    </div>}
-    {preview ? <CollectorView draft={draft} artist={displayName} address={address} /> : <>
+    <CampaignPage fields={d} artist={displayName} address={address === "guest" ? undefined : address}
+      {...campaignMedia(d, displayName)} />
+  </>
+
+  const token = <>
+    <Card title={d.title} artist={displayName} seed={d.mountSeed} />
+    <button type="button" className={styles.shuffle} disabled={!!incoming} onClick={() => update("mountSeed", newSeed(d.mountSeed))}>New layout</button>
+  </>
+
+  return <div className={`${gallery.split} ${styles.workspace}`}>
+    <aside className={`${gallery.showpiece} ${styles.token}`} aria-label="Token preview">{token}</aside>
+    <div className={styles.editor} ref={panel}>
+      <CreateHeading />
+      {status && status !== savedMessage && <p className={styles.error} role="alert">{status}</p>}
+      {incoming && <div className={styles.prompt}>
+        <p>{incoming.kind === "guest"
+          ? "This wallet has a saved draft. Replace it with the form you just edited?"
+          : "Update your saved draft with this idea?"}</p>
+        <button onClick={() => {
+          setDraft(incoming.draft)
+          setIncoming(null)
+        }}>{incoming.kind === "guest" ? "Replace saved draft" : "Use new idea"}</button>
+        <button onClick={() => setIncoming(null)}>Keep saved draft</button>
+      </div>}
       <fieldset disabled={!!incoming} className={styles.draft}>
         <div className={styles.heading}>
-          <label htmlFor="tbd-title">Project title</label>
-          <textarea id="tbd-title" className={styles.title} aria-label="Project title" placeholder="Untitled" rows={1}
+          <div className={styles.titleLabel}>
+            <label htmlFor="tbd-title">Project title</label>
+            <button type="button" className={styles.showToken} onClick={() => tokenDialog.current?.showModal()}>View token</button>
+          </div>
+          {missing&&!d.title.trim()&&<p role="alert">Enter a project title.</p>}
+          <textarea ref={titleInput} id="tbd-title" className={styles.title} aria-label="Project title" placeholder="Untitled" rows={1}
             maxLength={100} value={d.title} onChange={e => update("title", e.target.value.replace(/\n/g, " "))} />
         </div>
+        <dialog ref={tokenDialog} className={styles.tokenDialog} aria-label="Token preview">
+          <button type="button" className={styles.close} onClick={() => tokenDialog.current?.close()}>Close</button>
+          {token}
+        </dialog>
+        <label className={styles.text}>Description
+          <textarea rows={4} placeholder="What are you making, and what will collectors receive?" maxLength={4364} value={d.description} onChange={e => update("description", e.target.value)} />
+        </label>
         <section className={styles.terms} aria-label="Funding">
           <h2>Funding goal</h2>
           <div className={styles.amount}><Amount wei={total} /></div>
-          {number("minimum", "Minimum early sales")}
+          {number("minimum", "Minimum sales")}
           {number("price", "Price per token", "ETH")}
-          {number("duration", "Sale length", d.duration === "1" ? "day" : "days")}
+          {number("duration", "Sale length", tickName + (d.duration === "1" ? "" : "s"))}
           <details>
             <summary>Payout {errors.advance || errors.stream ? "settings" : `· ${d.advance}% advance, balance over ${days(d.stream)}`}</summary>
             {number("advance", "Advance", "%")}
-            {number("stream", "Release the rest over", d.stream === "1" ? "day" : "days")}
+            {number("stream", "Release the rest over", tickName + (d.stream === "1" ? "" : "s"))}
             <p>Marking the work complete can shorten the payout period.</p>
             <Payout fields={d} />
           </details>
+          {!errors.limit&&!errors.reserve&&<p className={styles.saved}>{supply(d)}</p>}
           <details>
-            <summary>Supply and later sales</summary>
-            {number("limit", "Early sale limit", "", "No limit")}
-            {number("reserve", "Additional tokens for later", "", "0")}
+            <summary>Edition size and later sales</summary>
+            <label><input type="checkbox" checked={cap??!!Number(d.limit)} onChange={e=>{setCap(e.target.checked);update("limit",e.target.checked?d.minimum:"")}}/> Limit early copies</label>
+            {(cap??!!Number(d.limit))&&number("limit", "Maximum early copies")}
+            <label><input type="checkbox" checked={reserved??!!Number(d.reserve)} onChange={e=>{setReserved(e.target.checked);update("reserve",e.target.checked?"1":"")}}/> Reserve copies for later</label>
+            {(reserved??!!Number(d.reserve))&&number("reserve", "Additional copies")}
             {number("floor", "Minimum later price", "ETH", d.price)}
-            {!errors.limit && !errors.reserve && <p>{supply(d)} Unused slots and tokens given up by holders can be offered again.</p>}
+            {!errors.limit && !errors.reserve && <p>Unused slots and tokens given up by holders can be offered again.</p>}
+            </details>
+          <details><summary>Advanced settings</summary>
             {number("wallet", "Wallet limit across sales", "", "No limit")}
             {number("royalty", "Resale royalty", "%", "0")}
             <p>Marketplaces decide whether to honor it.</p>
           </details>
         </section>
-        <div className={styles.description}>
-          <label className={styles.text}>What are you making?
-            <textarea rows={2} maxLength={180} value={d.work} onChange={e => update("work", e.target.value)} />
-          </label>
-          <label className={styles.text}>What will the funding cover?
-            <textarea rows={2} maxLength={180} placeholder="Time, equipment, travel, or production costs" value={d.purpose} onChange={e => update("purpose", e.target.value)} />
-          </label>
-          <label className={styles.text}>Additional details <small>Optional</small>
-            <textarea rows={2} maxLength={4000} value={d.notes} onChange={e => update("notes", e.target.value)} />
-          </label>
+        <div className={styles.finish}>
+          <button type="button" className={styles.primary} onClick={togglePreview}>Review &amp; create <span aria-hidden>→</span></button>
         </div>
       </fieldset>
-      <div className={styles.author}>
-        <Card title={d.title} artist={displayName} limit={d.limit} />
-        <div>
-          {address === "guest" && <p>Include your artist profile and previous work in the preview.</p>}
-          <WalletButton className={styles.connect} />
-        </div>
-      </div>
-    </>}
+      <small className={styles.saved} role="status">{status === savedMessage ? status : ""}</small>
+    </div>
   </div>
 }

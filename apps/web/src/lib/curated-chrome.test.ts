@@ -98,7 +98,7 @@ test("public tools, records, reading pages and owner workspaces share gallery na
   for (const path of [
     collection, collection + "/7", collection + "/batch/0",
     "/catalog", "/catalog/12", "/dependency", "/dependency/artist.eth", "/auction/new",
-    "/preserve", "/delist", "/about", "/log", "/archive/singularity",
+    "/preserve", "/muri", "/delist", "/guides/delist", "/about", "/log", "/archive/singularity",
     ...["", "/auctions", "/catalog", "/catalog/import", "/collections", "/create", "/listings",
       "/migrate", "/mint-gate", "/sale", "/site"].map((suffix) => "/studio/0xabc" + suffix),
   ]) {
@@ -141,8 +141,8 @@ test("Studio keeps the same section from direct entry to the owner tools", () =>
   assert.equal(studioSection("/dependency"), null)
   assert.equal(studioSection("/sites"), null)
   assert.equal(studioSection(owner + "/tbd"), null)
-  assert.equal(studioSection("/tbd/draft"), null)
-  assert.equal(discoverSection("/tbd/draft"), "/tbd")
+  assert.equal(studioSection("/tbd/create"), null)
+  assert.equal(discoverSection("/tbd/create"), "/tbd")
   assert.equal(studioSection("/dependency/artist.eth"), null)
   assert.equal(studioSection("/collections"), null)
 })

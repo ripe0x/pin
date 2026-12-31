@@ -1,6 +1,6 @@
 import { test } from "node:test"
 import { strict as assert } from "node:assert"
-import { calculate, conflictsWithDraft, landingIdea, draftKey, emptyDraft, eth, readDraft, stepNumber } from "./tbd-draft.ts"
+import { payoutAtDay, calculate, conflictsWithDraft, connectDraft, landingIdea, readIdea, draftKey, emptyDraft, eth, readDraft, stepNumber } from "./tbd-draft.ts"
 import { tokenPreview } from "../components/tbd/token-preview.js"
 
 test("the default early minimum pays an advance, stream and fee per token", () => {
@@ -42,6 +42,34 @@ test("drafts separate artists and ignore legacy artwork selections", () => {
   assert.deepEqual(readDraft(null), { fields: emptyDraft })
 })
 
+test("connecting to an empty wallet keeps the form, including the chosen layout and unfinished inputs", () => {
+  const guest = { fields: { ...emptyDraft, title: "Intervals", price: "0.", minimum: "", mountSeed: "42" } }
+  for (const mountSeed of ["", "17"]) {
+    const result = connectDraft({ fields: { ...emptyDraft, mountSeed } }, guest)
+    assert.equal(result.draft, guest)
+    assert.equal(result.choice, null)
+  }
+  const layoutOnly = { fields: { ...emptyDraft, mountSeed: "54" } }
+  assert.equal(connectDraft(readDraft(null), layoutOnly).draft, layoutOnly)
+})
+
+test("opening an untouched guest form, reconnecting, or switching wallets resumes the saved project", () => {
+  const saved = { fields: { ...emptyDraft, title: "Intervals", description: "Keep", mountSeed: "7" } }
+  for (const guest of [null, { fields: { ...emptyDraft, mountSeed: "3" } }, readDraft(JSON.stringify(saved))]) {
+    assert.deepEqual(connectDraft(saved, guest), { draft: saved, choice: null })
+  }
+})
+
+test("different wallet and guest projects require a choice even if they edited different fields", () => {
+  const saved = { fields: { ...emptyDraft, title: "Intervals", description: "Keep", mountSeed: "7" } }
+  const guest = { fields: { ...emptyDraft, description: "A photograph", minimum: "40", mountSeed: "5" } }
+  const { draft, choice } = connectDraft(saved, guest)
+  assert.equal(draft, saved)
+  assert.equal(choice, guest)
+  assert.equal(draft.fields.minimum, "25")
+  assert.equal(choice.fields.description, "A photograph")
+})
+
 test("card escapes artist text and varies with token number", () => {
   const first = tokenPreview("<b>", "A & B", "1")
   assert.match(first, /&lt;b&gt;/)
@@ -76,4 +104,49 @@ test("an untouched calculator resumes the draft and a new estimate keeps both nu
   assert.equal(conflictsWithDraft({ ...emptyDraft, title: "Saved title" }, patch), false)
   assert.equal(conflictsWithDraft({ ...emptyDraft, title: "Saved title" }, { ...emptyDraft, title: "Guest" }), true)
   assert.notEqual(draftKey("guest"), draftKey("0xAa"))
+})
+
+test("the mount seed persists independently of the edition number and calculator", () => {
+  for (const mountSeed of ["0", "32", "4294967295"]) {
+    const d = readDraft(JSON.stringify({ fields: { mountSeed } }))
+    assert.equal(d.fields.mountSeed, mountSeed)
+    assert.equal(landingIdea(d.fields), null)
+    assert.deepEqual(calculate(d.fields), calculate(emptyDraft))
+  }
+  for (const mountSeed of [null, "4294967296", "-1", "1.2", "1e7", "NaN"]) {
+    assert.equal(readDraft(JSON.stringify({ fields: { mountSeed } })).fields.mountSeed, "")
+  }
+})
+
+test("legacy descriptions keep their paragraph order and survive a second save", () => {
+  const original = { work: "  A photograph ", purpose: "Travel", notes: "One\ntwo", mountSeed: "42" }
+  const draft = readDraft(JSON.stringify({ fields: original }))
+  assert.equal(draft.fields.description, "A photograph\n\nTravel\n\nOne\ntwo")
+  assert.equal(draft.fields.mountSeed, "42")
+  assert.deepEqual(readDraft(JSON.stringify(draft)), draft)
+  assert.equal(readDraft(JSON.stringify({ fields: { ...original, description: "" } })).fields.description, "")
+})
+
+test("landing fragments become one editable description without tying prose to sale terms", () => {
+  const idea = { work: "a clock", purpose: "draw every minute.", minimum: "40", price: "0.1" }
+  const expected = { description: "I want to make a clock. With your support, I could draw every minute.", minimum: "40", price: "0.1" }
+  assert.deepEqual(landingIdea(idea), expected)
+  assert.deepEqual(readIdea(JSON.stringify(idea)), expected)
+  assert.deepEqual(readIdea(JSON.stringify(expected)), expected)
+  assert.equal(conflictsWithDraft({ ...emptyDraft, description: "Do not lose" }, expected), true)
+  assert.equal(landingIdea({ ...idea, work: "" })?.description, "With your support, I could draw every minute.")
+  assert.equal(landingIdea({ ...idea, purpose: "" })?.description, "I want to make a clock.")
+})
+
+test("the timeline tracks the artist and one early copy against the same balance", () => {
+  for (const [day, paid, refund] of [[0, "0.4", "0.0228"], [30, "0.59", "0.0152"],
+    [60, "0.78", "0.0076"], [90, "0.97", "0"]] as const) {
+    const p = payoutAtDay(emptyDraft, day)
+    assert.equal(eth(p.artist), paid + " ETH")
+    assert.equal(eth(p.refund), refund + " ETH")
+    assert.equal(p.artist + p.remaining + p.fees, p.total)
+  }
+  const tiny = payoutAtDay({ ...emptyDraft, minimum: "3", price: "0.000000000000000007" }, 45)
+  assert.equal(tiny.refund, 3n)
+  assert.equal(tiny.artist, 12n)
 })

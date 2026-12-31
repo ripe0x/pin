@@ -5,6 +5,10 @@ libs = ["lib"]
 solc_version = "0.8.24"
 optimizer = true
 optimizer_runs = 200
+# Only the layout engine needs IR. Keep the token, factory and renderer
+# adapter on the same compilation profile as other PND contracts.
+additional_compiler_profiles = [{ name = "mount", via_ir = true }]
+compilation_restrictions = [{ paths = "src/mount/**", via_ir = true }]
 remappings = [
     "openzeppelin-contracts/=lib/openzeppelin-contracts/",
     "openzeppelin-contracts-upgradeable/=lib/openzeppelin-contracts-upgradeable/",
@@ -15,8 +19,10 @@ remappings = [
 # Read-only: no script or test writes a deploy record (script/deploy.sh
 # builds it from broadcast receipts). The deploy tests read the tracked
 # records to prove a run leaves them untouched; the wrapper test reads
-# deploy.sh. No other path is readable by any script or test.
+# deploy.sh. The mount deploy script reads the immutable glyph bank.
+# No other path is readable by any script or test.
 fs_permissions = [
+    { access = "read", path = "./mount/outlines/pages.json" },
     { access = "read", path = "./deployments.mainnet.json" },
     { access = "read", path = "./deployments.sepolia.json" },
     { access = "read", path = "./script/deploy.sh" },

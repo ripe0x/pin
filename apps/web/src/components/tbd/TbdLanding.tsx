@@ -1,9 +1,10 @@
 "use client"
 
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useRef, useState, type ReactNode } from "react"
 import { useRouter } from "next/navigation"
 import { HowItWorks } from "./HowItWorks"
-import { calculate, emptyDraft, ideaKey, ideaFields, landingIdea } from "@/lib/tbd-draft"
+import { TbdPoster } from "./TbdPoster"
+import { calculate, emptyIdea, ideaKey, type IdeaField, landingIdea } from "@/lib/tbd-draft"
 import { numberKeys } from "./numberKeys"
 import { Amount } from "./Amount"
 import styles from "./tbd.module.css"
@@ -16,9 +17,9 @@ const hints = [
   ["a digital clock", "draw all 1,440 minutes by hand"],
 ]
 
-export function TbdLanding() {
+export function TbdLanding({ children, editions }: { children: ReactNode; editions: ReactNode }) {
   const router = useRouter()
-  const [idea, setIdea] = useState(emptyDraft)
+  const [idea, setIdea] = useState(emptyIdea)
   const [index, setIndex] = useState(0)
   const current = useRef(0)
   const [focused, setFocused] = useState(false)
@@ -42,23 +43,25 @@ export function TbdLanding() {
     const values = landingIdea(idea)
     if (values) {
       if (errors.minimum || errors.price) {
+        document.getElementById(errors.minimum ? "idea-minimum" : "idea-price")?.focus()
         setError(errors.minimum || errors.price || "")
         return
       }
       try {
         sessionStorage.setItem(ideaKey("landing"), JSON.stringify(values))
       } catch {
-        setError("Allow browser storage to carry your idea into the draft.")
+        document.getElementById("project")?.scrollIntoView()
+        setError("Allow browser storage to carry your idea into the campaign.")
         return
       }
     }
-    router.push("/tbd/draft")
+    router.push("/tbd/create")
   }
 
-  function input(field: typeof ideaFields[number], label: string, placeholder = "") {
+  function input(field: IdeaField, label: string, placeholder = "") {
     const numeric = field === "minimum" || field === "price"
-    return <input aria-label={label} value={idea[field]} autoComplete="off"
-      placeholder={placeholder}
+    return <input id={"idea-" + field} aria-label={label} value={idea[field]} autoComplete="off"
+      placeholder={idea.work || idea.purpose ? "" : placeholder}
       inputMode={numeric ? field === "price" ? "decimal" : "numeric" : "text"}
       maxLength={numeric ? field === "price" ? 26 : 7 : 180}
       style={numeric ? { width: Math.max(2, idea[field].length + .7) + "ch" } : undefined}
@@ -67,27 +70,21 @@ export function TbdLanding() {
   }
 
   return <div className={styles.landing}>
-    <div className={styles.toolbar}>
-      <strong>TBD</strong>
-      <HowItWorks />
-    </div>
-    <form onSubmit={event => { event.preventDefault(); start() }}
+    <TbdPoster>{children}</TbdPoster>
+    <form id="project" tabIndex={-1} aria-label="Start a project" onSubmit={event => { event.preventDefault(); start() }}
       onChange={() => setError("")} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}>
-      <div>
-        <h1>What would<span> you make</span><br />if you could <em>sell it first?</em></h1>
-        <div className={styles.sentence}>
-          <span>If {input("minimum", "Minimum early sales")} {idea.minimum === "1" ? "person" : "people"} collected</span>
-          <label>{input("work", "What I’d make", hints[index][0])}</label>
-          <span>in advance, I could</span>
-          <label>{input("purpose", "What the money would let me do", hints[index][1])}</label>
-        </div>
+      <div className={styles.sentence}>
+        <span>If {input("minimum", "Minimum early sales")} {idea.minimum === "1" ? "copy" : "copies"} of</span>
+        <label>{input("work", "What I’d make", hints[index][0])}</label>
+        <span>{idea.minimum==="1"?"was":"were"} collected in advance, I could</span>
+        <label>{input("purpose", "What the money would let me do", hints[index][1])}</label>
       </div>
       <div className={styles.bottom}>
-        <div>{idea.minimum || "…"} {idea.minimum === "1" ? "collector" : "collectors"} × {input("price", "Price per token in ETH")} ETH = <Amount wei={total} /></div>
-        <small>Launching isn’t open yet. You can draft now.</small>
-        <button className={styles.primary}>Draft my project →</button>
+        <div>{idea.minimum || "…"} {idea.minimum === "1" ? "copy" : "copies"} × {input("price", "Price per token in ETH")} ETH = <Amount wei={total} /></div>
+        <button className={styles.primary}>Create <span aria-hidden>→</span></button>
       </div>
       {error && <p role="alert">{error}</p>}
     </form>
+    <HowItWorks estimate={idea}>{editions}</HowItWorks>
   </div>
 }

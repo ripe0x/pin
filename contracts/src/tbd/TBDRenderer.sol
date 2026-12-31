@@ -121,7 +121,7 @@ contract TBDRenderer is Initializable, ITBDRenderer {
             " #",
             LibString.toString(tokenId),
             '"',
-            _media(isPublished),
+            _media(isPublished, tokenId),
             ',"attributes":[{"trait_type":"Edition","value":"',
             token.isEarly(tokenId) ? "Early" : "Public",
             '"},{"trait_type":"Artwork","value":"',
@@ -133,23 +133,31 @@ contract TBDRenderer is Initializable, ITBDRenderer {
 
     function contractURI() external view returns (string memory) {
         string memory json =
-            string.concat('{"name":"', LibString.escapeJSON(token.name()), '"', _media(published()), "}");
+            string.concat('{"name":"', LibString.escapeJSON(token.name()), '"', _media(published(), 0), "}");
         return string.concat("data:application/json;base64,", Base64.encode(bytes(json)));
     }
 
     /// @dev Description, image and animation fields, each omitted when empty.
-    function _media(bool isPublished) internal view returns (string memory out) {
+    function _media(bool isPublished, uint256 tokenId) internal view returns (string memory out) {
         if (bytes(description).length != 0) {
             out = string.concat(',"description":"', LibString.escapeJSON(description), '"');
         }
         string memory img = isPublished ? image : pendingImage;
         if (bytes(img).length != 0) {
             out = string.concat(out, ',"image":"', LibString.escapeJSON(img), '"');
+        } else if (!isPublished) {
+            out = string.concat(out, _generatedImage(tokenId));
         }
         // A set animation always means published, so no extra check is needed.
         if (bytes(animationUrl).length != 0) {
             out = string.concat(out, ',"animation_url":"', LibString.escapeJSON(animationUrl), '"');
         }
+    }
+
+    /// @dev Optional JSON image field for a pending project with no custom
+    ///      image. TBD starts at one, so zero denotes the collection.
+    function _generatedImage(uint256) internal view virtual returns (string memory) {
+        return "";
     }
 
     /// @dev Best effort ERC4906 ping. Reverts in the token (this renderer is

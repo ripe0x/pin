@@ -43,7 +43,7 @@ export function WorkActions({ address }: { address: string }) {
   const owner = useIsStudioOwner(address)
   return owner ? (
     <>
-      <Link prefetch={false} href="/tbd/draft">Draft a TBD project</Link>
+      <Link prefetch={false} href={studioToolHref(address, "tbd")}>TBD campaigns</Link>
       <Link prefetch={false} href={studioToolHref(address, "catalog")}>Manage catalog →</Link>
     </>
   ) : null

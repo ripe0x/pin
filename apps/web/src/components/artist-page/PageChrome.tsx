@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useRef, type ReactNode } from "react"
+import { useEffect, useRef, useState, type ReactNode } from "react"
 import dynamic from "next/dynamic"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
@@ -9,7 +9,21 @@ import { useWalletState } from "@/components/wallet-context"
 import { discoverSection, studioSection } from "@/lib/curated-chrome"
 import { studioToolHref } from "@/lib/studio-tools"
 
-const WalletButton = dynamic(() => import("@/components/WalletButton").then((m) => m.WalletButton))
+function LoadingWallet() {
+  return <button type="button" className="pnd-wallet" disabled>Connect wallet</button>
+}
+
+const HeaderWallet = dynamic(() => import("./HeaderWallet"), { loading: LoadingWallet })
+const WalletProviders = dynamic(() => import("../WalletProviders"), { loading: LoadingWallet })
+
+// Keep the gallery browsable without loading wallet code or remounting the page.
+function Account() {
+  const { loaded, address } = useWalletState()
+  const [requested, request] = useState(false)
+  if (loaded) return <HeaderWallet />
+  if (address || requested) return <WalletProviders><HeaderWallet requested={requested} /></WalletProviders>
+  return <button type="button" className="pnd-wallet" onClick={() => request(true)}>Connect wallet</button>
+}
 
 const paths = {
   arrow: "M3 12h18m-8-8 8 8-8 8",
@@ -127,9 +141,7 @@ export function PageHeader() {
           ))}
         </nav>
         <div className="pnd-actions">
-          <Link prefetch={false} className="pnd-studio" href={address ? studioToolHref(address) : "/studio"}>
-            Artist studio <Icon name="arrow" />
-          </Link>
+          <Account />
         </div>
       </div>
       {inStudio && (
@@ -143,7 +155,6 @@ export function PageHeader() {
               {label}
             </Link>
           ))}
-          {address && <WalletButton className="pnd-wallet" />}
         </nav>
       )}
     </header>
@@ -151,8 +162,6 @@ export function PageHeader() {
 }
 
 export function PageFooter() {
-  const inStudio = studioSection(usePathname())
-  const { loaded } = useWalletState()
   return (
     <footer className="pnd-shell pnd-footer">
       <Link prefetch={false} aria-label="PND home" href="/">
@@ -169,7 +178,6 @@ export function PageFooter() {
           </Link>
         ))}
       </nav>
-      {loaded && !inStudio && <WalletButton className="pnd-wallet" />}
     </footer>
   )
 }
