@@ -56,10 +56,10 @@ function Breakdown({ d, sale }: { d: Fields; sale: Sale }) {
 
 export type Note = { id: string; text: string; media: string; date: string }
 export function CampaignPage({ fields: d, artist, address, image, description, backing, live,
-  published = false, animation = "", notes = [], project, share }: {
+  published = false, animation = "", notes = [], project, share, management, editing = false }: {
   fields: Fields; artist: string; address?: string; image: string; description: string
   backing?: ReactNode; live?: Sale; published?: boolean; animation?: string; notes?: Note[]
-  project?: string; share?: ReactNode
+  project?: string; share?: ReactNode; management?: ReactNode; editing?: boolean
 }) {
   const [expanded, setExpanded] = useState(false)
   const sale = live ?? previewSale(d)
@@ -77,7 +77,7 @@ export function CampaignPage({ fields: d, artist, address, image, description, b
   const long = description.length > 210 || description.split("\n").length > 5
   const status = sale.phase === "failed" ? "Funding goal missed" : sale.phase === "closed" ? "Sale ended"
     : sale.phase === "scheduled" ? "Opens in " + timeLeft(sale.start - sale.now)
-    : sale.phase === "inactive" ? "Sale hasn’t started" : published ? "Artwork released"
+    : sale.phase === "inactive" ? "Sale hasn’t started" : sale.completed && published ? "Completed" : published ? "Artwork released"
     : sale.completed ? "Marked complete" : funded ? "Funded" : reached ? "Goal reached" : percent + "% funded"
   return <article className={`${gallery.split} ${styles.campaign}`}>
     <div className={`${gallery.showpiece} ${styles.token}`}>
@@ -85,8 +85,8 @@ export function CampaignPage({ fields: d, artist, address, image, description, b
         {mediaUrl(image, true) && <img width={400} height={520} referrerPolicy="no-referrer" alt={`${title} by ${artist}`} src={mediaUrl(image, true)} />}
         <figcaption>
           {mediaUrl(animation) && <a href={mediaUrl(animation)} target="_blank" rel="noreferrer">Open artwork ↗</a>}
-          {!published && sale.phase !== "failed" && <>Each copy is numbered. The finished work appears on the token when the artist adds it. </>}
-          <Link href="/tbd">About TBD ↗</Link>
+          {!management && !published && sale.phase !== "failed" && <>Each copy is numbered. The finished work appears on the token when the artist adds it. </>}
+          {!management && <Link href="/tbd">About TBD ↗</Link>}
         </figcaption>
       </figure>
     </div>
@@ -98,17 +98,18 @@ export function CampaignPage({ fields: d, artist, address, image, description, b
         </Link> : <span className={gallery.credit}>{artist}</span>}
         {share}
       </div>
-      {description && <div className={styles.story}>
+      {!editing && description && <div className={styles.story}>
         <p>{long && !expanded ? description.split("\n").slice(0, 5).join("\n").slice(0, 210).trimEnd() + "…" : description}</p>
         {long && <button aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>{expanded ? "Show less" : "Read more"}</button>}
       </div>}
-      <div className={styles.progress}>
+      {!editing && <div className={styles.progress}>
         <div><span>{live ? <><b>{eth(raised)}</b> of {eth(total)}</> : <>Funding goal <b>{eth(total)}</b></>}</span>
           <span>{live ? status : days(d.duration)}</span></div>
         {(open || sale.phase === "closed") && <div className={styles.meter} aria-hidden><i style={{width: Math.min(100, percent) + "%"}} /></div>}
         <div><span>{live ? `${sale.sold} collected` : ""}{!reached && open && (live ? " · " : "") + needed}</span>
           {open && live && <time title={new Date(sale.end * 1000).toUTCString()}>{timeLeft(sale.end - sale.now)} left</time>}</div>
-      </div>
+      </div>}
+      {management ?? <>
       {fact && <p className={styles.termsLine}>{fact}</p>}
       {backing ?? (current && <button type="button" className={gallery.prime} disabled>
         <span>{current.label}</span><span>{eth(current.price)}</span>
@@ -129,6 +130,7 @@ export function CampaignPage({ fields: d, artist, address, image, description, b
       {!published && sale.phase !== "failed" && <Question title="What if the work isn’t finished?">
         <p>Delivery depends on the artist. Payments continue even if the artwork never arrives. The artist can mark the project complete separately from adding the work, closing refunds early.</p>
       </Question>}
+      </>}
     </div>
     {notes.length > 0 && <section className={styles.previous}>
       <h3>Artist updates</h3>

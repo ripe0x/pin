@@ -115,9 +115,9 @@ export function mediaUrl(uri: string, image = false) {
 }
 
 // Pin all reads to one block so the price and availability belong to the same sale.
-export async function readCampaign(client: PublicClient, project: Address): Promise<Campaign> {
+export async function readCampaign(client: PublicClient, project: Address, snapshot?: {number: bigint; timestamp: bigint}): Promise<Campaign> {
   if (await client.getChainId() !== sepolia.id) throw Error("Wrong network")
-  const block = await client.getBlock()
+  const block = snapshot ?? await client.getBlock()
   const base = { abi: collectorAbi, blockNumber: block.number } as const
   const impl = await client.readContract({ ...base, address: factory, functionName: "implementationOf", args: [project] })
   if (!isAddressEqual(impl, implementation)) throw Error("Unknown campaign")

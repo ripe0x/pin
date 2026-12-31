@@ -1,6 +1,6 @@
 "use client"
 
-import { useRef, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { useQuery } from "@tanstack/react-query"
 import { useAccount, useConfig, usePublicClient, useSendTransaction, useSwitchChain } from "wagmi"
 import { useConnectModal } from "@rainbow-me/rainbowkit"
@@ -47,6 +47,13 @@ export function CampaignLaunch({ fields, artist, back, resolvingName }: { resolv
     staleTime: 0, refetchInterval: busy ? false : 30000,
   })
   const step = state.data
+  useEffect(() => {
+    if (!address || !step || !("project" in step) || !step.project) return
+    try { localStorage.setItem("tbd:recent:" + address.toLowerCase(), step.project) } catch {}
+    if (step.stage !== "activated") return
+    window.location.replace("/tbd/" + step.project.toLowerCase())
+  }, [step, address])
+
   async function proceed() {
     if (resolvingName || lock.current || !client || !step) return
     if (!address) return openConnectModal?.()

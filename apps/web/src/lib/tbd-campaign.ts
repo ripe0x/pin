@@ -6,7 +6,7 @@ import { tokenPreview } from "../components/tbd/token-preview.js"
 // Sepolia rehearsal only. Match contracts/deployments.sepolia.json and the reviewed fee settings.
 export const factory = "0xB80E364F66938E315E2f124d2BBf140D8c0c59a7"
 export const implementation = "0x89046F5C1d957805140b9a79ded9d2740Bb8b231"
-const rendererImplementation = "0x94d64a87ABffc1b03505c9265257096BC3C6acf9"
+export const rendererImplementation = "0x94d64a87ABffc1b03505c9265257096BC3C6acf9"
 const feeRecipient = "0xea194A186EBe76A84E2B2027f5f23F81939c05AD"
 const day = 86400n
 const grace = BigInt(EXIT_GRACE_DAYS) * day

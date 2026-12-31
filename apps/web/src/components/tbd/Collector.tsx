@@ -8,13 +8,15 @@ import { isAddressEqual, parseEventLogs, zeroAddress, type Address, type Hash } 
 import { sepolia } from "viem/chains"
 import { calculate, eth } from "@/lib/tbd-draft"
 import { collectorAbi, offer, readCampaign, transaction, type Action, type Campaign } from "@/lib/tbd-collector"
+import { readProject, type Project } from "@/lib/tbd-artist"
+import { ArtistLive } from "./ArtistLive"
 import { CampaignPage, compact, type Note } from "./CampaignPage"
 import styles from "./tbd.module.css"
 import gallery from "../discovery/pages.module.css"
 
 type Choice = { action: Action; id: bigint }
 type Holding = { id: bigint; amount: bigint }
-type History = { ids: string[]; notes: Note[] }
+type History = { claimed?: string; ids: string[]; notes: Note[] }
 
 export function Purchase({ campaign: c, holdings, choose, submit, choice, disabled, limited, busy, walletStep }: {
   campaign: Campaign; holdings: Holding[]; choose: (choice: Choice | null) => void
@@ -78,12 +80,12 @@ function Share() {
   }}>{label}</button>
 }
 
-export function Collector({ initial, artist }: { initial: Campaign; artist: string }) {
+export function Collector({ initial, artist }: { initial: Project; artist: string }) {
   const { address } = useAccount()
   return <Connected key={initial.project + address} initial={initial} artist={artist} account={address} />
 }
 
-function Connected({ initial, artist, account }: { initial: Campaign; artist: string; account?: Address }) {
+function Connected({ initial, artist, account }: { initial: Project; artist: string; account?: Address }) {
   const { project } = initial
   const { chainId } = useAccount()
   const client = usePublicClient({ chainId: sepolia.id })
@@ -100,7 +102,7 @@ function Connected({ initial, artist, account }: { initial: Campaign; artist: st
   const [pending, setPending] = useState(false)
   const lock = useRef(false)
   const chain = useQuery({
-    queryKey: ["tbd-sale", project], queryFn: () => readCampaign(client!, project),
+    queryKey: ["tbd-sale", project], queryFn: () => readProject(client!, project),
     initialData: initial, enabled: !!client, refetchInterval: 15000, staleTime: 0, retry: 1,
   })
   const c = chain.data
@@ -241,9 +243,16 @@ function Connected({ initial, artist, account }: { initial: Campaign; artist: st
     } catch {}
   }, [pendingKey, client, account])
 
+  const [viewing, view] = useState(false)
+  const manages = account && !isAddressEqual(account, zeroAddress) && isAddressEqual(account,c.address)
+  const invited = account && !isAddressEqual(account,zeroAddress) && isAddressEqual(account,c.management.pendingArtist)
+  if (account && (manages || invited) && !viewing) return <ArtistLive campaign={c} account={account}
+    artist={c.address === initial.address ? artist : c.address} incoming={!manages} history={history.data}
+    stale={chain.isError} refresh={async () => { await Promise.all([chain.refetch(),history.refetch()]) }}
+    onView={() => view(true)} />
   return <CampaignPage fields={c.fields} artist={c.address === initial.address ? artist : c.address} address={c.address}
     description={c.fields.description} image={c.artwork || (!c.animation ? c.pending : "")} animation={c.animation}
-    published={!!(c.artwork || c.animation)} live={c.sale} project={project} notes={history.data?.notes} share={<Share />}
+    published={!!(c.artwork || c.animation)} live={c.sale} project={project} notes={history.data?.notes} share={manages || invited ? <button onClick={() => view(false)}>{invited ? "Review transfer" : "Manage campaign"}</button> : <Share />}
     backing={<>
       <Purchase campaign={c} holdings={owned} choice={choice} choose={choose} limited={limited}
         walletStep={!account ? "Connect wallet" : chainId !== sepolia.id ? "Switch to Sepolia" : undefined}

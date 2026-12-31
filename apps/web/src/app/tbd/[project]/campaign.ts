@@ -3,7 +3,7 @@ import { notFound } from "next/navigation"
 import { createPublicClient, getAddress, http, isAddress } from "viem"
 import { sepolia } from "viem/chains"
 import { getArtistIdentity } from "@/lib/artist-queries"
-import { readCampaign } from "@/lib/tbd-collector"
+import { readProject } from "@/lib/tbd-artist"
 
 export type Props = { params: Promise<{ project: string }> }
 
@@ -14,7 +14,7 @@ export const loadCampaign = cache(async (slug: string) => {
     transport: http(process.env.TBD_SEPOLIA_RPC_URL || process.env.NEXT_PUBLIC_SEPOLIA_RPC_URL ||
       "https://ethereum-sepolia-rpc.publicnode.com", { batch: true, retryCount: 1, timeout: 7000 }),
   })
-  const campaign = await readCampaign(client, getAddress(slug)).catch(error => {
+  const campaign = await readProject(client, getAddress(slug)).catch(error => {
     if (error.message === "Unknown campaign") notFound()
     throw error
   })
