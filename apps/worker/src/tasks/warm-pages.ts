@@ -17,7 +17,12 @@ export async function warmPages(): Promise<TaskResult> {
   if (process.env.RAILWAY_ENVIRONMENT_NAME !== "production") return { scopeCount: 0 }
   const statuses = await Promise.all(PAGES.map(async (path) => {
     const res = await fetch(SITE_URL + path, {
-      headers: { "user-agent": "pnd-worker/warm-pages", accept: "text/html" },
+      headers: {
+        "user-agent": "pnd-worker/warm-pages",
+        accept: "text/html",
+        // The CDN keeps one copy per encoding. Ask for the one browsers get.
+        "accept-encoding": "gzip, deflate, br",
+      },
       signal: AbortSignal.timeout(30_000),
     })
     await res.arrayBuffer()
