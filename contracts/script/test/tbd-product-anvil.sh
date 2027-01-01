@@ -17,6 +17,8 @@ anvil --number 13000000 --chain-id 11155111 --port 18545 --silent &
 av=$!
 sleep 1
 kill -0 "$av" && kill -0 "$pg" || exit 1
+# Forge reads fee history for the ten blocks before the head.
+cast rpc anvil_mine 0x10 >/dev/null
 TBD_SENDER=$(cast rpc eth_accounts | node -pe 'JSON.parse(require("fs").readFileSync(0))[0]')
 export TBD_SENDER
 forge build src/tbd src/mount script/DeployTBDRehearsal.s.sol
