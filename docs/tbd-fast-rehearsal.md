@@ -59,7 +59,7 @@ Record project addresses, transaction hashes, actual gas, and any differences be
 
 ## Operations and limits
 
-The worker polls mined Sepolia blocks every six seconds for this build only. It checks the cursor hash and stops advancing after a reorg. For a changed cursor hash, stop the runner and point it at a fresh empty rehearsal database to replay from the verified start block. Keep the old database for comparison. Wallet actions always reread contract state. The normal worker still follows finalized blocks.
+The worker polls mined Sepolia blocks every six seconds for this build only, two blocks behind the head so a one block reorg never reaches the cursor. It checks the cursor hash and stops advancing after a reorg. For a changed cursor hash, stop the runner and point it at a fresh empty rehearsal database to replay from the verified start block. Keep the old database for comparison. Wallet actions always reread contract state. The normal worker still follows finalized blocks.
 
 The browser defaults to public Sepolia RPC. Only set `NEXT_PUBLIC_SEPOLIA_RPC_URL` to a browser safe endpoint. The app supports hosted media links without credentials. Set server side `TBD_PINATA_JWT` for managed uploads. Email is off by default. See [optional email settings](pnd-tbd.md#rehearsing-the-campaign-flow). Keep secrets in their respective services when hosting. The standalone runner binds Next to localhost. Never expose the local test chain.
 

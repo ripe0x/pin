@@ -1,0 +1,27 @@
+# TBD fast rehearsal on Sepolia, 2026-12-31
+
+Isolated rehearsal batch from `contracts/script/tbd-fast.sh deploy` at commit f62d8fea. Deployer `0xCB43078C32423F5348Cab5885911C3B5faE217F9`, nonces 6185 to 6199, blocks 12452245 to 12452263. It reuses the Sepolia funding implementation `0x89046F5C1d957805140b9a79ded9d2740Bb8b231`. The original Sepolia factory `0xB80E364F66938E315E2f124d2BBf140D8c0c59a7` was not changed.
+
+Settings: fee 300 bps to `0xea19…05AD`, completion grace 300 seconds, created paused. `TBD_START_BLOCK=12452263`.
+
+| Contract | Address | Gas used | Source verified | Transaction |
+|---|---|---:|---|---|
+| Glyph page 0 | [`0x0542d146026845c4330a28502ed3846517bb502c`](https://sepolia.etherscan.io/address/0x0542d146026845c4330a28502ed3846517bb502c) | 23,365,380 | data page, runtime hash checked | [0xebb7a09e…](https://sepolia.etherscan.io/tx/0xebb7a09ecdba8009632a5c2bf433f629392213ba8f39dd2970cb03ea67511cfe) |
+| Glyph page 1 | [`0xb540c0122d7f322a2100034f8c9e74ee7df407f3`](https://sepolia.etherscan.io/address/0xb540c0122d7f322a2100034f8c9e74ee7df407f3) | 37,978,139 | data page, runtime hash checked | [0x94e31865…](https://sepolia.etherscan.io/tx/0x94e3186512bd0a87adb77b057ac9a3514532a5f869a2ebabc30d49fb7c6eaf10) |
+| Glyph page 2 | [`0x92fb451b695720f98e1df01ca4e7a4c054c95f8f`](https://sepolia.etherscan.io/address/0x92fb451b695720f98e1df01ca4e7a4c054c95f8f) | 38,159,797 | data page, runtime hash checked | [0x2e740292…](https://sepolia.etherscan.io/tx/0x2e740292bfefc19bf0497d201a6329403a08e61a0ec909794e4a4e2bc1c45e38) |
+| Glyph page 3 | [`0xbbf53593cd919e8adf451215ffff24d304fd6b98`](https://sepolia.etherscan.io/address/0xbbf53593cd919e8adf451215ffff24d304fd6b98) | 37,700,597 | data page, runtime hash checked | [0x9dd5fdcf…](https://sepolia.etherscan.io/tx/0x9dd5fdcfbf5a31fb01353d8f1f9e29bfdabe6047099c0d6cede793d3db177627) |
+| Glyph page 4 | [`0x0b36abf672dc349697b5f5e98bd307343120e2f8`](https://sepolia.etherscan.io/address/0x0b36abf672dc349697b5f5e98bd307343120e2f8) | 38,173,675 | data page, runtime hash checked | [0x130fbcbf…](https://sepolia.etherscan.io/tx/0x130fbcbf94136ced2df3c30cf8c7d67f831a3ecafb4fa08f638f3b880c416d40) |
+| Glyph page 5 | [`0x7cb6aacbb421c139bad68bcb60351988a982d5fe`](https://sepolia.etherscan.io/address/0x7cb6aacbb421c139bad68bcb60351988a982d5fe) | 37,604,384 | data page, runtime hash checked | [0x03ef48b2…](https://sepolia.etherscan.io/tx/0x03ef48b223be7e2c7be2f23d1ddf3f19988302fbc30da66895143c2ae19eff03) |
+| Glyph page 6 | [`0x6c606eb345a58d87a90f99ff6103ae70b4a79a7e`](https://sepolia.etherscan.io/address/0x6c606eb345a58d87a90f99ff6103ae70b4a79a7e) | 37,891,506 | data page, runtime hash checked | [0xa02e2ca1…](https://sepolia.etherscan.io/tx/0xa02e2ca1a8b4ac3b0f61d7332b182fd39962e380a5e138bcd994436f800b4d86) |
+| Glyph page 7 | [`0x490fe775b3c17581b7ef94503d5eac1a54f4b95d`](https://sepolia.etherscan.io/address/0x490fe775b3c17581b7ef94503d5eac1a54f4b95d) | 37,976,621 | data page, runtime hash checked | [0xbd1feb03…](https://sepolia.etherscan.io/tx/0xbd1feb037984a1f0253b9f372824c12191d9a3145b4bd48a886b13dd0e13d97d) |
+| Glyph page 8 | [`0xba2513d7b10f1293a79892385b621284043f4bde`](https://sepolia.etherscan.io/address/0xba2513d7b10f1293a79892385b621284043f4bde) | 37,692,887 | data page, runtime hash checked | [0x829f7ebc…](https://sepolia.etherscan.io/tx/0x829f7ebc3fa8a42db5a731f5bdbf1ff833b0c930bbf0c0c7e67ea9333af91bdd) |
+| Glyph page 9 | [`0x7ea87d5d66f72b2664ebd17eb707a909aec3d043`](https://sepolia.etherscan.io/address/0x7ea87d5d66f72b2664ebd17eb707a909aec3d043) | 36,353,951 | data page, runtime hash checked | [0x4b8c54dc…](https://sepolia.etherscan.io/tx/0x4b8c54dc651c9ef60a41d7308718630b474a816d45d393e64b3a71f96b45f6e1) |
+| Plain | [`0x6bac258897b0ada621cc4a6e1e9e0a71b6a712de`](https://sepolia.etherscan.io/address/0x6bac258897b0ada621cc4a6e1e9e0a71b6a712de) | 28,636,741 | yes | [0x72defacd…](https://sepolia.etherscan.io/tx/0x72defacdba7a06e3b3fcb8b73c8204e820dffefd8aa86e7ffdeef749ed7cdbe8) |
+| Repeat | [`0xaf1cc25944afacdf702841c4dc31b41763d0a227`](https://sepolia.etherscan.io/address/0xaf1cc25944afacdf702841c4dc31b41763d0a227) | 30,735,470 | yes | [0xa37c0871…](https://sepolia.etherscan.io/tx/0xa37c08712370db15e6a0ef9ccc8dd2477c816e4c804edba93b0c014fa5060649) |
+| Outline (Mount engine) | [`0x849510c4cdf0bdb7ba5f1b3f17833c30206b67ef`](https://sepolia.etherscan.io/address/0x849510c4cdf0bdb7ba5f1b3f17833c30206b67ef) | 26,981,909 | yes | [0x36a94c3a…](https://sepolia.etherscan.io/tx/0x36a94c3a06e32eec7c7a4c51f211a50ff41f5593d4265633713ab4ecc48fc06d) |
+| TBDMountRenderer | [`0xfadbfebf95c5bf3abf1be8693b4d97c3768b246e`](https://sepolia.etherscan.io/address/0xfadbfebf95c5bf3abf1be8693b4d97c3768b246e) | 13,615,746 | yes | [0x176ea761…](https://sepolia.etherscan.io/tx/0x176ea761f3e38ae7cb665770ea87721ae6deac595304fac9fafb3044a1a4455c) |
+| TBDFactory (rehearsal) | [`0xc529529ee24a635a9f6f4bda49ffa103f5a93336`](https://sepolia.etherscan.io/address/0xc529529ee24a635a9f6f4bda49ffa103f5a93336) | 7,215,786 | yes | [0xeb5c1a19…](https://sepolia.etherscan.io/tx/0xeb5c1a1932bc8db30c63cd035415474bf890af89b9aed35ec185bcf7b0bd6b60) |
+
+Total gas 470,082,589. Total cost 0.000041035 Sepolia ETH.
+
+Glyph pages hold STOP-prefixed data as runtime code, so no compiler output can match them on an explorer. The wrapper checked each page's runtime against `mount/outlines/pages.json` and the Outline `BANK` hash.

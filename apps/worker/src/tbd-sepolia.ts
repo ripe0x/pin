@@ -38,7 +38,9 @@ export function startTbdHistory(url: string, once = false) {
     try {
       if (await client.getChainId() !== sepolia.id) throw Error("Expected Sepolia")
       // Rehearsal only. Follow mined events quickly and verify continuity before advancing.
-      const tip = (await client.getBlock({ blockTag: fast ? "latest" : "finalized" })).number
+      // Two blocks behind the head, so a common one-block Sepolia reorg never halts the index.
+      const head = (await client.getBlock({ blockTag: fast ? "latest" : "finalized" })).number
+      const tip = fast ? head - 2n : head
       const [last] = await sql`select * from tbd_sepolia_cursor where factory = ${factory}`
       if (fast && last && (await client.getBlock({blockNumber: BigInt(last.height)})).hash !== last.block_hash) {
         throw Error("Reorg detected. Rebuild the isolated rehearsal index.")

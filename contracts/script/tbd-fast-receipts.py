@@ -28,6 +28,12 @@ def cast(*args):
     return run("cast", *args)
 
 
+def cast_json(*args):
+    # Foundry 1.8 wraps --json output in {"schema_version", "success", "data"}.
+    value = json.loads(cast(*args, "--json"))
+    return value["data"] if "schema_version" in value else value
+
+
 def digest(data):
     return hashlib.sha256(data).hexdigest()
 
@@ -104,8 +110,8 @@ check(0 <= mined <= len(names), "deployer nonce drift")
 for i, entry in enumerate(txs[:mined]):
     h = entry["hash"]
     check(h, "missing broadcast hash")
-    receipt = json.loads(cast("receipt", h, "--json", "--async"))
-    tx = json.loads(cast("tx", h, "--json"))
+    receipt = cast_json("receipt", h, "--async")
+    tx = cast_json("tx", h)
     check(receipt["transactionHash"] == h.lower() and int(receipt["status"],16) == 1 and
           receipt["from"].lower() == sender and receipt["contractAddress"].lower() == addresses[i] and
           tx["input"] == entry["transaction"]["input"].lower() and int(tx["value"],16) == 0,
