@@ -20,6 +20,30 @@ The glyph bank covers printable ASCII, Latin-1 apart from soft hyphen, curly quo
 
 The original font notices and OFL are in the directory page and [OFL.txt](outlines/OFL.txt). The committed pages are the deployment source. Rebuild with fontTools and `python3 outlines/bank.py` from this directory against the same Liberation font files. A change in fonts or tools can change the bytes and requires review of the bank hash and reference images.
 
+## Reusing the glyph bank
+
+Any contract can set type with the bank. Read it through the engine, or read the pages directly.
+
+- `glyphPages()` returns the ten page addresses in order. Hash their code hashes in that order and compare with `BANK` to confirm the genuine bank.
+- `slot(codepoint)` maps a Unicode scalar to its bank slot.
+- `glyph(face, codepoint)` returns the advance, the SVG path data and the kerning records for one character. It reverts with `UnsupportedGlyph` when the face lacks it.
+
+Faces: 0 Liberation Sans, 1 Sans Bold, 2 Serif, 3 Serif Italic, 4 Mono, which holds only the digits and `#`. Coordinates are font units, 2,048 per em, with y pointing up. Draw a glyph with `scale(s -s)` and advance the pen by its advance plus any kerning adjustment. TBD layouts add their own tracking, which is not part of the bank.
+
+### Page format
+
+Each page's runtime is a STOP byte followed by data, so offsets below count from byte 1 of the code. Page 0 starts with the directory: 5 faces × 256 slots × 8 bytes, indexed by `face * 256 + slot`. Each record is big endian:
+
+| Bytes | Field |
+| --- | --- |
+| 0 | Page holding the glyph, 0 to 9 |
+| 1 to 2 | Offset of the glyph within that page's data |
+| 3 | Number of kerning records |
+| 4 to 5 | Path length in bytes |
+| 6 to 7 | Advance. Zero means the face does not cover the slot |
+
+At the offset come the kerning records, 3 bytes each: the slot of the following glyph, then a signed 16-bit adjustment. The ASCII SVG path data follows immediately. Slots below 127 and from 160 to 255 are the code points themselves, except the soft hyphen. Slots 128 to 137 hold, in order, the left and right single quotes, the left and right double quotes, the en dash, the em dash, the ellipsis, the euro, the trademark sign and the bullet. The font notices and the OFL follow the directory on page 0. Anyone reusing the outlines takes them under that licence.
+
 ## Local verification
 
 From `contracts`, run `forge test` and build the artifacts above. From `contracts/mount` with Node 22+ and Anvil on PATH, run the following commands.

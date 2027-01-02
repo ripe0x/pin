@@ -57,6 +57,42 @@ contract Outline {
         repeat = frames;
     }
 
+    /// @notice The glyph pages in bank order. Page 0 is the directory. Their
+    ///         code hashes, in this order, hash to `BANK`.
+    function glyphPages() external view returns (address[] memory) {
+        return pages;
+    }
+
+    /// @notice The bank slot for a Unicode scalar: itself below 256, 128 to 137
+    ///         for the ten extra punctuation marks, 256 when the bank lacks it.
+    function slot(uint256 codepoint) external pure returns (uint256) {
+        return _slot(codepoint);
+    }
+
+    /// @notice One glyph, in font units: 2,048 per em, y pointing up.
+    /// @param face 0 Sans, 1 Sans Bold, 2 Serif, 3 Serif Italic, 4 Mono (digits and # only).
+    /// @return advance Horizontal advance. TBD layouts add their own tracking.
+    /// @return path SVG path data, empty for a space.
+    /// @return kerning 3-byte records: the next glyph's slot, then a signed
+    ///         16-bit adjustment added to the advance before that glyph.
+    function glyph(uint256 face, uint256 codepoint)
+        external
+        view
+        returns (uint256 advance, string memory path, bytes memory kerning)
+    {
+        uint256 key = _slot(codepoint);
+        if (face > 4 || key == 256) revert UnsupportedGlyph(codepoint);
+        address page;
+        uint256 start;
+        uint256 len;
+        (page, start, kerning, len, advance) = _record(face * 256 + key);
+        bytes memory contour = new bytes(len);
+        assembly ("memory-safe") {
+            extcodecopy(page, add(contour, 32), add(start, mload(kerning)), len)
+        }
+        path = string(contour);
+    }
+
     /// @notice Preflight both fields. A false result means the field needs a
     ///         viewer font. Invalid UTF-8 or out-of-range lengths revert.
     function coverage(string memory title, string memory artist) external pure returns (bool, bool) {
@@ -172,21 +208,49 @@ contract Outline {
         for (uint256 j; j < num; ++j) {
             cp = (cp << 6) | (uint8(s[next++]) & 63);
         }
-        if (cp >= 160 && cp < 256 && cp != 173) return (cp, next);
-        if (cp == 8216) return (128, next);
-        if (cp == 8217) return (129, next);
-        if (cp == 8220) return (130, next);
-        if (cp == 8221) return (131, next);
-        if (cp == 8211) return (132, next);
-        if (cp == 8212) return (133, next);
-        if (cp == 8230) return (134, next);
-        if (cp == 8364) return (135, next);
-        if (cp == 8482) return (136, next);
-        if (cp == 8226) return (137, next);
-        return (256, next);
+        return (cp < 160 ? 256 : _slot(cp), next);
     }
 
-    // 8-byte records: page number, byte offset, kerning count, path length, advance.
+    function _slot(uint256 cp) private pure returns (uint256) {
+        if (cp < 127 || (cp >= 160 && cp < 256 && cp != 173)) return cp;
+        if (cp == 8216) return 128;
+        if (cp == 8217) return 129;
+        if (cp == 8220) return 130;
+        if (cp == 8221) return 131;
+        if (cp == 8211) return 132;
+        if (cp == 8212) return 133;
+        if (cp == 8230) return 134;
+        if (cp == 8364) return 135;
+        if (cp == 8482) return 136;
+        if (cp == 8226) return 137;
+        return 256;
+    }
+
+    // 8-byte directory records: page number, byte offset, kerning count, path
+    // length, advance. A zero advance marks a slot the face does not cover.
+    function _record(uint256 key)
+        private
+        view
+        returns (address page, uint256 start, bytes memory pairs, uint256 len, uint256 width)
+    {
+        address index = directory;
+        uint256 rec;
+        assembly ("memory-safe") {
+            extcodecopy(index, 0, add(1, mul(8, key)), 8)
+            rec := shr(192, mload(0))
+        }
+        width = uint16(rec);
+        if (width == 0) revert UnsupportedGlyph(key % 256);
+        page = pages[rec >> 56];
+        start = 1 + uint256(uint16(rec >> 40));
+        uint256 kerning = 3 * uint256(uint8(rec >> 32));
+        len = uint16(rec >> 16);
+        pairs = new bytes(kerning);
+        assembly ("memory-safe") {
+            extcodecopy(page, add(pairs, 32), start, kerning)
+        }
+    }
+
     function _lookup(Cache memory c, uint256 key) private view returns (Glyph memory g) {
         // Keep one pointer per possible code instead of allocating 1,280 structs.
         // Pointers only reference memory allocated in this SVG call.
@@ -197,23 +261,11 @@ contract Outline {
         }
         assembly ("memory-safe") { ptr := g }
         c.glyph[key] = ptr;
-        address index = directory;
-        uint256 rec;
-        assembly ("memory-safe") {
-            extcodecopy(index, 0, add(1, mul(8, key)), 8)
-            rec := shr(192, mload(0))
-        }
-        g.width = uint16(rec);
-        if (g.width == 0) revert UnsupportedGlyph(key % 256);
-        address page = pages[rec >> 56];
-        uint256 start = 1 + uint256(uint16(rec >> 40));
-        uint256 kerning = 3 * uint256(uint8(rec >> 32));
-        uint256 len = uint16(rec >> 16);
-        bytes memory pairs = new bytes(kerning);
+        (address page, uint256 start, bytes memory pairs, uint256 len, uint256 width) = _record(key);
+        g.width = width;
         bytes memory contour = new bytes(len);
         assembly ("memory-safe") {
-            extcodecopy(page, add(pairs, 32), start, kerning)
-            extcodecopy(page, add(contour, 32), add(start, kerning), len)
+            extcodecopy(page, add(contour, 32), add(start, mload(pairs)), len)
         }
         g.pairs = pairs;
         g.tag = string.concat("p", Draw._digits(key, 0));
