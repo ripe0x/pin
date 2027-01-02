@@ -61,7 +61,6 @@ body:has(main.pnd-shell) {
 .pnd-top nav,
 .pnd-mark,
 .pnd-actions,
-.pnd-actions > *,
 .pnd-strip,
 .pnd-footer,
 .pnd-footer nav,
@@ -106,29 +105,6 @@ body:has(main.pnd-shell) {
   text-decoration: underline;
   text-underline-offset: 0.55em;
 }
-.pnd-actions {
-  gap: 0.42em;
-}
-.pnd-actions > button {
-  width: 2.75em;
-  height: 2.8em;
-  justify-content: center;
-}
-.pnd-actions .i {
-  width: 1.42em;
-  height: 1.42em;
-}
-.pnd-actions .pnd-studio {
-  gap: 1.3em;
-  border: 1px solid #c9cac4;
-  border-radius: 2em;
-  font-size: 0.94em;
-  margin-left: 1.22em;
-  min-height: 3.1em;
-  padding: 0 1.33em;
-  white-space: nowrap;
-}
-/* Wallet button inside the shell: an outlined pill like the studio link. */
 .pnd-wallet {
   display: inline-flex;
   align-items: center;
@@ -145,15 +121,41 @@ body:has(main.pnd-shell) {
   color: var(--paper);
   border-color: var(--ink);
 }
-.pnd-studio .i {
-  width: 1.26em;
+.pnd-account { position: relative; }
+.pnd-account summary { list-style: none; cursor: pointer; }
+.pnd-account summary::-webkit-details-marker { display: none; }
+.pnd-account summary::after {
+  content: "";
+  width: .48em;
+  height: .48em;
+  border: solid currentColor;
+  border-width: 0 1px 1px 0;
+  transform: translateY(-.12em) rotate(45deg);
 }
-.in-studio .pnd-studio,
-.pnd-studio:hover {
-  background: var(--ink);
-  color: var(--paper);
-  border-color: var(--ink);
+.pnd-account[open] summary::after { transform: translateY(.12em) rotate(225deg); }
+.pnd-account > div {
+  position: absolute;
+  z-index: 50;
+  right: 0;
+  top: calc(100% + .5em);
+  width: min(17em, 100vw - 2 * var(--pad));
+  padding: .4em;
+  color: var(--ink);
+  background: var(--paper);
+  border: 1px solid var(--rule);
+  border-radius: 5px;
 }
+.pnd-account :is(a, button) {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  min-height: 44px;
+  padding: .72em;
+  gap: .55em;
+}
+.pnd-account button span { color: var(--sub); font-size: .9em; }
+.pnd-account :is(a, button):is(:hover, :focus-visible) { background: var(--soft); }
 .pnd-strip {
   gap: 2.5em;
   min-height: var(--strip);
@@ -166,9 +168,6 @@ body:has(main.pnd-shell) {
 }
 .pnd-strip a[aria-current] {
   color: var(--ink);
-}
-.pnd-strip > div {
-  margin-left: auto;
 }
 .pnd-footer {
   gap: 3em;
@@ -282,9 +281,6 @@ html:has(.pnd-panel[open]) {
     left: 40%;
     gap: 1.6em;
   }
-  .pnd-actions .pnd-studio {
-    margin-left: 0.5em;
-  }
 }
 @media (max-width: 760px) {
   .pnd-shell {
@@ -318,17 +314,7 @@ html:has(.pnd-panel[open]) {
     gap: 1.35em;
     scrollbar-width: thin;
   }
-  .pnd-actions {
-    gap: 0;
-  }
-  .pnd-actions .pnd-studio {
-    min-height: 2.88em;
-    padding-inline: 0.95em;
-    gap: 0.58em;
-  }
-  .pnd-actions .i {
-    height: 1.28em;
-  }
+  .pnd-actions .pnd-wallet { min-height: 44px; padding-inline: .95em; }
   .pnd-footer {
     gap: 1.9em;
   }
@@ -347,5 +333,4 @@ html:has(.pnd-panel[open]) {
     font-size: 13px;
     padding-block: 0.4em;
   }
-  .pnd-strip .pnd-wallet { max-width: 8em; overflow: hidden; }
 }

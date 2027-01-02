@@ -6,7 +6,7 @@ Fund a future artwork. Collectors buy numbered early copies of a work that doesn
 
 Delivery depends on the artist. The contract governs payments and deadlines. It cannot tell whether the artist made the work.
 
-Built on `premint-v1`. Two local reviews checked selected financial and control flows at `d7a14bc`. The launch audit and live Sepolia rehearsal remain outstanding. See the [reviewer brief](pnd-tbd-audit-brief.md), [deployment settings](#deploy) and [decision history](https://github.com/ripe0x/pin/issues/448).
+Built on `premint-v1`. Two local reviews checked selected financial and control flows at `d7a14bc`. A live Sepolia rehearsal ran on December 31, 2026 ([record](tbd-rehearsal-sepolia-2026-12-31.md)). The launch audit remains outstanding. See the [reviewer brief](pnd-tbd-audit-brief.md), [deployment settings](#deploy) and [decision history](https://github.com/ripe0x/pin/issues/448).
 
 ## Where it lives
 
@@ -316,7 +316,7 @@ Trust: the owner chooses the code that future projects run. An artist activating
 
 ## Deploy
 
-The [Sepolia factory](https://evm.now/address/0xB80E364F66938E315E2f124d2BBf140D8c0c59a7?chainId=11155111) deployed paused from `4c31a27b`. The [deployment record](../contracts/deployments.sepolia.json) lists all three creation transactions. Use that factory for the [Sepolia rehearsal](#the-sepolia-rehearsal). Mainnet deployment is still pending.
+The [Sepolia factory](https://evm.now/address/0xB80E364F66938E315E2f124d2BBf140D8c0c59a7?chainId=11155111) deployed paused from `4c31a27b`. The [deployment record](../contracts/deployments.sepolia.json) lists all three creation transactions. The [mainnet deployment record](../contracts/deployments.mainnet.json) also exists. Verify live settings before operating either factory. For a new product rehearsal use the [isolated minute based flow](tbd-fast-rehearsal.md).
 
 The project records these settings for mainnet. Verify them before any broadcast. Recording them here does not authorize deployment.
 
@@ -357,11 +357,27 @@ TBD_MAINNET_ACK="rehearsed and reviewed" DEPLOYER_ACCOUNT=ripe0x bash contracts/
 
 The token implementation is about 19 KB. Keep the real creation gas estimates, limits and mined costs from Sepolia. Anvil cannot establish inclusion or cost on a public chain.
 
+### Empty Mount on mainnet
+
+The recorded mainnet factory starts with the stock renderer. `contracts/script/tbd-mount.sh` deploys the [Empty Mount](../contracts/mount/README.md) through `DeployTBDMount.s.sol`, the same creation path the Sepolia rehearsal used, and guards it with the same receipt checker. It never edits the factory while deploying.
+
+```bash
+bash contracts/script/tbd-mount.sh plan
+bash contracts/script/tbd-mount.sh deploy
+bash contracts/script/tbd-mount.sh point
+```
+
+`plan` simulates, measures creation gas on the node and refuses unless the deployer's balance covers the expected gas at a quarter above the current base fee. Forge's printed estimate reserves every gas limit at twice the base fee; only gas used is charged. `deploy` signs 14 creations with one keystore prompt and `--slow`, checks every receipt and runtime against the build, renders the preview fixture through the new engine, then writes `tbdMount*` fields and `txHashes.tbdMount` into the mainnet record. After an interruption use `resume`: it accepts a creation Forge left pending only once the chain shows it mined, and stops on anything sent but unmined. `verify` submits Plain, Repeat, Outline and the renderer to Etherscan. The ten glyph pages hold data and cannot be verified. `point` is a separate owner transaction, `setRendererImplementation`. It applies to projects created afterwards and can be pointed back to the stock renderer. Deploy and point require clean `main` equal to the fetched `origin/main`; only the record may differ after the creations mine.
+
+`bash contracts/script/test/tbd-mount-fork.sh` rehearses all of this on a private Anvil fork of mainnet: an underfunded refusal, an interrupted batch and its resume, pointing twice, and a project created through the real factory whose token image matches the web preview fixture. The fork run at block 26764738 used 66,036,543 gas for the 14 creations and 33,367 for `setRendererImplementation`. Sepolia charged about seven times more for the same creations after Glamsterdam (EIP-8037). Re-run `plan` before signing in case mainnet prices creation differently by then.
+
 ### Opening creation
 
 Check the deployment record, chain, factory address, implementations, owner, fee and grace. Confirm `paused() == true` and `projectCount() == 0` before the first opening. When ready to accept public projects, the factory owner signs a separate `setPaused(false)` transaction with zero ETH. Verify the receipt, the factory's `PausedSet(false)` event and `paused() == false` before creating a project. The owner can pause new creation again with `setPaused(true)`. Existing projects continue independently.
 
 ### The Sepolia rehearsal
+
+The original contract script below expects zero existing projects. The recorded factory already has projects. For the application use [the fast rehearsal](tbd-fast-rehearsal.md) instead.
 
 Start with `factory --existing` in a fresh rehearsal directory. On Sepolia the `factory` step always reads the recorded deployment. It never signs, deploys or resumes a deployment. On private Anvil, `--existing` selects the same checks instead of a fresh local deployment. The script refuses mainnet.
 
@@ -511,3 +527,35 @@ python3 -I test/tbd/reference/gen_fixtures.py
 The mutation run tries one targeted test file per mutant first, then every unit suite, then the invariant suites. A full run takes about 50 minutes on two cores. To split it, give a shard as the third argument on copies of the tree: `python3 -I script/test/mutate-tbd.py . "" 0/2` and `1/2`.
 
 See the [reviewer brief](pnd-tbd-audit-brief.md) for prior runs, their scope and their limits.
+
+### Sepolia collector rehearsal
+
+The creation confirmation links to `/tbd/<project address>`. Build web with
+`NEXT_PUBLIC_USE_SEPOLIA=1`. Set `NEXT_PUBLIC_SEPOLIA_RPC_URL` to a client-safe
+Sepolia endpoint if overriding the default. The server may separately use
+`TBD_SEPOLIA_RPC_URL`. Share metadata and the PNG at `/tbd/<project address>/share`
+use the campaign title, artist identity and pending edition image.
+
+Set `TBD_SEPOLIA_RPC_URL` on the worker to enable the independent Sepolia cursor
+(migration 034). The worker follows the factory from block 12444639, stores
+finalized transfers and notes, and needs historical logs in 2,000 block ranges.
+The holder panel verifies IDs against current ownership and value. New transfers
+can take until finality and the next sync to appear. Until then, enter the token
+number or use the receipt on the device where it was collected. The history
+endpoint returns up to 100 indexed tokens and the 100 latest notes.
+
+Rehearse with two campaigns on Sepolia. On one, collect below the minimum,
+settle after closing, then return the copy for its full price. On the other,
+reach the minimum, check continued availability until close or sellout, settle,
+transfer one copy, verify the new holder's refund and return it while streaming.
+Check a reopened spot, a public sale copy with no refund, a note, and artwork
+publication independently from completion. Verify the original link throughout.
+Never use mainnet funds for this rehearsal.
+
+### Rehearsing the campaign flow
+
+Use the Sepolia build. Apply migrations 034 through 036 before starting the history worker with `TBD_SEPOLIA_RPC_URL`. Restart it after the migration. The activity migration replays the factory history once. Totals and alerts use finalized events, so they can lag the balances read directly from the campaign. Review onchain prices, exits, and the remaining capacity before sending a transaction. A wallet may finalize a closed sale. The worker has no signing key.
+
+Set `NEXT_PUBLIC_TBD_EXAMPLES` to up to three comma separated Sepolia campaign addresses with the stock SVG mount. Hosted uploads require a server only `TBD_PINATA_JWT`. Artists can also supply a media URL or their own temporary Pinata credential. The hosted upload requires an artist signature over the project, image digest, and timestamp.
+
+Email is optional. Keep the alert listener on a private network. Set `TBD_ALERT_PORT`, `TBD_ALERT_ORIGIN` (public HTTPS web origin), `TBD_RESEND_KEY`, `TBD_ALERT_FROM` (verified sender) and a random `TBD_ALERT_SECRET` on the worker. Set `TBD_ALERT_ENDPOINT` to the authenticated private listener URL, the same server only secret, and `NEXT_PUBLIC_TBD_ALERTS=1` on web. Keep the secret out of client builds. Test with a dedicated inbox. Verify confirmation, an artist note, completion, the deadline warning, and unsubscribe. The worker only emails confirmed subscriptions. Confirmation links expire after 24 hours. Calendar downloads are snapshots and do not sync deadline changes.

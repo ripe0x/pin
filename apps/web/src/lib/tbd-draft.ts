@@ -1,31 +1,62 @@
+import { rehearsal, tickName } from "./tbd-time.ts"
 import { formatEther, parseEther } from "viem"
 
-// Editable proposal only. Launch assumptions mirror contracts/script/env/tbd.env.
-// A future transaction flow must read the factory terms before asking for a signature.
+// The launch flow checks these assumptions against the factory. See contracts/script/env/tbd.env.
 export const FEE_BPS = 300n
-export const EXIT_GRACE_DAYS = 3
 export const emptyDraft = {
-  title: "", work: "", purpose: "", notes: "",
+  mountSeed: "", title: "", description: "",
   minimum: "25", price: "0.04", duration: "7", advance: "40", stream: "90",
+  ...(rehearsal ? { minimum: "2", price: "0.001", duration: "8", stream: "30" } : {}),
   limit: "", reserve: "", floor: "", wallet: "", royalty: "",
 }
 export type Fields = typeof emptyDraft
 export type Field = keyof Fields
 export type Draft = { fields: Fields }
-export const draftKey = (address: string) => "pnd:tbd:draft:1:" + address.toLowerCase()
+export const draftKey = (address: string) => (rehearsal ? "pnd:tbd:minutes:1:" : "pnd:tbd:draft:1:") + address.toLowerCase()
 export const ideaKey = (address: string) => draftKey(address) + ":idea"
-export const ideaFields = ["work", "purpose", "minimum", "price"] as const
-// Preserve every number shown in a new estimate, even when one happens to
-// match the default. Empty text hints must never replace a saved description.
-export function landingIdea(fields: Fields): Partial<Fields> | null {
-  if (ideaFields.every(k => fields[k] === emptyDraft[k])) return null
-  const { minimum, price, work, purpose } = fields
-  return { minimum, price, ...(work.trim() && { work: work.trim() }), ...(purpose.trim() && { purpose: purpose.trim() }) }
+export const emptyIdea = { ...emptyDraft, work: "", purpose: "" }
+export type IdeaField = "work" | "purpose" | "minimum" | "price"
+
+function ideaDescription(work: string, purpose: string) {
+  const sentence = (text: string) => /[.!?…]$/.test(text) ? text : text + "."
+  return [work && sentence("I want to make " + work), purpose && sentence("With your support, I could " + purpose)]
+    .filter(Boolean).join(" ")
+}
+
+// Keep the calculator's two fragments out of the campaign and its onchain data.
+export function landingIdea({ minimum, price, work = "", purpose = "" }:
+  Pick<Fields, "minimum" | "price"> & { work?: string; purpose?: string }): Partial<Fields> | null {
+  const description = ideaDescription(work.trim(), purpose.trim())
+  if (!description && minimum === emptyDraft.minimum && price === emptyDraft.price) return null
+  return { minimum, price, ...(description && { description }) }
+}
+
+export function readIdea(raw: string | null): Partial<Fields> {
+  if (!raw) return {}
+  const data = JSON.parse(raw)
+  const text = (key: string) => typeof data?.[key] === "string" ? data[key].trim() : ""
+  const minimum = text("minimum")
+  const price = text("price")
+  const description = text("description") || ideaDescription(text("work"), text("purpose"))
+  return { ...(minimum && { minimum }), ...(price && { price }), ...(description && { description }) }
 }
 
 export function conflictsWithDraft(saved: Fields, patch: Partial<Fields>) {
   return (Object.keys(patch) as Field[]).some(field =>
     saved[field] !== emptyDraft[field] && saved[field] !== patch[field])
+}
+
+const projectFields = (Object.keys(emptyDraft) as Field[]).filter(key => key !== "mountSeed")
+
+// Every visit generates a layout, even if the artist never touched the form.
+// Keep two independent projects separate instead of merging their terms.
+export function connectDraft(saved: Draft, guest: Draft | null) {
+  const edited = (d: Draft) => projectFields.some(key => d.fields[key] !== emptyDraft[key])
+  if (!guest) return { draft: saved, choice: null }
+  if (!edited(saved)) return { draft: guest, choice: null }
+  if (!edited(guest)) return { draft: saved, choice: null }
+  const different = projectFields.some(key => saved.fields[key] !== guest.fields[key])
+  return { draft: saved, choice: different ? guest : null }
 }
 
 export const eth = (n: bigint) => formatEther(n) + " ETH"
@@ -38,6 +69,13 @@ export function readDraft(raw: string | null): Draft {
   for (const k of Object.keys(emptyDraft) as Field[]) {
     if (typeof data.fields[k] === "string") result.fields[k] = data.fields[k]
   }
+  // Older campaigns already joined these paragraphs in their published metadata.
+  if (typeof data.fields.description !== "string") {
+    result.fields.description = [data.fields.work, data.fields.purpose, data.fields.notes]
+      .filter(value => typeof value === "string").map(value => value.trim()).filter(Boolean).join("\n\n")
+  }
+  const seed = result.fields.mountSeed
+  if (!/^(0|[1-9]\d{0,9})$/.test(seed) || Number(seed) > 0xffffffff) result.fields.mountSeed = ""
   return result
 }
 
@@ -47,7 +85,7 @@ function price(s: string) {
 }
 
 const whole = (v: string) => /^[1-9]\d{0,6}$/.test(v)
-function basisPoints(v: string) {
+export function basisPoints(v: string) {
   if (!/^(?:\d{1,2}|\d{0,2}\.\d{1,2})$/.test(v)) return null
   const [n, fraction = ""] = v.split(".")
   return BigInt(n || 0) * 100n + BigInt(fraction.padEnd(2, "0"))
@@ -60,7 +98,7 @@ export function calculate(d: Fields) {
   if (!whole(d.minimum)) errors.minimum = "Enter a positive whole number."
   if (!unit) errors.price = "Enter a positive ETH amount with up to 18 decimals."
   for (const key of ["duration", "stream"] as const) {
-    if (!whole(d[key]) || Number(d[key]) > 36500) errors[key] = "Choose 1 to 36,500 days."
+    if (!whole(d[key]) || Number(d[key]) > 36500) errors[key] = "Choose 1 to 36,500 " + tickName + "s."
   }
   for (const key of ["limit", "reserve", "wallet"] as const) {
     if (d[key] && d[key] !== "0" && !whole(d[key])) errors[key] = "Enter a whole number or leave blank."
@@ -79,7 +117,7 @@ export function calculate(d: Fields) {
   return { errors, count, unit, total: unit * count, advance, fee, locked, floor }
 }
 
-export type NumericField = Exclude<Field, "title" | "work" | "purpose" | "notes">
+export type NumericField = Exclude<Field, "mountSeed" | "title" | "description">
 
 // Keep ETH in wei so stepping never rounds a typed price through a JS float.
 export function stepNumber(d: Fields, field: NumericField, direction: 1 | -1) {
@@ -107,4 +145,14 @@ export function stepNumber(d: Fields, field: NumericField, direction: 1 | -1) {
     return direction > 0 && whole(d.minimum) ? d.minimum : ""
   }
   return String(Math.max(min, Math.min(max, next)))
+}
+
+// Model a successful sale with no exits or early completion. Like TBD.exitValue,
+// round the released amount down per copy before multiplying by supply.
+export function payoutAtDay(fields: Fields, day: number) {
+  const { total, count, advance, locked, fee } = calculate(fields)
+  const duration = Math.max(1, Number(fields.stream))
+  const released = locked * BigInt(Math.max(0, Math.min(day, duration))) / BigInt(duration)
+  const refund = locked - released
+  return { total, artist: (advance + released) * count, remaining: refund * count, refund, fees: fee * count }
 }
