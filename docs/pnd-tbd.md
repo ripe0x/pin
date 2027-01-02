@@ -6,7 +6,7 @@ Fund a future artwork. Collectors buy numbered early copies of a work that doesn
 
 Delivery depends on the artist. The contract governs payments and deadlines. It cannot tell whether the artist made the work.
 
-Built on `premint-v1`. Two local reviews checked selected financial and control flows at `d7a14bc`. The launch audit and live Sepolia rehearsal remain outstanding. See the [reviewer brief](pnd-tbd-audit-brief.md), [deployment settings](#deploy) and [decision history](https://github.com/ripe0x/pin/issues/448).
+Built on `premint-v1`. Two local reviews checked selected financial and control flows at `d7a14bc`. A live Sepolia rehearsal ran on December 31, 2026 ([record](tbd-rehearsal-sepolia-2026-12-31.md)). The launch audit remains outstanding. See the [reviewer brief](pnd-tbd-audit-brief.md), [deployment settings](#deploy) and [decision history](https://github.com/ripe0x/pin/issues/448).
 
 ## Where it lives
 
@@ -356,6 +356,20 @@ TBD_MAINNET_ACK="rehearsed and reviewed" DEPLOYER_ACCOUNT=ripe0x bash contracts/
 ```
 
 The token implementation is about 19 KB. Keep the real creation gas estimates, limits and mined costs from Sepolia. Anvil cannot establish inclusion or cost on a public chain.
+
+### Empty Mount on mainnet
+
+The recorded mainnet factory starts with the stock renderer. `contracts/script/tbd-mount.sh` deploys the [Empty Mount](../contracts/mount/README.md) through `DeployTBDMount.s.sol`, the same creation path the Sepolia rehearsal used, and guards it with the same receipt checker. It never edits the factory while deploying.
+
+```bash
+bash contracts/script/tbd-mount.sh plan
+bash contracts/script/tbd-mount.sh deploy
+bash contracts/script/tbd-mount.sh point
+```
+
+`plan` simulates, measures creation gas on the node and refuses when the deployer cannot cover every gas limit at the current fee. `deploy` signs 14 creations with one keystore prompt and `--slow`, checks every receipt and runtime against the build, renders the preview fixture through the new engine, then writes `tbdMount*` fields and `txHashes.tbdMount` into the mainnet record. After an interruption use `resume`: it accepts a creation Forge left pending only once the chain shows it mined, and stops on anything sent but unmined. `verify` submits Plain, Repeat, Outline and the renderer to Etherscan. The ten glyph pages hold data and cannot be verified. `point` is a separate owner transaction, `setRendererImplementation`. It applies to projects created afterwards and can be pointed back to the stock renderer. Deploy and point require clean `main` equal to the fetched `origin/main`; only the record may differ after the creations mine.
+
+`bash contracts/script/test/tbd-mount-fork.sh` rehearses all of this on a private Anvil fork of mainnet: an underfunded refusal, an interrupted batch and its resume, pointing twice, and a project created through the real factory whose token image matches the web preview fixture. The fork run at block 26764526 used 66,120,293 gas for the 14 creations and 33,367 for `setRendererImplementation`. Sepolia charged about seven times more for the same creations after Glamsterdam (EIP-8037). Re-run `plan` before signing in case mainnet prices creation differently by then.
 
 ### Opening creation
 

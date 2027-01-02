@@ -8,9 +8,14 @@ import sys
 
 mode = sys.argv[1]
 sender = os.environ["TBD_SENDER"].lower()
-folder = Path("broadcast/DeployTBDRehearsal.s.sol/11155111")
+# The Sepolia rehearsal adds a factory to the 14 shared Mount creations.
+script = os.getenv("TBD_DEPLOY_SCRIPT", "DeployTBDRehearsal.s.sol")
+chain = int(os.getenv("TBD_CHAIN_ID", "11155111"))
+folder = Path(os.getenv("TBD_BROADCAST_DIR", "broadcast"), script, str(chain))
 journal = folder / "in-flight.json"
-names = ["GlyphPage"] * 10 + ["Plain", "Repeat", "Outline", "TBDMountRenderer", "TBDFactory"]
+names = ["GlyphPage"] * 10 + ["Plain", "Repeat", "Outline", "TBDMountRenderer"]
+if script == "DeployTBDRehearsal.s.sol":
+    names.append("TBDFactory")
 
 
 def check(ok, why):
@@ -78,7 +83,7 @@ else:
     first = saved["nonce"]
 data = json.loads(path.read_text())
 txs = data["transactions"]
-check(int(data["chain"]) == 11155111 and len(txs) == len(names), "unexpected chain or transaction count")
+check(int(data["chain"]) == chain and len(txs) == len(names), "unexpected chain or transaction count")
 addresses = [cast("compute-address", sender, "--nonce", str(first+i)).split()[-1].lower() for i in range(len(names))]
 inputs = []
 for i, entry in enumerate(txs):
@@ -120,7 +125,10 @@ for i, entry in enumerate(txs[:mined]):
 if mined == len(names):
     print(addresses[-1], addresses[-2], int(receipt["blockNumber"],16))
 else:
-    check(mode == "resume" and not data.get("pending") and
-          [r["transactionHash"] for r in data["receipts"]] == [t["hash"] for t in txs[:mined]]
-          and not any(t.get("hash") for t in txs[mined:]), "unresolved transactions, inspect before resuming")
+    # Forge can stop after sending a creation and before saving its receipt.
+    # The loop above has already checked every mined creation on chain, so a
+    # saved pending hash is fine once mined. One sent but still unmined is not.
+    sent = [t["hash"] for t in txs[:mined]]
+    check(mode == "resume" and set(data.get("pending") or []) <= set(sent) and
+          not any(t.get("hash") for t in txs[mined:]), "unresolved transactions, inspect before resuming")
     print("resume", saved["multiplier"])
