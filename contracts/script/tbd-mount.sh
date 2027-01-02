@@ -120,18 +120,22 @@ if [[ $mode == plan || $mode == deploy ]]; then
   forge "${args[@]}" --gas-estimate-multiplier 130 >/dev/null
   # Measure first, then open the journal only once the balance is known to cover the batch.
   multiplier=$(python3 script/tbd-fast-receipts.py plan)
-  # forge caps each creation at gas limit × (2 × base fee + tip) and wants the whole batch in the balance.
-  read -r limit need <<<"$(python3 - "$folder/dry-run/run-latest.json" "$multiplier" "$(cast base-fee)" <<'PY'
+  # Forge reserves gas limit × twice the base fee, but only gas used is charged, one creation
+  # at a time. Require the balance to cover the expected gas at a quarter above today's base fee.
+  read -r limit gas <<<"$(python3 - "$folder/dry-run/run-latest.json" "$multiplier" <<'PY'
 import json, sys
 txs = json.load(open(sys.argv[1]))["transactions"]
-limit = sum(int(t["transaction"]["gas"], 16) for t in txs) * int(sys.argv[2]) // 130
-print(limit, limit * (2 * int(sys.argv[3]) + 10**6))
+m = int(sys.argv[2])
+limit = sum(int(t["transaction"]["gas"], 16) for t in txs) * m // 130
+print(limit, limit * 100 // (130 if m == 130 else 125))
 PY
 )"
+  base=$(cast base-fee)
   balance=$(cast balance "$TBD_SENDER")
-  echo "Mainnet · $TBD_SENDER · 14 sequential creations · gas multiplier $multiplier% · gas limit $limit"
-  echo "Expected cost about $(cast from-wei $((limit * 100 / 130 * $(cast base-fee)))) ETH. Balance $(cast from-wei "$balance") ETH, forge needs $(cast from-wei "$need") ETH."
-  python3 -c "import sys; sys.exit(int(sys.argv[1]) < int(sys.argv[2]))" "$balance" "$need" || { echo "Top up the deployer first" >&2; exit 1; }
+  echo "Mainnet · $TBD_SENDER · 14 sequential creations · about $gas gas · limit $limit"
+  echo "Expected cost $(cast from-wei $((gas * base))) ETH at $(cast from-wei "$base" gwei) gwei. Balance $(cast from-wei "$balance") ETH covers a base fee up to $(cast from-wei $((balance / gas)) gwei) gwei."
+  python3 -c "import sys; sys.exit(int(sys.argv[1]) < int(sys.argv[2]) * int(sys.argv[3]) * 5 // 4)" "$balance" "$gas" "$base" ||
+    { echo "Top up the deployer: the balance leaves under 25% headroom over today's base fee" >&2; exit 1; }
   if [[ $mode == plan ]]; then exit 0; fi
   GAS_ESTIMATE_MULTIPLIER=$multiplier python3 script/tbd-fast-receipts.py deploy >/dev/null
 else
